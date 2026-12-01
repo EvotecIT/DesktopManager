@@ -10,7 +10,7 @@ param(
 
     [string] $GitHubApiKeyPath = 'C:\Support\Important\GitHubAPI.txt',
 
-    [string] $ModuleVersion = '4.X.0',
+    [string] $ModuleVersion = '5.X.0',
 
     [switch] $SkipInstall
 )
