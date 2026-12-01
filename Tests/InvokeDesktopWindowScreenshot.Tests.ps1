@@ -12,12 +12,12 @@ describe 'Invoke-DesktopWindowScreenshot' -Tag 'Interactive' {
         $proc = Start-Process notepad -PassThru -WindowStyle Minimized
         try {
             $window = Wait-DesktopWindow -Name '*Notepad*' -TimeoutMs 10000
-            $bmp = Invoke-DesktopWindowScreenshot -Window $window
+            $frame = Invoke-DesktopWindowScreenshot -Window $window
             $rect = New-Object DesktopManager.RECT
             [DesktopManager.MonitorNativeMethods]::GetWindowRect($window.Handle, [ref]$rect) | Out-Null
-            $bmp.Width | Should -Be ($rect.Right - $rect.Left)
-            $bmp.Height | Should -Be ($rect.Bottom - $rect.Top)
-            $bmp.Dispose()
+            $frame.Width | Should -Be ($rect.Right - $rect.Left)
+            $frame.Height | Should -Be ($rect.Bottom - $rect.Top)
+            $frame | Should -BeOfType ([DesktopManager.DesktopFrame])
         } finally {
             if ($null -ne $proc) {
                 try {
@@ -38,12 +38,12 @@ describe 'Invoke-DesktopWindowScreenshot' -Tag 'Interactive' {
             $window = Wait-DesktopWindow -Name '*Notepad*' -TimeoutMs 10000
             $editableClasses = @('Edit', 'RichEditD2DPT', 'NotepadTextBox')
             $control = Get-DesktopWindowControl -Name '*Notepad*' | Where-Object { $editableClasses -contains $_.ClassName } | Select-Object -First 1
-            $bmp = Invoke-DesktopWindowScreenshot -Control $control
+            $frame = Invoke-DesktopWindowScreenshot -Control $control
             $rect = New-Object DesktopManager.RECT
             [DesktopManager.MonitorNativeMethods]::GetWindowRect($control.Handle, [ref]$rect) | Out-Null
-            $bmp.Width | Should -Be ($rect.Right - $rect.Left)
-            $bmp.Height | Should -Be ($rect.Bottom - $rect.Top)
-            $bmp.Dispose()
+            $frame.Width | Should -Be ($rect.Right - $rect.Left)
+            $frame.Height | Should -Be ($rect.Bottom - $rect.Top)
+            $frame | Should -BeOfType ([DesktopManager.DesktopFrame])
         } finally {
             if ($null -ne $proc) {
                 try {

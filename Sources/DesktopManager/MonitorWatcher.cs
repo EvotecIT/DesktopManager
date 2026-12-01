@@ -2,7 +2,6 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Microsoft.Win32;
 using System.Collections.Generic;
 using System.Threading;
 
@@ -84,14 +83,14 @@ public sealed class MonitorWatcher : IDisposable {
         try {
             _powerWindow = new PowerBroadcastWindow(this);
             _deviceWindow = new DeviceChangeWindow(this);
-            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         } catch {
+            _deviceWindow?.Dispose();
             _powerWindow?.Dispose();
             throw;
         }
     }
 
-    private void OnDisplaySettingsChanged(object? sender, EventArgs e) {
+    internal void ProcessDisplaySettingsChanged() {
         Dictionary<string, MonitorState> current;
         try {
             current = StateProvider();
@@ -213,7 +212,6 @@ public sealed class MonitorWatcher : IDisposable {
         }
 
         if (disposing) {
-            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             _powerWindow?.Dispose();
             _deviceWindow?.Dispose();
             GC.SuppressFinalize(this);
@@ -344,6 +342,9 @@ public sealed class MonitorWatcher : IDisposable {
     }
 
     private sealed class DeviceChangeWindow : IDisposable {
+        private const uint DisplayChange = 0x007E;
+        private const uint ProcessDisplayChange = 0x8000; // A private WM_APP message.
+        private const int PopupStyle = unchecked((int)0x80000000);
         private readonly MonitorWatcher _parent;
         private IntPtr _hwnd;
         private IntPtr _notificationHandle;
@@ -388,17 +389,18 @@ public sealed class MonitorWatcher : IDisposable {
         }
 
         private void Start() {
+            // Display changes are broadcast to top-level windows. Keep this window hidden.
             _wndProc = WndProc;
             _hwnd = MonitorNativeMethods.CreateWindowExW(
                 0,
-                "Message",
+                "STATIC",
                 string.Empty,
+                PopupStyle,
                 0,
                 0,
                 0,
                 0,
-                0,
-                MonitorNativeMethods.HWND_MESSAGE,
+                IntPtr.Zero,
                 IntPtr.Zero,
                 IntPtr.Zero,
                 IntPtr.Zero);
@@ -407,8 +409,10 @@ public sealed class MonitorWatcher : IDisposable {
                 _ready.Signal(_startupFailure);
                 return;
             }
-            MonitorNativeMethods.SetWindowLongPtr(_hwnd, MonitorNativeMethods.GWLP_WNDPROC,
-                Marshal.GetFunctionPointerForDelegate(_wndProc));
+            if (MonitorNativeMethods.SetWindowLongPtr(_hwnd, MonitorNativeMethods.GWLP_WNDPROC,
+                    Marshal.GetFunctionPointerForDelegate(_wndProc)) == IntPtr.Zero) {
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not install the display notification handler.");
+            }
             MonitorNativeMethods.DEV_BROADCAST_DEVICEINTERFACE filter = new() {
                 dbcc_size = (uint)Marshal.SizeOf<MonitorNativeMethods.DEV_BROADCAST_DEVICEINTERFACE>(),
                 dbcc_devicetype = MonitorNativeMethods.DBT_DEVTYP_DEVICEINTERFACE,
@@ -456,6 +460,17 @@ public sealed class MonitorWatcher : IDisposable {
         }
 
         private IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam) {
+            if (msg == DisplayChange) {
+                // A monitor query or subscriber must not hold up the system broadcast.
+                if (!MonitorNativeMethods.PostMessage(hWnd, ProcessDisplayChange, IntPtr.Zero, IntPtr.Zero)) {
+                    DesktopManagerDiagnostics.Report("Could not queue the display change notification.");
+                }
+                return IntPtr.Zero;
+            }
+            if (msg == ProcessDisplayChange) {
+                _parent.ProcessDisplaySettingsChanged();
+                return IntPtr.Zero;
+            }
             if (msg == (uint)WindowMessage.WM_DEVICECHANGE) {
                 if (wParam.ToInt64() == MonitorNativeMethods.DBT_DEVICEARRIVAL) {
                     _parent.ProcessDeviceChange(lParam, true);

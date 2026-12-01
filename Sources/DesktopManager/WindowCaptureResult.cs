@@ -1,4 +1,3 @@
-using System;
 using System.Drawing;
 
 namespace DesktopManager;
@@ -17,26 +16,24 @@ public enum WindowCaptureBackend {
     Desktop
 }
 
-/// <summary>Owns a captured bitmap and records its source and screen bounds.</summary>
+/// <summary>Contains a captured frame and records its source and screen bounds.</summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-public sealed class WindowCaptureResult : IDisposable {
-    internal WindowCaptureResult(Bitmap bitmap, WindowCaptureBackend backend, Rectangle bounds, string? fallbackReason, bool isDark) {
-        Bitmap = bitmap;
+public sealed class WindowCaptureResult {
+    internal WindowCaptureResult(DesktopFrame frame, WindowCaptureBackend backend, Rectangle bounds, string? fallbackReason, bool isDark) {
+        Frame = frame;
         Backend = backend;
         ScreenBounds = bounds;
         FallbackReason = fallbackReason;
         IsDark = isDark;
     }
-    /// <summary>Gets the owned bitmap. Dispose this result when finished.</summary>
-    public Bitmap Bitmap { get; }
+    /// <summary>Gets the captured pixels.</summary>
+    public DesktopFrame Frame { get; }
     /// <summary>Gets the source of the captured pixels.</summary>
     public WindowCaptureBackend Backend { get; }
-    /// <summary>Gets the physical screen rectangle represented by the bitmap on Windows 10 1607 and later.</summary>
+    /// <summary>Gets the physical screen rectangle represented by the frame on Windows 10 1607 and later.</summary>
     public Rectangle ScreenBounds { get; }
     /// <summary>Gets why desktop fallback was used, or null for PrintWindow output.</summary>
     public string? FallbackReason { get; }
     /// <summary>Gets whether sampled pixels are predominantly dark. This does not establish capture failure.</summary>
     public bool IsDark { get; }
-    /// <inheritdoc/>
-    public void Dispose() { Bitmap.Dispose(); }
 }

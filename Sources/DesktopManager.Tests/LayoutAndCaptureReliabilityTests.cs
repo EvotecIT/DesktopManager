@@ -143,12 +143,13 @@ public class LayoutAndCaptureReliabilityTests {
         using var image = new Bitmap(80, 80);
         using Graphics graphics = Graphics.FromImage(image);
         graphics.Clear(Color.Black);
-        Assert.IsTrue(ScreenshotService.LooksSuspiciouslyBlack(image));
-        DesktopVisualDifferenceMetrics same = ScreenshotService.CompareBitmaps(image, image);
+        var frame = FrameFixture.FromBitmap(image);
+        Assert.IsTrue(ScreenshotService.LooksSuspiciouslyBlack(frame));
+        DesktopVisualDifferenceMetrics same = ScreenshotService.CompareFrames(frame, frame);
         Assert.AreEqual(0, same.ChangedSampleCount);
         using var changed = new Bitmap(80, 80);
         using (Graphics changedGraphics = Graphics.FromImage(changed)) { changedGraphics.Clear(Color.White); }
-        DesktopVisualDifferenceMetrics different = ScreenshotService.CompareBitmaps(image, changed);
+        DesktopVisualDifferenceMetrics different = ScreenshotService.CompareFrames(frame, FrameFixture.FromBitmap(changed));
         Assert.AreEqual(different.SampleCount, different.ChangedSampleCount);
         Assert.AreEqual(255.0, different.AverageDifference);
     }
@@ -156,11 +157,11 @@ public class LayoutAndCaptureReliabilityTests {
 #if NET8_0_OR_GREATER
     [TestMethod]
     public void SparseBitmapComparison_DoesNotAllocateCopiesOfFourKImages() {
-        using var first = new Bitmap(3840, 2160);
-        using var second = new Bitmap(3840, 2160);
-        ScreenshotService.CompareBitmaps(first, second);
+        var first = new DesktopFrame(3840, 2160, new byte[3840 * 2160 * 4]);
+        var second = new DesktopFrame(3840, 2160, new byte[3840 * 2160 * 4]);
+        ScreenshotService.CompareFrames(first, second);
         long before = GC.GetAllocatedBytesForCurrentThread();
-        ScreenshotService.CompareBitmaps(first, second);
+        ScreenshotService.CompareFrames(first, second);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.IsTrue(allocated < 1024 * 1024, $"Sampled comparison allocated {allocated} bytes.");
     }
@@ -183,22 +184,22 @@ public class LayoutAndCaptureReliabilityTests {
         cover.Refresh();
         Application.DoEvents();
         DwmFlush();
-        using WindowCaptureResult strict = ScreenshotService.CaptureWindowDetailed(target.Handle);
+        WindowCaptureResult strict = ScreenshotService.CaptureWindowDetailed(target.Handle);
         Assert.AreEqual(WindowCaptureBackend.PrintWindow, strict.Backend);
         Assert.IsTrue(strict.IsDark);
         Assert.IsNull(strict.FallbackReason);
-        using WindowCaptureResult fallback = ScreenshotService.CaptureWindowDetailed(target.Handle,
+        WindowCaptureResult fallback = ScreenshotService.CaptureWindowDetailed(target.Handle,
             new WindowCaptureOptions { AllowDesktopFallback = true });
         Assert.AreEqual(WindowCaptureBackend.Desktop, fallback.Backend);
         Assert.AreEqual("PrintWindowWasDark", fallback.FallbackReason);
-        Assert.IsTrue(fallback.Bitmap.GetPixel(80, 50).R > 200);
-        Assert.AreEqual(Color.Red.ToArgb(), fallback.Bitmap.GetPixel(0, 0).ToArgb());
-        Assert.AreEqual(Color.Red.ToArgb(), fallback.Bitmap.GetPixel(fallback.Bitmap.Width - 1, fallback.Bitmap.Height - 1).ToArgb());
+        Assert.IsTrue(fallback.Frame.GetPixel(80, 50).R > 200);
+        Assert.AreEqual(Color.Red.ToArgb(), fallback.Frame.GetPixel(0, 0).ToArgb());
+        Assert.AreEqual(Color.Red.ToArgb(), fallback.Frame.GetPixel(fallback.Frame.Width - 1, fallback.Frame.Height - 1).ToArgb());
         string? artifacts = Environment.GetEnvironmentVariable("DESKTOPMANAGER_TEST_ARTIFACTS");
         if (!string.IsNullOrEmpty(artifacts)) {
             Directory.CreateDirectory(artifacts);
-            strict.Bitmap.Save(Path.Combine(artifacts, "strict-black-window.png"));
-            fallback.Bitmap.Save(Path.Combine(artifacts, "owned-red-cover-fallback.png"));
+            strict.Frame.SavePng(Path.Combine(artifacts, "strict-black-window.png"));
+            fallback.Frame.SavePng(Path.Combine(artifacts, "owned-red-cover-fallback.png"));
         }
     }
 

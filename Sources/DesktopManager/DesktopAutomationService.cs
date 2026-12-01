@@ -1873,18 +1873,18 @@ public sealed partial class DesktopAutomationService {
 
         WindowInfo window = ResolveSingleWindow(options);
         string? normalizedTargetName = string.IsNullOrWhiteSpace(targetName) ? null : targetName!.Trim();
-        using DesktopCapture capture = CaptureWindowForVisualObservation(window.Handle, normalizedTargetName, clientArea);
+        DesktopCapture capture = CaptureWindowForVisualObservation(window.Handle, normalizedTargetName, clientArea);
 
         string metadataPath = DesktopStateStore.GetVisualBaselinePath(name);
         string imagePath = DesktopStateStore.GetVisualBaselineImagePath(name);
-        AtomicFileWriter.Write(imagePath, stream => capture.Bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png));
+        capture.Frame.SavePng(imagePath);
 
         var definition = new DesktopVisualBaselineDefinition {
             Description = description,
             TargetName = normalizedTargetName,
             ClientArea = normalizedTargetName == null && clientArea,
-            Width = capture.Bitmap.Width,
-            Height = capture.Bitmap.Height,
+            Width = capture.Frame.Width,
+            Height = capture.Frame.Height,
             CreatedUtc = DateTime.UtcNow.ToString("O")
         };
 
@@ -1941,11 +1941,11 @@ public sealed partial class DesktopAutomationService {
         WindowInfo window = ResolveSingleWindow(options);
         string? effectiveTargetName = string.IsNullOrWhiteSpace(targetName) ? definition.TargetName : targetName!.Trim();
         bool effectiveClientArea = string.IsNullOrWhiteSpace(effectiveTargetName) && (clientArea ?? definition.ClientArea);
-        using Bitmap baselineBitmap = new(imagePath);
-        using DesktopCapture currentCapture = CaptureWindowForVisualObservation(window.Handle, effectiveTargetName, effectiveClientArea);
-        DesktopVisualDifferenceMetrics metrics = ScreenshotService.CompareBitmaps(
-            baselineBitmap,
-            currentCapture.Bitmap,
+        DesktopFrame baselineFrame = WindowsImageCodec.Read(imagePath);
+        DesktopCapture currentCapture = CaptureWindowForVisualObservation(window.Handle, effectiveTargetName, effectiveClientArea);
+        DesktopVisualDifferenceMetrics metrics = ScreenshotService.CompareFrames(
+            baselineFrame,
+            currentCapture.Frame,
             differenceThreshold);
 
         return new DesktopVisualBaselineAssertionResult {
@@ -1980,11 +1980,11 @@ public sealed partial class DesktopAutomationService {
         }
 
         WindowInfo window = ResolveSingleWindow(options);
-        using Bitmap baselineBitmap = new(imagePath);
-        using DesktopCapture searchCapture = CaptureWindowForVisualObservation(window.Handle, targetName: null, clientArea);
-        DesktopVisualBitmapMatch match = ScreenshotService.FindBestBitmapMatch(
-            baselineBitmap,
-            searchCapture.Bitmap,
+        DesktopFrame baselineFrame = WindowsImageCodec.Read(imagePath);
+        DesktopCapture searchCapture = CaptureWindowForVisualObservation(window.Handle, targetName: null, clientArea);
+        DesktopVisualBitmapMatch match = ScreenshotService.FindBestFrameMatch(
+            baselineFrame,
+            searchCapture.Frame,
             differenceThreshold,
             scanStep);
 
@@ -2034,20 +2034,20 @@ public sealed partial class DesktopAutomationService {
                 throw new InvalidOperationException($"Named target '{normalizedTargetName}' does not define a capture area.");
             }
 
-            using Bitmap bitmap = ScreenshotService.CaptureRegion(target.ScreenX, target.ScreenY, target.ScreenWidth.Value, target.ScreenHeight.Value);
+            DesktopFrame bitmap = ScreenshotService.CaptureRegion(target.ScreenX, target.ScreenY, target.ScreenWidth.Value, target.ScreenHeight.Value);
             ocrResult = ScreenshotService.ReadText(bitmap, languageTag);
             geometry = target.Geometry;
             captureScreenX = target.ScreenX;
             captureScreenY = target.ScreenY;
         } else if (clientArea) {
-            using DesktopCapture capture = CaptureWindowClientArea(window.Handle);
-            ocrResult = ScreenshotService.ReadText(capture.Bitmap, languageTag);
+            DesktopCapture capture = CaptureWindowClientArea(window.Handle);
+            ocrResult = ScreenshotService.ReadText(capture.Frame, languageTag);
             geometry = capture.Geometry ?? geometry;
             captureScreenX = geometry.ClientLeft;
             captureScreenY = geometry.ClientTop;
         } else {
-            using DesktopCapture capture = CaptureWindow(options);
-            ocrResult = ScreenshotService.ReadText(capture.Bitmap, languageTag);
+            DesktopCapture capture = CaptureWindow(options);
+            ocrResult = ScreenshotService.ReadText(capture.Frame, languageTag);
             geometry = capture.Geometry ?? geometry;
             captureScreenX = geometry.WindowLeft;
             captureScreenY = geometry.WindowTop;
@@ -3151,7 +3151,7 @@ public sealed partial class DesktopAutomationService {
 
         WindowInfo baselineWindow = ResolveSingleWindow(options);
         string? normalizedTargetName = string.IsNullOrWhiteSpace(targetName) ? null : targetName!.Trim();
-        using DesktopCapture baselineCapture = CaptureWindowForVisualObservation(baselineWindow.Handle, normalizedTargetName, clientArea);
+        DesktopCapture baselineCapture = CaptureWindowForVisualObservation(baselineWindow.Handle, normalizedTargetName, clientArea);
         return WaitForWindowVisualChange(
             baselineWindow,
             baselineCapture,
@@ -3193,10 +3193,10 @@ public sealed partial class DesktopAutomationService {
         string? normalizedTargetName = string.IsNullOrWhiteSpace(targetName) ? null : targetName!.Trim();
         Stopwatch stopwatch = Stopwatch.StartNew();
         while (timeoutMilliseconds == 0 || stopwatch.ElapsedMilliseconds < timeoutMilliseconds) {
-            using DesktopCapture currentCapture = CaptureWindowForVisualObservation(baselineWindow.Handle, normalizedTargetName, clientArea);
-            DesktopVisualDifferenceMetrics metrics = ScreenshotService.CompareBitmaps(
-                baselineCapture.Bitmap,
-                currentCapture.Bitmap,
+            DesktopCapture currentCapture = CaptureWindowForVisualObservation(baselineWindow.Handle, normalizedTargetName, clientArea);
+            DesktopVisualDifferenceMetrics metrics = ScreenshotService.CompareFrames(
+                baselineCapture.Frame,
+                currentCapture.Frame,
                 differenceThreshold);
             if (metrics.ChangedSampleRatio >= minimumChangedRatio) {
                 return new DesktopWindowVisualChangeObservation {
@@ -3651,9 +3651,9 @@ public sealed partial class DesktopAutomationService {
         };
     }
 
-    private static Bitmap? CreateClientAreaBitmap(Bitmap windowBitmap, DesktopWindowGeometry geometry, Rectangle? screenBounds = null) {
-        if (windowBitmap == null) {
-            throw new ArgumentNullException(nameof(windowBitmap));
+    private static DesktopFrame? CropClientArea(DesktopFrame windowFrame, DesktopWindowGeometry geometry, Rectangle? screenBounds = null) {
+        if (windowFrame == null) {
+            throw new ArgumentNullException(nameof(windowFrame));
         }
 
         if (geometry == null) {
@@ -3664,20 +3664,12 @@ public sealed partial class DesktopAutomationService {
         int cropTop = geometry.ClientTop - (screenBounds?.Top ?? geometry.WindowTop);
         Rectangle cropBounds = Rectangle.Intersect(
             new Rectangle(cropLeft, cropTop, geometry.ClientWidth, geometry.ClientHeight),
-            new Rectangle(0, 0, windowBitmap.Width, windowBitmap.Height));
+            new Rectangle(0, 0, windowFrame.Width, windowFrame.Height));
         if (cropBounds.Width <= 0 || cropBounds.Height <= 0) {
             return null;
         }
 
-        Bitmap croppedBitmap = new(cropBounds.Width, cropBounds.Height);
-        try {
-            using Graphics graphics = Graphics.FromImage(croppedBitmap);
-            graphics.DrawImage(windowBitmap, new Rectangle(0, 0, cropBounds.Width, cropBounds.Height), cropBounds, GraphicsUnit.Pixel);
-            return croppedBitmap;
-        } catch {
-            croppedBitmap.Dispose();
-            throw;
-        }
+        return windowFrame.Crop(cropBounds);
     }
 
     private IReadOnlyList<WindowInfo> RefreshWindows(IReadOnlyList<WindowInfo> windows) {

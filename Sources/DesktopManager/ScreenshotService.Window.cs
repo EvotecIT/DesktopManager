@@ -7,18 +7,18 @@ public static partial class ScreenshotService {
     /// Captures a screenshot of a window.
     /// </summary>
     /// <param name="hwnd">Window handle.</param>
-    /// <returns>Bitmap with the screenshot.</returns>
-    public static Bitmap CaptureWindow(IntPtr hwnd) {
-        return CaptureWindowDetailed(hwnd, new WindowCaptureOptions { AllowDesktopFallback = true }).Bitmap;
+    /// <returns>A frame containing the screenshot.</returns>
+    public static DesktopFrame CaptureWindow(IntPtr hwnd) {
+        return CaptureWindowDetailed(hwnd, new WindowCaptureOptions { AllowDesktopFallback = true }).Frame;
     }
 
     /// <summary>Captures a window with provenance. By default, desktop fallback is disabled.</summary>
     /// <param name="hwnd">Target window handle.</param>
     /// <param name="options">Capture policy, including explicit desktop fallback.</param>
-    /// <returns>A disposable image with physical pixel dimensions, physical screen bounds, backend and fallback information.</returns>
+    /// <returns>A frame with physical pixel dimensions, physical screen bounds, backend and fallback information.</returns>
     /// <remarks>Temporarily uses per-monitor DPI awareness on Windows 10 1607 and later, restoring the calling thread before returning or throwing.</remarks>
     public static WindowCaptureResult CaptureWindowDetailed(IntPtr hwnd, WindowCaptureOptions? options = null) {
-        return WindowCaptureDpiContext.Execute(() => CaptureWindowCore(hwnd, options));
+        return WindowDpiContext.Execute(() => CaptureWindowCore(hwnd, options));
     }
 
     private static WindowCaptureResult CaptureWindowCore(IntPtr hwnd, WindowCaptureOptions? options) {
@@ -36,45 +36,31 @@ public static partial class ScreenshotService {
             throw new InvalidOperationException("The target window does not have a visible size.");
         }
 
-        Bitmap? bitmap = TryPrintWindow(hwnd, width, height);
-        try {
-            bool dark = bitmap != null && LooksSuspiciouslyBlack(bitmap);
-            if (bitmap != null && (!dark || options?.AllowDesktopFallback != true)) {
-                return new WindowCaptureResult(bitmap, WindowCaptureBackend.PrintWindow,
-                    new Rectangle(rect.Left, rect.Top, width, height), null, dark);
-            }
-            if (options?.AllowDesktopFallback != true) {
-                throw new InvalidOperationException("PrintWindow did not supply an image and desktop fallback is disabled.");
-            }
-            Bitmap? fallback = CaptureRegion(rect.Left, rect.Top, width, height);
-            try {
-                bool fallbackDark = LooksSuspiciouslyBlack(fallback);
-                if (bitmap != null && fallbackDark) {
-                    return new WindowCaptureResult(bitmap, WindowCaptureBackend.PrintWindow,
-                        new Rectangle(rect.Left, rect.Top, width, height), null, dark);
-                }
-                Rectangle desktop = GetVirtualScreenBounds();
-                var result = new WindowCaptureResult(fallback, WindowCaptureBackend.Desktop,
-                    new Rectangle(Math.Max(rect.Left, desktop.Left), Math.Max(rect.Top, desktop.Top), fallback.Width, fallback.Height),
-                    bitmap == null ? "PrintWindowFailed" : "PrintWindowWasDark", fallbackDark);
-                bitmap?.Dispose();
-                fallback = null;
-                return result;
-            } finally {
-                fallback?.Dispose();
-            }
-        } catch {
-            bitmap?.Dispose();
-            throw;
+        var bounds = new Rectangle(rect.Left, rect.Top, width, height);
+        DesktopFrame? frame = WindowsFrameCapture.CaptureWindow(hwnd, width, height);
+        bool dark = frame != null && LooksSuspiciouslyBlack(frame);
+        if (frame != null && (!dark || options?.AllowDesktopFallback != true)) {
+            return new WindowCaptureResult(frame, WindowCaptureBackend.PrintWindow, bounds, null, dark);
         }
+        if (options?.AllowDesktopFallback != true) {
+            throw new InvalidOperationException("PrintWindow did not supply an image and desktop fallback is disabled.");
+        }
+
+        DesktopFrame fallback = CaptureRegion(rect.Left, rect.Top, width, height, out Rectangle capturedBounds);
+        bool fallbackDark = LooksSuspiciouslyBlack(fallback);
+        if (frame != null && fallbackDark) {
+            return new WindowCaptureResult(frame, WindowCaptureBackend.PrintWindow, bounds, null, dark);
+        }
+        return new WindowCaptureResult(fallback, WindowCaptureBackend.Desktop, capturedBounds,
+            frame == null ? "PrintWindowFailed" : "PrintWindowWasDark", fallbackDark);
     }
 
     /// <summary>
     /// Captures a screenshot of a window control.
     /// </summary>
     /// <param name="hwnd">Control handle.</param>
-    /// <returns>Bitmap with the screenshot.</returns>
-    public static Bitmap CaptureControl(IntPtr hwnd) {
+    /// <returns>A frame containing the screenshot.</returns>
+    public static DesktopFrame CaptureControl(IntPtr hwnd) {
         return CaptureWindow(hwnd);
     }
 

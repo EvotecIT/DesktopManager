@@ -34,10 +34,10 @@ public sealed partial class DesktopAutomationService {
     /// Captures a desktop region.
     /// </summary>
     public DesktopCapture CaptureRegion(int left, int top, int width, int height) {
-        Bitmap bitmap = ScreenshotService.CaptureRegion(left, top, width, height, out Rectangle bounds);
+        DesktopFrame frame = ScreenshotService.CaptureRegion(left, top, width, height, out Rectangle bounds);
         return new DesktopCapture {
             Kind = "region",
-            Bitmap = bitmap,
+            Frame = frame,
             CaptureBackend = WindowCaptureBackend.Desktop,
             CapturedScreenBounds = bounds
         };
@@ -50,7 +50,7 @@ public sealed partial class DesktopAutomationService {
 
     /// <summary>Captures a matching window using an explicit capture policy.</summary>
     public DesktopCapture CaptureWindow(WindowQueryOptions options, WindowCaptureOptions? captureOptions) {
-        return WindowCaptureDpiContext.Execute(() => CaptureResolvedWindow(ResolveSingleWindow(options), captureOptions));
+        return WindowDpiContext.Execute(() => CaptureResolvedWindow(ResolveSingleWindow(options), captureOptions));
     }
 
     /// <summary>Captures a window handle with legacy desktop fallback and capture provenance.</summary>
@@ -60,14 +60,14 @@ public sealed partial class DesktopAutomationService {
 
     /// <summary>Captures a window handle using an explicit capture policy.</summary>
     public DesktopCapture CaptureWindow(IntPtr windowHandle, WindowCaptureOptions? captureOptions) {
-        return WindowCaptureDpiContext.Execute(() => CaptureResolvedWindow(ResolveWindowByHandle(windowHandle), captureOptions));
+        return WindowDpiContext.Execute(() => CaptureResolvedWindow(ResolveWindowByHandle(windowHandle), captureOptions));
     }
 
     private DesktopCapture CaptureResolvedWindow(WindowInfo window, WindowCaptureOptions? options) {
         DesktopWindowGeometry geometry = DescribeWindowGeometry(window);
         WindowCaptureResult result = ScreenshotService.CaptureWindowDetailed(window.Handle, options);
         return new DesktopCapture {
-            Kind = "window", Bitmap = result.Bitmap, Window = window, Geometry = geometry,
+            Kind = "window", Frame = result.Frame, Window = window, Geometry = geometry,
             CaptureBackend = result.Backend, CapturedScreenBounds = result.ScreenBounds,
             CaptureFallbackReason = result.FallbackReason, IsDarkCapture = result.IsDark
         };
@@ -75,7 +75,7 @@ public sealed partial class DesktopAutomationService {
 
     /// <summary>Captures a resolved native control with capture provenance.</summary>
     public DesktopCapture CaptureControl(WindowControlInfo control) {
-        return WindowCaptureDpiContext.Execute(() => CaptureControlCore(control));
+        return WindowDpiContext.Execute(() => CaptureControlCore(control));
     }
 
     private DesktopCapture CaptureControlCore(WindowControlInfo control) {
@@ -90,7 +90,7 @@ public sealed partial class DesktopAutomationService {
         WindowCaptureResult result = ScreenshotService.CaptureWindowDetailed(control.Handle,
             new WindowCaptureOptions { AllowDesktopFallback = true });
         return new DesktopCapture {
-            Kind = "control", Bitmap = result.Bitmap, Window = window, Control = physicalControl, Geometry = geometry,
+            Kind = "control", Frame = result.Frame, Window = window, Control = physicalControl, Geometry = geometry,
             CaptureBackend = result.Backend, CapturedScreenBounds = result.ScreenBounds,
             CaptureFallbackReason = result.FallbackReason, IsDarkCapture = result.IsDark
         };
@@ -98,7 +98,7 @@ public sealed partial class DesktopAutomationService {
 
     /// <summary>Captures a control resolved by its parent window and handle.</summary>
     public DesktopCapture CaptureControl(IntPtr windowHandle, IntPtr controlHandle, bool useUiAutomation = true, bool includeUiAutomation = true) {
-        return WindowCaptureDpiContext.Execute(() => {
+        return WindowDpiContext.Execute(() => {
             WindowControlInfo? control = GetControl(windowHandle, controlHandle, useUiAutomation, includeUiAutomation);
             if (control == null) { throw new InvalidOperationException("Failed to resolve the requested control."); }
             return CaptureControlCore(control);
@@ -107,26 +107,26 @@ public sealed partial class DesktopAutomationService {
 
     /// <summary>Captures a window's client area, retaining full-window pixels if client bounds cannot be cropped.</summary>
     public DesktopCapture CaptureWindowClientArea(WindowQueryOptions options) {
-        return WindowCaptureDpiContext.Execute(() => CaptureClientArea(ResolveSingleWindow(options)));
+        return WindowDpiContext.Execute(() => CaptureClientArea(ResolveSingleWindow(options)));
     }
 
     /// <summary>Captures a window handle's client area, retaining full-window pixels if client bounds cannot be cropped.</summary>
     public DesktopCapture CaptureWindowClientArea(IntPtr windowHandle) {
-        return WindowCaptureDpiContext.Execute(() => CaptureClientArea(ResolveWindowByHandle(windowHandle)));
+        return WindowDpiContext.Execute(() => CaptureClientArea(ResolveWindowByHandle(windowHandle)));
     }
 
     private DesktopCapture CaptureClientArea(WindowInfo window) {
-        using DesktopCapture capture = CaptureResolvedWindow(window, new WindowCaptureOptions { AllowDesktopFallback = true });
+        DesktopCapture capture = CaptureResolvedWindow(window, new WindowCaptureOptions { AllowDesktopFallback = true });
         DesktopWindowGeometry geometry = capture.Geometry!;
-        Bitmap? cropped = CreateClientAreaBitmap(capture.Bitmap, geometry, capture.CapturedScreenBounds);
+        DesktopFrame? cropped = CropClientArea(capture.Frame, geometry, capture.CapturedScreenBounds);
         Rectangle bounds = capture.CapturedScreenBounds!.Value;
-        Bitmap bitmap = cropped ?? (Bitmap)capture.Bitmap.Clone();
+        DesktopFrame frame = cropped ?? capture.Frame;
         if (cropped != null) {
             bounds = new Rectangle(Math.Max(bounds.Left, geometry.ClientLeft), Math.Max(bounds.Top, geometry.ClientTop),
-                bitmap.Width, bitmap.Height);
+                frame.Width, frame.Height);
         }
         return new DesktopCapture {
-            Kind = "window-client", Bitmap = bitmap, Window = window, Geometry = geometry,
+            Kind = "window-client", Frame = frame, Window = window, Geometry = geometry,
             CaptureBackend = capture.CaptureBackend, CapturedScreenBounds = bounds,
             CaptureFallbackReason = capture.CaptureFallbackReason, IsDarkCapture = capture.IsDarkCapture
         };
@@ -136,7 +136,7 @@ public sealed partial class DesktopAutomationService {
     /// Captures the area described by a named window target against a matching window.
     /// </summary>
     public DesktopCapture CaptureWindowTarget(WindowQueryOptions options, string targetName) {
-        return WindowCaptureDpiContext.Execute(() => CaptureWindowTargetCore(options, targetName));
+        return WindowDpiContext.Execute(() => CaptureWindowTargetCore(options, targetName));
     }
 
     private DesktopCapture CaptureWindowTargetCore(WindowQueryOptions options, string targetName) {

@@ -695,12 +695,12 @@ public sealed class DesktopWindowTextReadResult {
     public bool ClientArea { get; set; }
 
     /// <summary>
-    /// Gets or sets the screen-space left edge of the captured bitmap.
+    /// Gets or sets the screen-space left edge of the captured frame.
     /// </summary>
     public int CaptureScreenX { get; set; }
 
     /// <summary>
-    /// Gets or sets the screen-space top edge of the captured bitmap.
+    /// Gets or sets the screen-space top edge of the captured frame.
     /// </summary>
     public int CaptureScreenY { get; set; }
 
@@ -1349,7 +1349,7 @@ public sealed class DesktopResolvedControlTarget {
 /// Represents a screenshot capture produced by DesktopManager.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-public sealed class DesktopCapture : IDisposable {
+public sealed class DesktopCapture {
     /// <summary>Gets or sets the API supplying window pixels, when applicable.</summary>
     public WindowCaptureBackend? CaptureBackend { get; set; }
     /// <summary>Gets or sets the actual screen rectangle represented by the captured pixels.</summary>
@@ -1364,19 +1364,19 @@ public sealed class DesktopCapture : IDisposable {
     public string Kind { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the captured bitmap.
+    /// Gets or sets the captured frame.
     /// </summary>
-    public Bitmap Bitmap { get; set; } = null!;
+    public DesktopFrame Frame { get; set; } = null!;
 
     /// <summary>
-    /// Gets the captured bitmap width.
+    /// Gets the captured frame width.
     /// </summary>
-    public int Width => Bitmap.Width;
+    public int Width => Frame.Width;
 
     /// <summary>
-    /// Gets the captured bitmap height.
+    /// Gets the captured frame height.
     /// </summary>
-    public int Height => Bitmap.Height;
+    public int Height => Frame.Height;
 
     /// <summary>
     /// Gets or sets the captured window when applicable.
@@ -1404,17 +1404,10 @@ public sealed class DesktopCapture : IDisposable {
     public string? MonitorDeviceName { get; set; }
 
     /// <summary>
-    /// Saves the captured bitmap using the output path extension.
+    /// Saves the captured frame as PNG.
     /// </summary>
     /// <param name="path">Destination file path.</param>
     public void Save(string path) {
-        Bitmap.Save(path);
-    }
-
-    /// <summary>
-    /// Disposes the underlying bitmap.
-    /// </summary>
-    public void Dispose() {
-        Bitmap?.Dispose();
+        Frame.SavePng(path);
     }
 }

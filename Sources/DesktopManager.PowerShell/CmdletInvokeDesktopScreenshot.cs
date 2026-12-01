@@ -1,5 +1,3 @@
-using System.Drawing;
-using System.Drawing.Imaging;
 using System.Management.Automation;
 using System.Runtime.Versioning;
 
@@ -7,7 +5,7 @@ namespace DesktopManager.PowerShell;
 
 /// <summary>Takes a screenshot of the desktop.</summary>
 /// <para type="synopsis">Captures a screenshot of the desktop.</para>
-/// <para type="description">Captures the current desktop image. When a path is provided the image is saved as PNG; otherwise a Bitmap object is returned. The screenshot can target a specific monitor or any region.</para>
+/// <para type="description">Captures the current desktop image. When a path is provided the image is saved as PNG; otherwise a DesktopFrame is returned. The screenshot can target a specific monitor or any region.</para>
 [Cmdlet(VerbsLifecycle.Invoke, "DesktopScreenshot")]
 [SupportedOSPlatform("windows")]
 public sealed class CmdletInvokeDesktopScreenshot : PSCmdlet {
@@ -77,17 +75,15 @@ public sealed class CmdletInvokeDesktopScreenshot : PSCmdlet {
                           MyInvocation.BoundParameters.ContainsKey(nameof(Width)) &&
                           MyInvocation.BoundParameters.ContainsKey(nameof(Height));
         var automation = new DesktopAutomationService();
-        using DesktopCapture capture = hasRegion
+        DesktopCapture capture = hasRegion
             ? automation.CaptureRegion(Left!.Value, Top!.Value, Width!.Value, Height!.Value)
             : CaptureDesktopTarget(automation);
-        Bitmap bitmap = capture.Bitmap;
 
         if (MyInvocation.BoundParameters.ContainsKey(nameof(Path))) {
-            bitmap.Save(Path, ImageFormat.Png);
+            capture.Frame.SavePng(Path);
             WriteObject(Path);
         } else {
-            capture.Bitmap = null!;
-            WriteObject(bitmap);
+            WriteObject(capture.Frame);
         }
     }
 

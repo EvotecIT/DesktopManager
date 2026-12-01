@@ -20,6 +20,8 @@ Invoke-DesktopWindowScreenshot [-Control] <WindowControlInfo> [[-Path] <string>]
 ```
 
 ## DESCRIPTION
+Returns a DesktopFrame when no path is specified. With a path, saves a PNG and returns the path.
+
 Captures a screenshot of a window or control.
 
 ## EXAMPLES
