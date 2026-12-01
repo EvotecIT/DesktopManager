@@ -9,7 +9,7 @@ namespace DesktopManager;
 
 /// <summary>Enumerates, controls, and observes individual radios through the Windows radio API.</summary>
 [SupportedOSPlatform("windows10.0.14393.0")]
-public sealed class RadioService : IDisposable {
+public sealed partial class RadioService : IDisposable {
     private static readonly Guid StaticsId = new("5fb6a12e-67cb-46ae-aae9-65919f86eff4");
     private static readonly Guid AccessOperationId = new("21fb30ef-072f-502c-9898-d0c3b2cd9ac5");
     private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(30);
@@ -18,9 +18,6 @@ public sealed class RadioService : IDisposable {
     private readonly List<RadioObservation> _observations = new();
     private WinRtAbi.MtaLease? _observationLease;
     private volatile bool _disposed;
-
-    /// <summary>Raised when an observed Windows radio changes state.</summary>
-    public event EventHandler<DesktopRadioStateChangedEventArgs>? StateChanged;
 
     /// <summary>Gets a current snapshot of all radios exposed to this process.</summary>
     /// <param name="cancellationToken">A token for canceling enumeration.</param>
@@ -117,10 +114,11 @@ public sealed class RadioService : IDisposable {
     /// <inheritdoc/>
     public void Dispose() {
         lock (_monitorGate) {
-            if (_disposed) {
+            _disposed = true;
+            // If a previous worker failed before releasing the observations, allow disposal to retry.
+            if (_observationLease == null) {
                 return;
             }
-            _disposed = true;
         }
         StopMonitoring();
     }
@@ -131,21 +129,6 @@ public sealed class RadioService : IDisposable {
         value is >= 1 and <= 3 ? (DesktopRadioAccessStatus)value : DesktopRadioAccessStatus.Unspecified;
     internal static bool IsApplied(DesktopRadioAccessStatus access, DesktopRadioState effective, DesktopRadioState requested) =>
         access == DesktopRadioAccessStatus.Allowed && effective == requested;
-
-    internal void NotifyStateChanged(DesktopRadioStateChangedEventArgs args) {
-        var handlers = StateChanged;
-        if (handlers == null) {
-            return;
-        }
-
-        foreach (EventHandler<DesktopRadioStateChangedEventArgs> handler in handlers.GetInvocationList()) {
-            try {
-                handler(this, args);
-            } catch (Exception ex) {
-                DesktopManagerDiagnostics.Report($"Desktop radio notification handler failed: {ex.Message}");
-            }
-        }
-    }
 
     private static WinRtAbi.Reference OpenFactory() => WinRtAbi.Activate("Windows.Devices.Radios.Radio", StaticsId);
 

@@ -279,6 +279,29 @@ public class DesktopStateCapabilityTests {
     }
 
     [TestMethod]
+#if NET5_0_OR_GREATER
+    [SupportedOSPlatform("windows10.0.14393.0")]
+#endif
+    public void RadioService_ReleasesOwnedRegistrationWhenItsHandlerIsRemoved() {
+        int releases = 0;
+        using var service = new RadioService(_ => releases++);
+        EventHandler<DesktopRadioStateChangedEventArgs> owner = (_, _) => { };
+        EventHandler<DesktopRadioStateChangedEventArgs> listener = (_, _) => { };
+        service.StateChanged += owner;
+        service.StateChanged += listener;
+
+        service.StateChanged -= listener;
+        Assert.AreEqual(0, releases, "Removing a consumer must leave the owned registration active.");
+        service.StateChanged += listener;
+
+        service.StateChanged -= owner;
+        Assert.AreEqual(1, releases, "Removing the owner must release its registration even with another listener.");
+        service.StateChanged -= owner;
+        service.StateChanged -= listener;
+        Assert.AreEqual(1, releases);
+    }
+
+    [TestMethod]
     public void ExperimentalAirplaneModeService_RejectsUnknownStateBeforeNativeCall() {
         var service = new ExperimentalAirplaneModeService();
 
