@@ -17,6 +17,8 @@ public sealed partial class RadioService : IDisposable {
     private readonly object _monitorGate = new();
     private readonly List<RadioObservation> _observations = new();
     private WinRtAbi.MtaLease? _observationLease;
+    private long _monitorRequest;
+    private long _observationRequest;
     private volatile bool _disposed;
 
     /// <summary>Gets a current snapshot of all radios exposed to this process.</summary>
@@ -79,12 +81,26 @@ public sealed partial class RadioService : IDisposable {
     /// <param name="cancellationToken">A token for canceling enumeration and registration.</param>
     public async Task StartMonitoringAsync(CancellationToken cancellationToken = default) {
         ThrowIfDisposed();
+        long request = Interlocked.Increment(ref _monitorRequest);
         await WinRtAbi.RunAsync(() => {
             lock (_monitorGate) {
                 ThrowIfDisposed();
+                if (request != Interlocked.Read(ref _monitorRequest)) {
+                    return true;
+                }
                 ReleaseObservations();
-                using var radios = GetRadios(cancellationToken);
+            }
+
+            // Enumeration can wait for Windows. Let stop and dispose retire observations while it runs.
+            using var radios = GetRadios(cancellationToken);
+            lock (_monitorGate) {
+                ThrowIfDisposed();
+                if (request != Interlocked.Read(ref _monitorRequest)) {
+                    return true;
+                }
+                cancellationToken.ThrowIfCancellationRequested();
                 _observationLease = new WinRtAbi.MtaLease();
+                _observationRequest = request;
                 try {
                     int count = WinRtAbi.Count(radios.Pointer);
                     for (int index = 0; index < count; index++) {
@@ -103,9 +119,13 @@ public sealed partial class RadioService : IDisposable {
 
     /// <summary>Stops radio state observation without disposing the service.</summary>
     public void StopMonitoring() {
+        long request = Interlocked.Increment(ref _monitorRequest);
         WorkerInvocation<bool>.WaitFor(WinRtAbi.RunAsync(() => {
             lock (_monitorGate) {
-                ReleaseObservations();
+                // A worker can arrive after this call times out and a newer start installs observations.
+                if (_observationRequest < request) {
+                    ReleaseObservations();
+                }
             }
             return true;
         }), "Stop radio monitoring");
