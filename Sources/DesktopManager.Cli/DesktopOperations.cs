@@ -1544,7 +1544,7 @@ internal static partial class DesktopOperations {
                 throw new ArgumentException("Region capture requires --left, --top, --width, and --height.");
             }
 
-            using DesktopCapture capture = hasRegionSelector
+            DesktopCapture capture = hasRegionSelector
                 ? new DesktopAutomationService().CaptureRegion(left!.Value, top!.Value, width!.Value, height!.Value)
                 : monitorIndex.HasValue || !string.IsNullOrWhiteSpace(deviceId) || !string.IsNullOrWhiteSpace(deviceName)
                     ? new DesktopAutomationService().CaptureMonitor(monitorIndex, deviceId, deviceName)
@@ -1557,7 +1557,7 @@ internal static partial class DesktopOperations {
 
     public static ScreenshotResult CaptureWindowScreenshot(WindowSelectionCriteria criteria, string? outputPath) {
         return ExecuteCore(() => {
-            using DesktopCapture capture = new DesktopAutomationService().CaptureWindow(CreateWindowQuery(criteria));
+            DesktopCapture capture = new DesktopAutomationService().CaptureWindow(CreateWindowQuery(criteria));
             string prefix = capture.Window == null ? "window" : $"window-{capture.Window.ProcessId}";
             return SaveScreenshot(capture, prefix, outputPath);
         });
@@ -1565,7 +1565,7 @@ internal static partial class DesktopOperations {
 
     public static ScreenshotResult CaptureWindowTargetScreenshot(WindowSelectionCriteria criteria, string targetName, string? outputPath) {
         return ExecuteCore(() => {
-            using DesktopCapture capture = new DesktopAutomationService().CaptureWindowTarget(CreateWindowQuery(criteria), targetName);
+            DesktopCapture capture = new DesktopAutomationService().CaptureWindowTarget(CreateWindowQuery(criteria), targetName);
             string prefix = capture.Window == null ? $"target-{targetName}" : $"target-{targetName}-{capture.Window.ProcessId}";
             return SaveScreenshot(capture, prefix, outputPath);
         });

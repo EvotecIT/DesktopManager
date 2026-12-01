@@ -33,10 +33,8 @@ public class MonitorWatcherStateFailureTests {
         using var sw = new System.IO.StringWriter();
         using var listener = new TextWriterTraceListener(sw);
         Trace.Listeners.Add(listener);
-        var method = typeof(MonitorWatcher).GetMethod("OnDisplaySettingsChanged", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.IsNotNull(method);
         try {
-            method.Invoke(watcher, new object?[] { null, EventArgs.Empty });
+            watcher.ProcessDisplaySettingsChanged();
             Trace.Flush();
         } finally {
             Trace.Listeners.Remove(listener);

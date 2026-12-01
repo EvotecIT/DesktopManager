@@ -64,7 +64,7 @@ public class ScreenshotServiceTests {
 
         TestHelper.RequireOwnedWindowUiTests();
 
-        using var bmp = ScreenshotService.CaptureScreen();
+        var bmp = ScreenshotService.CaptureScreen();
         Assert.IsNotNull(bmp);
         Assert.IsTrue(bmp.Width > 0);
         Assert.IsTrue(bmp.Height > 0);
@@ -93,7 +93,7 @@ public class ScreenshotServiceTests {
 
         TestHelper.RequireOwnedWindowUiTests();
 
-        using var bmp = ScreenshotService.CaptureMonitor(index: 0);
+        var bmp = ScreenshotService.CaptureMonitor(index: 0);
         Assert.IsNotNull(bmp);
         Assert.IsTrue(bmp.Width > 0);
         Assert.IsTrue(bmp.Height > 0);
@@ -117,7 +117,7 @@ public class ScreenshotServiceTests {
         RECT rect;
         try { Assert.IsTrue(MonitorNativeMethods.GetWindowRect(harness.Window.Handle, out rect)); }
         finally { MonitorNativeMethods.SetThreadDpiAwarenessContext(previous); }
-        using var bmp = ScreenshotService.CaptureWindow(harness.Window.Handle);
+        var bmp = ScreenshotService.CaptureWindow(harness.Window.Handle);
         Assert.AreEqual(rect.Right - rect.Left, bmp.Width);
         Assert.AreEqual(rect.Bottom - rect.Top, bmp.Height);
     }
@@ -137,28 +137,49 @@ public class ScreenshotServiceTests {
             graphics.Clear(Color.White);
         }
 
-        Assert.IsTrue(ScreenshotService.LooksSuspiciouslyBlack(blackBitmap));
-        Assert.IsFalse(ScreenshotService.LooksSuspiciouslyBlack(brightBitmap));
+        Assert.IsTrue(ScreenshotService.LooksSuspiciouslyBlack(FrameFixture.FromBitmap(blackBitmap)));
+        Assert.IsFalse(ScreenshotService.LooksSuspiciouslyBlack(FrameFixture.FromBitmap(brightBitmap)));
     }
 
     [TestMethod]
     /// <summary>
-    /// Ensures fast pixel sampling accepts common 24-bit image inputs as well as capture-native 32-bit bitmaps.
+    /// An existing 24-bit baseline remains readable and the saved PNG opens in an independent decoder.
     /// </summary>
-    public void LooksSuspiciouslyBlack_24BitBitmap_ReturnsExpectedResult() {
-        using Bitmap bitmap = new(32, 32, PixelFormat.Format24bppRgb);
-        using (Graphics graphics = Graphics.FromImage(bitmap)) {
-            graphics.Clear(Color.White);
-        }
+    public void ImageCodec_24BitBaseline_RendersExpectedColorsInPng() {
+        string input = Path.GetTempFileName();
+        string output = Path.GetTempFileName();
+        try {
+            using (Bitmap bitmap = new(7, 5, PixelFormat.Format24bppRgb)) {
+                using (Graphics graphics = Graphics.FromImage(bitmap)) {
+                    graphics.Clear(Color.White);
+                }
+                bitmap.SetPixel(0, 0, Color.Blue);
+                bitmap.SetPixel(6, 4, Color.Red);
+                bitmap.Save(input, ImageFormat.Bmp);
+            }
 
-        Assert.IsFalse(ScreenshotService.LooksSuspiciouslyBlack(bitmap));
+            DesktopFrame frame = WindowsImageCodec.Read(input);
+            Assert.AreEqual(28, frame.Stride);
+            Assert.IsFalse(ScreenshotService.LooksSuspiciouslyBlack(frame));
+            frame.SavePng(output);
+
+            using Bitmap reopened = new(output);
+            Assert.AreEqual(ImageFormat.Png.Guid, reopened.RawFormat.Guid);
+            Assert.AreEqual(7, reopened.Width);
+            Assert.AreEqual(5, reopened.Height);
+            Assert.AreEqual(Color.Blue.ToArgb(), reopened.GetPixel(0, 0).ToArgb());
+            Assert.AreEqual(Color.Red.ToArgb(), reopened.GetPixel(6, 4).ToArgb());
+        } finally {
+            File.Delete(input);
+            File.Delete(output);
+        }
     }
 
     [TestMethod]
     /// <summary>
     /// Bitmap comparison should report no visible change when the sampled pixels match.
     /// </summary>
-    public void CompareBitmaps_IdenticalBitmaps_ReportNoChange() {
+    public void CompareFrames_IdenticalBitmaps_ReportNoChange() {
         using Bitmap baseline = new(48, 48);
         using (Graphics graphics = Graphics.FromImage(baseline)) {
             graphics.Clear(Color.White);
@@ -169,7 +190,7 @@ public class ScreenshotServiceTests {
             graphics.Clear(Color.White);
         }
 
-        DesktopVisualDifferenceMetrics metrics = ScreenshotService.CompareBitmaps(baseline, current);
+        DesktopVisualDifferenceMetrics metrics = ScreenshotService.CompareFrames(FrameFixture.FromBitmap(baseline), FrameFixture.FromBitmap(current));
 
         Assert.AreEqual(48 * 48, metrics.SampleCount);
         Assert.AreEqual(0, metrics.ChangedSampleCount);
@@ -182,7 +203,7 @@ public class ScreenshotServiceTests {
     /// <summary>
     /// Bitmap comparison should report visible change when the sampled pixels differ materially.
     /// </summary>
-    public void CompareBitmaps_ChangedBitmaps_ReportChangedSamples() {
+    public void CompareFrames_ChangedBitmaps_ReportChangedSamples() {
         using Bitmap baseline = new(32, 32);
         using (Graphics graphics = Graphics.FromImage(baseline)) {
             graphics.Clear(Color.Black);
@@ -193,7 +214,7 @@ public class ScreenshotServiceTests {
             graphics.Clear(Color.White);
         }
 
-        DesktopVisualDifferenceMetrics metrics = ScreenshotService.CompareBitmaps(baseline, current, differenceThreshold: 24);
+        DesktopVisualDifferenceMetrics metrics = ScreenshotService.CompareFrames(FrameFixture.FromBitmap(baseline), FrameFixture.FromBitmap(current), differenceThreshold: 24);
 
         Assert.AreEqual(32 * 32, metrics.SampleCount);
         Assert.AreEqual(metrics.SampleCount, metrics.ChangedSampleCount);
@@ -206,11 +227,11 @@ public class ScreenshotServiceTests {
     /// <summary>
     /// Bitmap comparison should treat a size change as an immediate visible change.
     /// </summary>
-    public void CompareBitmaps_DifferentSizes_ReportSizeChange() {
+    public void CompareFrames_DifferentSizes_ReportSizeChange() {
         using Bitmap baseline = new(32, 32);
         using Bitmap current = new(48, 32);
 
-        DesktopVisualDifferenceMetrics metrics = ScreenshotService.CompareBitmaps(baseline, current);
+        DesktopVisualDifferenceMetrics metrics = ScreenshotService.CompareFrames(FrameFixture.FromBitmap(baseline), FrameFixture.FromBitmap(current));
 
         Assert.AreEqual(1, metrics.SampleCount);
         Assert.AreEqual(1, metrics.ChangedSampleCount);
@@ -223,7 +244,7 @@ public class ScreenshotServiceTests {
     /// <summary>
     /// Template matching should return the embedded offset when the searched image contains the saved region unchanged.
     /// </summary>
-    public void FindBestBitmapMatch_EmbeddedTemplate_ReturnsExpectedLocation() {
+    public void FindBestFrameMatch_EmbeddedTemplate_ReturnsExpectedLocation() {
         using Bitmap template = new(12, 10);
         using (Graphics graphics = Graphics.FromImage(template)) {
             graphics.Clear(Color.White);
@@ -238,9 +259,9 @@ public class ScreenshotServiceTests {
             graphics.DrawImageUnscaled(template, 17, 9);
         }
 
-        DesktopVisualBitmapMatch match = ScreenshotService.FindBestBitmapMatch(
-            template,
-            search,
+        DesktopVisualBitmapMatch match = ScreenshotService.FindBestFrameMatch(
+            FrameFixture.FromBitmap(template),
+            FrameFixture.FromBitmap(search),
             differenceThreshold: 24,
             scanStep: 5);
 
@@ -257,7 +278,7 @@ public class ScreenshotServiceTests {
     /// <summary>
     /// Template matching should surface an obvious mismatch when the searched image does not contain the template content.
     /// </summary>
-    public void FindBestBitmapMatch_MissingTemplate_ReturnsHighDifferenceMetrics() {
+    public void FindBestFrameMatch_MissingTemplate_ReturnsHighDifferenceMetrics() {
         using Bitmap template = new(10, 10);
         using (Graphics graphics = Graphics.FromImage(template)) {
             graphics.Clear(Color.White);
@@ -268,9 +289,9 @@ public class ScreenshotServiceTests {
             graphics.Clear(Color.Black);
         }
 
-        DesktopVisualBitmapMatch match = ScreenshotService.FindBestBitmapMatch(
-            template,
-            search,
+        DesktopVisualBitmapMatch match = ScreenshotService.FindBestFrameMatch(
+            FrameFixture.FromBitmap(template),
+            FrameFixture.FromBitmap(search),
             differenceThreshold: 24,
             scanStep: 6);
 
@@ -289,7 +310,7 @@ public class ScreenshotServiceTests {
 #endif
         using Bitmap bitmap = CreateHighContrastTextBitmap("APPLY");
 
-        DesktopOcrReadResult result = ScreenshotService.ReadText(bitmap, "en-US");
+        DesktopOcrReadResult result = ScreenshotService.ReadText(FrameFixture.FromBitmap(bitmap), "en-US");
 
         Assert.IsTrue(result.Lines.Count >= 1);
         Assert.IsTrue(result.Lines.Any(line => string.Equals(line.Text, "APPLY", StringComparison.OrdinalIgnoreCase)));
@@ -378,16 +399,16 @@ public class ScreenshotServiceTests {
 
         DesktopAutomationService automation = new();
         DesktopWindowGeometry geometry = automation.GetWindowGeometry(session.WindowHandle);
-        using Bitmap windowCapture = ScreenshotService.CaptureWindow(session.WindowHandle);
-        using Bitmap desktopCapture = ScreenshotService.CaptureRegion(
+        DesktopFrame windowCapture = ScreenshotService.CaptureWindow(session.WindowHandle);
+        DesktopFrame desktopCapture = ScreenshotService.CaptureRegion(
             geometry.WindowLeft,
             geometry.WindowTop,
             geometry.WindowWidth,
             geometry.WindowHeight);
 
         Rectangle commandBarRegion = CreateWindowRelativeBounds(status.CommandBarHostBounds, geometry);
-        using Bitmap windowCommandBarBitmap = CropBitmap(windowCapture, commandBarRegion);
-        using Bitmap desktopCommandBarBitmap = CropBitmap(desktopCapture, commandBarRegion);
+        DesktopFrame windowCommandBarBitmap = CropBitmap(windowCapture, commandBarRegion);
+        DesktopFrame desktopCommandBarBitmap = CropBitmap(desktopCapture, commandBarRegion);
 
         Assert.IsFalse(
             ScreenshotService.LooksSuspiciouslyBlack(desktopCommandBarBitmap),
@@ -427,16 +448,16 @@ public class ScreenshotServiceTests {
 
         DesktopAutomationService automation = new();
         DesktopWindowGeometry geometry = automation.GetWindowGeometry(session.WindowHandle);
-        using Bitmap windowCapture = ScreenshotService.CaptureWindow(session.WindowHandle);
-        using Bitmap desktopCapture = ScreenshotService.CaptureRegion(
+        DesktopFrame windowCapture = ScreenshotService.CaptureWindow(session.WindowHandle);
+        DesktopFrame desktopCapture = ScreenshotService.CaptureRegion(
             geometry.WindowLeft,
             geometry.WindowTop,
             geometry.WindowWidth,
             geometry.WindowHeight);
 
         Rectangle webViewRegion = CreateClientRelativeBounds(status.WebViewClientBounds, geometry);
-        using Bitmap windowWebViewBitmap = CropBitmap(windowCapture, webViewRegion);
-        using Bitmap desktopWebViewBitmap = CropBitmap(desktopCapture, webViewRegion);
+        DesktopFrame windowWebViewBitmap = CropBitmap(windowCapture, webViewRegion);
+        DesktopFrame desktopWebViewBitmap = CropBitmap(desktopCapture, webViewRegion);
 
         Assert.IsFalse(
             ScreenshotService.LooksSuspiciouslyBlack(desktopWebViewBitmap),
@@ -479,16 +500,16 @@ public class ScreenshotServiceTests {
             "The WinUI harness editor was not discoverable before capture parity verification.");
 
         DesktopWindowGeometry geometry = automation.GetWindowGeometry(session.WindowHandle);
-        using Bitmap windowCapture = ScreenshotService.CaptureWindow(session.WindowHandle);
-        using Bitmap desktopCapture = ScreenshotService.CaptureRegion(
+        DesktopFrame windowCapture = ScreenshotService.CaptureWindow(session.WindowHandle);
+        DesktopFrame desktopCapture = ScreenshotService.CaptureRegion(
             geometry.WindowLeft,
             geometry.WindowTop,
             geometry.WindowWidth,
             geometry.WindowHeight);
 
         Rectangle editorRegion = CreateWindowRelativeBounds(editor.Control.Left, editor.Control.Top, editor.Control.Width, editor.Control.Height, geometry);
-        using Bitmap windowEditorBitmap = CropBitmap(windowCapture, editorRegion);
-        using Bitmap desktopEditorBitmap = CropBitmap(desktopCapture, editorRegion);
+        DesktopFrame windowEditorBitmap = CropBitmap(windowCapture, editorRegion);
+        DesktopFrame desktopEditorBitmap = CropBitmap(desktopCapture, editorRegion);
 
         Assert.IsFalse(
             ScreenshotService.LooksSuspiciouslyBlack(desktopEditorBitmap),
@@ -525,7 +546,7 @@ public class ScreenshotServiceTests {
         RECT rect;
         try { Assert.IsTrue(MonitorNativeMethods.GetWindowRect(edit.Handle, out rect)); }
         finally { MonitorNativeMethods.SetThreadDpiAwarenessContext(previous); }
-        using var bmp = ScreenshotService.CaptureControl(edit.Handle);
+        var bmp = ScreenshotService.CaptureControl(edit.Handle);
         Assert.AreEqual(rect.Right - rect.Left, bmp.Width);
         Assert.AreEqual(rect.Bottom - rect.Top, bmp.Height);
     }
@@ -596,14 +617,14 @@ public class ScreenshotServiceTests {
         return resolvedControls.Single();
     }
 
-    private static Bitmap CropBitmap(Bitmap bitmap, Rectangle bounds) {
+    private static DesktopFrame CropBitmap(DesktopFrame bitmap, Rectangle bounds) {
         Rectangle bitmapBounds = new(0, 0, bitmap.Width, bitmap.Height);
         Rectangle intersectedBounds = Rectangle.Intersect(bounds, bitmapBounds);
         if (intersectedBounds.Width <= 0 || intersectedBounds.Height <= 0) {
             throw new AssertInconclusiveException("The requested crop region was outside the captured bitmap.");
         }
 
-        return bitmap.Clone(intersectedBounds, bitmap.PixelFormat);
+        return bitmap.Crop(intersectedBounds);
     }
 
     private static Bitmap CreateHighContrastTextBitmap(string text) {

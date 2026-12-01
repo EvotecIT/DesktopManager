@@ -806,12 +806,12 @@ UI Automation uses a separate STA worker per target process, with at most 16 wor
 `CaptureWindow` retains its desktop fallback behavior. `CaptureWindowDetailed` defaults to strict window capture and records the backend, actual screen bounds, dark-pixel observation, and fallback reason. A dark image can be legitimate; strict mode retains those pixels. Desktop fallback may contain a covering application's pixels.
 
 ```csharp
-using WindowCaptureResult capture = ScreenshotService.CaptureWindowDetailed(window.Handle);
+WindowCaptureResult capture = ScreenshotService.CaptureWindowDetailed(window.Handle);
 Console.WriteLine($"{capture.Backend}: {capture.ScreenBounds}");
-capture.Bitmap.Save("window.png");
+capture.Frame.SavePng("window.png");
 ```
 
-Pass `new WindowCaptureOptions { AllowDesktopFallback = true }` to opt into visible-desktop fallback. `DesktopAutomationService` capture objects and CLI/MCP screenshot results also expose the capture backend and fallback reason. Sparse dark-image and visual-difference sampling reads locked pixels directly, avoiding full-image managed copies; template matching retains its dense pixel buffer.
+Pass `new WindowCaptureOptions { AllowDesktopFallback = true }` to opt into visible-desktop fallback. `DesktopAutomationService` capture objects and CLI/MCP screenshot results also expose the capture backend and fallback reason. Dark-image checks, image comparisons, and template matching read the managed BGRA pixels directly from the frame. Screenshot cmdlets return a DesktopFrame when called without -Path. With -Path, they still write a PNG and return its path.
 
 ### Display requests requiring a restart
 

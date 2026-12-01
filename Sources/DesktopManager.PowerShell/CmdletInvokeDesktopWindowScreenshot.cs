@@ -1,11 +1,10 @@
-using System.Drawing;
-using System.Drawing.Imaging;
 using System.Management.Automation;
 using System.Runtime.Versioning;
 
 namespace DesktopManager.PowerShell;
 
 /// <summary>Takes a screenshot of a window or control.</summary>
+/// <para type="description">Returns a DesktopFrame when no path is specified. With a path, saves a PNG and returns the path.</para>
 /// <para type="synopsis">Captures a screenshot of a window or control.</para>
 /// <example>
 ///   <code>$wnd = Get-DesktopWindow -Name "*Notepad*" | Select-Object -First 1
@@ -35,17 +34,15 @@ public sealed class CmdletInvokeDesktopWindowScreenshot : PSCmdlet {
     /// <inheritdoc/>
     protected override void BeginProcessing() {
         var automation = new DesktopAutomationService();
-        using DesktopCapture capture = ParameterSetName == "Window"
+        DesktopCapture capture = ParameterSetName == "Window"
             ? automation.CaptureWindow(Window.Handle)
             : automation.CaptureControl(Control);
-        Bitmap bmp = capture.Bitmap;
 
         if (MyInvocation.BoundParameters.ContainsKey(nameof(Path))) {
-            bmp.Save(Path, ImageFormat.Png);
+            capture.Frame.SavePng(Path);
             WriteObject(Path);
         } else {
-            capture.Bitmap = null!;
-            WriteObject(bmp);
+            WriteObject(capture.Frame);
         }
     }
 }

@@ -1,7 +1,5 @@
 using System;
 using System.Drawing;
-using System.Drawing.Imaging;
-using System.IO;
 using System.Linq;
 using System.Runtime.Versioning;
 using System.Threading.Tasks;
@@ -25,8 +23,8 @@ public static partial class ScreenshotService {
     /// <summary>
     /// Captures a screenshot of the entire virtual screen.
     /// </summary>
-    /// <returns>A <see cref="Bitmap"/> containing the screenshot.</returns>
-    public static Bitmap CaptureScreen() {
+    /// <returns>A <see cref="DesktopFrame"/> containing the screenshot.</returns>
+    public static DesktopFrame CaptureScreen() {
         // Use the system-reported virtual screen bounds instead of calculating from individual monitors
         // This ensures we capture exactly what Windows considers the virtual screen
 #if NETFRAMEWORK
@@ -44,8 +42,8 @@ public static partial class ScreenshotService {
     /// <param name="index">Monitor index starting at 0.</param>
     /// <param name="deviceId">Monitor device identifier.</param>
     /// <param name="deviceName">Monitor device name.</param>
-    /// <returns>Bitmap with the screenshot.</returns>
-    public static Bitmap CaptureMonitor(int? index = null, string? deviceId = null, string? deviceName = null) {
+    /// <returns>DesktopFrame with the screenshot.</returns>
+    public static DesktopFrame CaptureMonitor(int? index = null, string? deviceId = null, string? deviceName = null) {
         Monitors monitors = new();
         var monitor = monitors.GetMonitors(index: index, deviceId: deviceId, deviceName: deviceName).FirstOrDefault();
         if (monitor == null) {
@@ -68,8 +66,8 @@ public static partial class ScreenshotService {
     /// Captures a screenshot of an arbitrary region of the desktop.
     /// </summary>
     /// <param name="region">Rectangle describing region to capture.</param>
-    /// <returns>Bitmap with the screenshot.</returns>
-    public static Bitmap CaptureRegion(Rectangle region) {
+    /// <returns>DesktopFrame with the screenshot.</returns>
+    public static DesktopFrame CaptureRegion(Rectangle region) {
         return CaptureRegion(region.Left, region.Top, region.Width, region.Height);
     }
 
@@ -80,12 +78,12 @@ public static partial class ScreenshotService {
     /// <param name="top">Top coordinate.</param>
     /// <param name="width">Width of the region.</param>
     /// <param name="height">Height of the region.</param>
-    /// <returns>Bitmap with the screenshot.</returns>
-    public static Bitmap CaptureRegion(int left, int top, int width, int height) {
+    /// <returns>DesktopFrame with the screenshot.</returns>
+    public static DesktopFrame CaptureRegion(int left, int top, int width, int height) {
         return CaptureRegion(left, top, width, height, out _);
     }
 
-    internal static Bitmap CaptureRegion(int left, int top, int width, int height, out Rectangle capturedBounds) {
+    internal static DesktopFrame CaptureRegion(int left, int top, int width, int height, out Rectangle capturedBounds) {
         if (width <= 0 || height <= 0) {
             throw new ArgumentException("Width and height must be greater than zero");
         }
@@ -123,24 +121,16 @@ public static partial class ScreenshotService {
         }
 
         capturedBounds = new Rectangle(left, top, width, height);
-        Bitmap bitmap = new Bitmap(width, height);
-        try {
-            using Graphics g = Graphics.FromImage(bitmap);
-            g.CopyFromScreen(left, top, 0, 0, new Size(width, height));
-            return bitmap;
-        } catch {
-            bitmap.Dispose();
-            throw;
-        }
+        return WindowsFrameCapture.CaptureRegion(left, top, width, height);
     }
 
     /// <summary>
     /// Reads OCR text from a bitmap capture.
     /// </summary>
-    /// <param name="bitmap">Bitmap to inspect.</param>
+    /// <param name="bitmap">DesktopFrame to inspect.</param>
     /// <param name="languageTag">Optional language tag such as en-US.</param>
     /// <returns>Recognized OCR text and bounds.</returns>
-    public static DesktopOcrReadResult ReadText(Bitmap bitmap, string? languageTag = null) {
+    public static DesktopOcrReadResult ReadText(DesktopFrame bitmap, string? languageTag = null) {
         if (bitmap == null) {
             throw new ArgumentNullException(nameof(bitmap));
         }
@@ -164,44 +154,15 @@ public static partial class ScreenshotService {
 #endif
     }
 
-    private static Bitmap? TryPrintWindow(IntPtr hwnd, int width, int height) {
-        Bitmap bitmap = new Bitmap(width, height);
-        try {
-            using Graphics graphics = Graphics.FromImage(bitmap);
-            IntPtr hdc = graphics.GetHdc();
-            try {
-                if (MonitorNativeMethods.PrintWindow(hwnd, hdc, MonitorNativeMethods.PW_RENDERFULLCONTENT) ||
-                    MonitorNativeMethods.PrintWindow(hwnd, hdc, 0)) {
-                    return bitmap;
-                }
-            } finally {
-                graphics.ReleaseHdc(hdc);
-            }
-        } catch {
-            bitmap.Dispose();
-            throw;
-        }
-
-        bitmap.Dispose();
-        return null;
-    }
 
 #if NET8_0_OR_GREATER
 #pragma warning disable CA1416
-    private static async Task<DesktopOcrReadResult> ReadTextCoreAsync(Bitmap bitmap, string? languageTag) {
+    private static async Task<DesktopOcrReadResult> ReadTextCoreAsync(DesktopFrame bitmap, string? languageTag) {
         OcrEngine engine = CreateOcrEngine(languageTag);
-        using MemoryStream memory = new();
-        bitmap.Save(memory, ImageFormat.Png);
-        memory.Position = 0;
-
-        using InMemoryRandomAccessStream randomAccess = new();
-        Stream output = randomAccess.AsStreamForWrite();
-        memory.CopyTo(output);
-        output.Flush();
-
-        randomAccess.Seek(0);
-        BitmapDecoder decoder = await BitmapDecoder.CreateAsync(randomAccess).AsTask().ConfigureAwait(false);
-        SoftwareBitmap softwareBitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied).AsTask().ConfigureAwait(false);
+        using DataWriter writer = new();
+        writer.WriteBytes(bitmap.PixelBuffer);
+        using SoftwareBitmap softwareBitmap = SoftwareBitmap.CreateCopyFromBuffer(
+            writer.DetachBuffer(), BitmapPixelFormat.Bgra8, bitmap.Width, bitmap.Height, BitmapAlphaMode.Straight);
         OcrResult result = await engine.RecognizeAsync(softwareBitmap).AsTask().ConfigureAwait(false);
 
         DesktopOcrLine[] lines = result.Lines
@@ -301,7 +262,7 @@ public static partial class ScreenshotService {
 #pragma warning restore CA1416
 #endif
 
-    internal static bool LooksSuspiciouslyBlack(Bitmap bitmap) {
+    internal static bool LooksSuspiciouslyBlack(DesktopFrame bitmap) {
         if (bitmap == null) {
             throw new ArgumentNullException(nameof(bitmap));
         }
@@ -310,7 +271,7 @@ public static partial class ScreenshotService {
             return true;
         }
 
-        using var pixels = new LockedBitmap(bitmap);
+        DesktopFrame pixels = bitmap;
         int horizontalStep = Math.Max(1, pixels.Width / 64);
         int verticalStep = Math.Max(1, pixels.Height / 64);
         int sampleCount = 0;
@@ -339,7 +300,7 @@ public static partial class ScreenshotService {
         return darkSampleRatio >= 0.98 && averageLuminance <= 12.0;
     }
 
-    internal static DesktopVisualDifferenceMetrics CompareBitmaps(Bitmap baseline, Bitmap current, int differenceThreshold = 24, int maxSampleColumns = 64, int maxSampleRows = 64) {
+    internal static DesktopVisualDifferenceMetrics CompareFrames(DesktopFrame baseline, DesktopFrame current, int differenceThreshold = 24, int maxSampleColumns = 64, int maxSampleRows = 64) {
         if (baseline == null) {
             throw new ArgumentNullException(nameof(baseline));
         }
@@ -383,9 +344,8 @@ public static partial class ScreenshotService {
             };
         }
 
-        using var baselinePixels = new LockedBitmap(baseline);
-        using var currentLock = ReferenceEquals(baseline, current) ? null : new LockedBitmap(current);
-        LockedBitmap currentPixels = currentLock ?? baselinePixels;
+        DesktopFrame baselinePixels = baseline;
+        DesktopFrame currentPixels = current;
         int sampleColumns = Math.Min(maxSampleColumns, baselinePixels.Width);
         int sampleRows = Math.Min(maxSampleRows, baselinePixels.Height);
         int sampleCount = 0;
@@ -432,7 +392,7 @@ public static partial class ScreenshotService {
         };
     }
 
-    internal static DesktopVisualBitmapMatch FindBestBitmapMatch(Bitmap template, Bitmap searchSpace, int differenceThreshold = 24, int scanStep = 8, int maxSampleColumns = 12, int maxSampleRows = 12) {
+    internal static DesktopVisualBitmapMatch FindBestFrameMatch(DesktopFrame template, DesktopFrame searchSpace, int differenceThreshold = 24, int scanStep = 8, int maxSampleColumns = 12, int maxSampleRows = 12) {
         if (template == null) {
             throw new ArgumentNullException(nameof(template));
         }
@@ -476,8 +436,8 @@ public static partial class ScreenshotService {
             };
         }
 
-        BitmapPixelBuffer templatePixels = BitmapPixelBuffer.Create(template);
-        BitmapPixelBuffer searchPixels = BitmapPixelBuffer.Create(searchSpace);
+        DesktopFrame templatePixels = template;
+        DesktopFrame searchPixels = searchSpace;
         int maxX = searchPixels.Width - templatePixels.Width;
         int maxY = searchPixels.Height - templatePixels.Height;
         int sampleColumns = Math.Min(maxSampleColumns, templatePixels.Width);
@@ -557,7 +517,7 @@ public static partial class ScreenshotService {
         }
     }
 
-    private static DesktopVisualDifferenceMetrics CompareTemplateAtOffset(BitmapPixelBuffer template, BitmapPixelBuffer searchSpace, int offsetX, int offsetY, int differenceThreshold, int sampleColumns, int sampleRows) {
+    private static DesktopVisualDifferenceMetrics CompareTemplateAtOffset(DesktopFrame template, DesktopFrame searchSpace, int offsetX, int offsetY, int differenceThreshold, int sampleColumns, int sampleRows) {
         int sampleCount = 0;
         int changedSampleCount = 0;
         long totalDifference = 0;

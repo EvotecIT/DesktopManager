@@ -240,7 +240,7 @@ internal static partial class DesktopOperations {
 
     private static IReadOnlyList<ScreenshotResult> CaptureDesktopArtifacts(string action, string phase, MutationArtifactOptions options, List<string> warnings) {
         try {
-            using DesktopCapture capture = new DesktopAutomationService().CaptureDesktop();
+            DesktopCapture capture = new DesktopAutomationService().CaptureDesktop();
             string stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff");
             string prefix = $"{action}-{phase}-{stamp}";
             return new[] { SaveScreenshot(capture, prefix, ResolveArtifactOutputPath(options.ArtifactDirectory, prefix)) };

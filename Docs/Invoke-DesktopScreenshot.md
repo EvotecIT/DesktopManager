@@ -17,7 +17,7 @@ Invoke-DesktopScreenshot [[-Path] <string>] [-Index <Int32>] [-DeviceId <string>
 ## DESCRIPTION
 Captures a screenshot of the desktop.
 
-Captures the current desktop image. When a path is provided the image is saved as PNG; otherwise a Bitmap object is returned. The screenshot can target a specific monitor or any region.
+Captures the current desktop image. When a path is provided the image is saved as PNG; otherwise a DesktopFrame is returned. The screenshot can target a specific monitor or any region.
 
 ## EXAMPLES
 

@@ -32,37 +32,37 @@ public sealed class ScreenshotDpiTests {
                 Assert.IsTrue(MonitorNativeMethods.GetWindowRect(harness.Window.Handle, out RECT virtualized));
                 TestContext.WriteLine($"Physical {physical.Right - physical.Left}x{physical.Bottom - physical.Top}; unaware {virtualized.Right - virtualized.Left}x{virtualized.Bottom - virtualized.Top}");
 
-                using WindowCaptureResult capture = ScreenshotService.CaptureWindowDetailed(harness.Window.Handle);
-                Assert.AreEqual(physical.Right - physical.Left, capture.Bitmap.Width);
-                Assert.AreEqual(physical.Bottom - physical.Top, capture.Bitmap.Height);
-                Assert.AreEqual(new Rectangle(physical.Left, physical.Top, capture.Bitmap.Width, capture.Bitmap.Height), capture.ScreenBounds);
+                WindowCaptureResult capture = ScreenshotService.CaptureWindowDetailed(harness.Window.Handle);
+                Assert.AreEqual(physical.Right - physical.Left, capture.Frame.Width);
+                Assert.AreEqual(physical.Bottom - physical.Top, capture.Frame.Height);
+                Assert.AreEqual(new Rectangle(physical.Left, physical.Top, capture.Frame.Width, capture.Frame.Height), capture.ScreenBounds);
                 AssertUnaware();
                 var automation = new DesktopAutomationService();
-                using DesktopCapture full = automation.CaptureWindow(harness.Window.Handle);
+                DesktopCapture full = automation.CaptureWindow(harness.Window.Handle);
                 Assert.AreEqual(capture.ScreenBounds, full.CapturedScreenBounds);
-                Assert.AreEqual(capture.Bitmap.Width, full.Geometry!.WindowWidth);
-                Assert.AreEqual(capture.Bitmap.Height, full.Geometry.WindowHeight);
+                Assert.AreEqual(capture.Frame.Width, full.Geometry!.WindowWidth);
+                Assert.AreEqual(capture.Frame.Height, full.Geometry.WindowHeight);
                 AssertUnaware();
-                using DesktopCapture client = automation.CaptureWindowClientArea(harness.Window.Handle);
-                Assert.AreEqual(full.Geometry.ClientWidth, client.Bitmap.Width);
-                Assert.AreEqual(full.Geometry.ClientHeight, client.Bitmap.Height);
+                DesktopCapture client = automation.CaptureWindowClientArea(harness.Window.Handle);
+                Assert.AreEqual(full.Geometry.ClientWidth, client.Frame.Width);
+                Assert.AreEqual(full.Geometry.ClientHeight, client.Frame.Height);
                 Assert.AreEqual(full.Geometry.ClientLeft, client.CapturedScreenBounds!.Value.Left);
                 Assert.AreEqual(full.Geometry.ClientTop, client.CapturedScreenBounds.Value.Top);
                 AssertUnaware();
                 WindowControlInfo descriptor = new ControlEnumerator().EnumerateControls(harness.Window.Handle).Single(item => item.Handle == button.Handle);
                 descriptor.ParentWindowHandle = harness.Window.Handle;
                 int originalWidth = descriptor.Width;
-                using DesktopCapture control = automation.CaptureControl(descriptor);
-                Assert.AreEqual(physicalControl.Right - physicalControl.Left, control.Bitmap.Width);
-                Assert.AreEqual(physicalControl.Bottom - physicalControl.Top, control.Bitmap.Height);
+                DesktopCapture control = automation.CaptureControl(descriptor);
+                Assert.AreEqual(physicalControl.Right - physicalControl.Left, control.Frame.Width);
+                Assert.AreEqual(physicalControl.Bottom - physicalControl.Top, control.Frame.Height);
                 Assert.AreEqual(full.Geometry.WindowWidth, control.Geometry!.WindowWidth);
                 Assert.AreEqual(physicalControl.Left, control.Control!.Left);
                 Assert.AreEqual(physicalControl.Top, control.Control.Top);
-                Assert.AreEqual(control.Bitmap.Width, control.Control.Width);
-                Assert.AreEqual(control.Bitmap.Height, control.Control.Height);
+                Assert.AreEqual(control.Frame.Width, control.Control.Width);
+                Assert.AreEqual(control.Frame.Height, control.Control.Height);
                 Assert.AreEqual(originalWidth, descriptor.Width, "Capture must not rewrite a caller's enumerated descriptor.");
                 Assert.AreNotSame(descriptor, control.Control);
-                using DesktopCapture byHandle = automation.CaptureControl(harness.Window.Handle, button.Handle, useUiAutomation: false, includeUiAutomation: false);
+                DesktopCapture byHandle = automation.CaptureControl(harness.Window.Handle, button.Handle, useUiAutomation: false, includeUiAutomation: false);
                 Assert.AreEqual(control.CapturedScreenBounds, byHandle.CapturedScreenBounds);
                 Assert.AreEqual(control.Control.Width, byHandle.Control!.Width);
                 AssertUnaware();
@@ -72,9 +72,10 @@ public sealed class ScreenshotDpiTests {
                     automation.SaveWindowTarget(targetName, new DesktopWindowTargetDefinition {
                         X = 0, Y = 0, WidthRatio = 1, HeightRatio = 1, ClientArea = true
                     });
-                    using DesktopCapture target = automation.CaptureWindowTarget(new WindowQueryOptions { Handle = harness.Window.Handle }, targetName);
+                    DesktopCapture target = automation.CaptureWindowTarget(new WindowQueryOptions { Handle = harness.Window.Handle }, targetName);
                     Assert.AreEqual(client.CapturedScreenBounds, target.CapturedScreenBounds);
-                    Assert.AreEqual(client.Bitmap.Size, target.Bitmap.Size);
+                    Assert.AreEqual(client.Width, target.Width);
+                    Assert.AreEqual(client.Height, target.Height);
                     AssertUnaware();
                 } finally { File.Delete(targetPath); }
                 Assert.ThrowsExactly<InvalidOperationException>(() => ScreenshotService.CaptureWindowDetailed(new IntPtr(-100)));

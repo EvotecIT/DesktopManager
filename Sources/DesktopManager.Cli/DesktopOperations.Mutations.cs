@@ -31,7 +31,6 @@ internal static partial class DesktopOperations {
                 : Array.Empty<ScreenshotResult>();
 
             stopwatch.Stop();
-            visualBaseline?.Dispose();
             return BuildWindowChangeResult(action, windows, (int)stopwatch.ElapsedMilliseconds, safetyMode, targetName, targetKind, resolvedTargets, beforeScreenshots, afterScreenshots, warnings, verification, visualChange);
         });
     }
@@ -66,7 +65,6 @@ internal static partial class DesktopOperations {
                 : Array.Empty<ScreenshotResult>();
 
             stopwatch.Stop();
-            visualBaseline?.Dispose();
             return BuildControlActionResult(action, controls, (int)stopwatch.ElapsedMilliseconds, safetyMode, targetName, targetKind, beforeScreenshots, afterScreenshots, warnings, visualChange);
         });
     }
@@ -181,7 +179,7 @@ internal static partial class DesktopOperations {
         for (int index = 0; index < windows.Count; index++) {
             WindowInfo window = windows[index];
             try {
-                using DesktopCapture capture = automation.CaptureWindow(new WindowQueryOptions {
+                DesktopCapture capture = automation.CaptureWindow(new WindowQueryOptions {
                     Handle = window.Handle,
                     IncludeHidden = true,
                     IncludeCloaked = true,
@@ -213,7 +211,7 @@ internal static partial class DesktopOperations {
         for (int index = 0; index < uniqueControls.Length; index++) {
             WindowControlTargetInfo target = uniqueControls[index];
             try {
-                using DesktopCapture capture = automation.CaptureWindow(new WindowQueryOptions {
+                DesktopCapture capture = automation.CaptureWindow(new WindowQueryOptions {
                     Handle = target.Window.Handle,
                     IncludeHidden = true,
                     IncludeCloaked = true,
@@ -341,7 +339,7 @@ internal static partial class DesktopOperations {
             exception is InvalidOperationException;
     }
 
-    private sealed class VisualObservationBaseline : IDisposable {
+    private sealed class VisualObservationBaseline {
         public VisualObservationBaseline(WindowInfo window, DesktopCapture capture) {
             Window = window;
             Capture = capture;
@@ -350,9 +348,5 @@ internal static partial class DesktopOperations {
         public WindowInfo Window { get; }
 
         public DesktopCapture Capture { get; }
-
-        public void Dispose() {
-            Capture.Dispose();
-        }
     }
 }
