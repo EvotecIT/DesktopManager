@@ -1,184 +1,142 @@
 #if NET8_0_OR_GREATER && WINDOWS
-using System;
-using System.IO;
 using System.Runtime.Versioning;
+using System.Threading;
 using System.Threading.Tasks;
-using Windows.Media.Control;
 
 namespace DesktopManager;
 
-// Typed SDK projections keep WinRT activation and event marshaling compatible with Native AOT.
 [SupportedOSPlatform("windows10.0.17763.0")]
 internal sealed class MediaSessionServiceWindowsBackend : IMediaSessionBackend {
     private readonly object _sync = new();
-    private readonly GlobalSystemMediaTransportControlsSessionManager _manager;
-    private GlobalSystemMediaTransportControlsSession? _session;
+    private readonly WinRtAbi.MtaLease _lease;
+    private readonly WinRtAbi.Reference _manager;
+    private WinRtEventRegistration? _managerSubscription;
+    private ObservedMediaSession? _session;
     private long _version;
-    private bool _disposed;
+    private volatile bool _disposed;
 
-    private MediaSessionServiceWindowsBackend(GlobalSystemMediaTransportControlsSessionManager manager) {
+    private MediaSessionServiceWindowsBackend(WinRtAbi.Reference manager, WinRtAbi.MtaLease lease) {
         _manager = manager;
+        _lease = lease;
     }
 
-    internal static async Task<IMediaSessionBackend?> CreateAsync() {
-        var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask().ConfigureAwait(false);
-        var backend = new MediaSessionServiceWindowsBackend(manager);
+    internal static Task<IMediaSessionBackend?> CreateAsync() => WinRtAbi.RunAsync<IMediaSessionBackend?>(() => {
+        var lease = new WinRtAbi.MtaLease();
+        MediaSessionServiceWindowsBackend? backend = null;
         try {
+            backend = new MediaSessionServiceWindowsBackend(MediaWinRt.OpenManager(), lease);
             lock (backend._sync) {
-                manager.CurrentSessionChanged += backend.OnCurrentSessionChanged;
-                backend.Attach(manager.GetCurrentSession());
+                backend._managerSubscription = MediaWinRt.ObserveManager(backend._manager.Pointer,
+                    () => backend.QueueNativeChange(null));
+                backend.RefreshSession();
             }
             return backend;
         } catch {
-            backend.Dispose();
+            if (backend == null) {
+                lease.Dispose();
+            } else {
+                lock (backend._sync) {
+                    backend.DisposeNative();
+                }
+            }
             throw;
         }
-    }
+    });
 
     public event EventHandler? Changed;
 
-    public long Version {
-        get {
-            lock (_sync) {
-                return _version;
-            }
-        }
-    }
+    public long Version => Interlocked.Read(ref _version);
 
-    public async Task<MediaSessionServiceData?> GetCurrentAsync() {
-        GlobalSystemMediaTransportControlsSession? session;
+    public Task<MediaSessionServiceData?> GetCurrentAsync() => WinRtAbi.RunAsync<MediaSessionServiceData?>(() => {
+        WinRtAbi.Reference session;
         long version;
         lock (_sync) {
             ThrowIfDisposed();
-            Attach(_manager.GetCurrentSession());
-            session = _session;
-            version = _version;
-        }
-        if (session == null) {
-            return null;
-        }
-
-        var properties = await session.TryGetMediaPropertiesAsync().AsTask().ConfigureAwait(false);
-        MediaSessionServiceData data;
-        lock (_sync) {
-            ThrowIfDisposed();
-            if (version != _version) {
-                throw new InvalidOperationException("The media session changed during the read; refresh again.");
-            }
-            var playback = session.GetPlaybackInfo();
-            var timeline = session.GetTimelineProperties();
-            data = new MediaSessionServiceData {
-                Title = properties.Title ?? string.Empty,
-                Artist = properties.Artist ?? string.Empty,
-                AlbumArtist = properties.AlbumArtist ?? string.Empty,
-                SourceAppId = session.SourceAppUserModelId ?? string.Empty,
-                IsPlaying = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
-                Position = timeline.Position,
-                Duration = timeline.EndTime - timeline.StartTime,
-                PositionUpdated = timeline.LastUpdatedTime,
-                Version = version
-            };
-        }
-
-        // A broken or missing thumbnail must not hide otherwise useful playback metadata.
-        if (properties.Thumbnail != null) {
-            try {
-                var nativeStream = await properties.Thumbnail.OpenReadAsync().AsTask().ConfigureAwait(false);
-                try {
-                    data.Artwork = nativeStream.AsStreamForRead();
-                } catch {
-                    nativeStream.Dispose();
-                    throw;
-                }
-            } catch (Exception ex) {
-                DesktopManagerDiagnostics.Report($"Media artwork could not be opened: {ex.Message}");
-            }
-        }
-        return data;
-    }
-
-    public async Task<bool?> SendAsync(MediaSessionServiceCommand command) {
-        Task<bool> pending;
-        lock (_sync) {
-            ThrowIfDisposed();
-            Attach(_manager.GetCurrentSession());
+            RefreshSession();
             if (_session == null) {
                 return null;
             }
-            // Dispatch while holding the session gate; later callbacks cannot redirect an in-flight command.
-            pending = command switch {
-                MediaSessionServiceCommand.TogglePlayPause => _session.TryTogglePlayPauseAsync().AsTask(),
-                MediaSessionServiceCommand.Next => _session.TrySkipNextAsync().AsTask(),
-                MediaSessionServiceCommand.Previous => _session.TrySkipPreviousAsync().AsTask(),
-                _ => throw new ArgumentOutOfRangeException(nameof(command))
-            };
+            session = _session.Retain();
+            version = Version;
         }
-        return await pending.ConfigureAwait(false);
-    }
 
-    private void Attach(GlobalSystemMediaTransportControlsSession? session) {
-        if (ReferenceEquals(session, _session)) {
+        using (session) {
+            using var properties = MediaWinRt.ReadProperties(session.Pointer);
+            MediaSessionServiceData data;
+            lock (_sync) {
+                ThrowIfDisposed();
+                if (version != Version) {
+                    throw new InvalidOperationException("The media session changed during the read; refresh again.");
+                }
+                data = MediaWinRt.ReadData(session.Pointer, properties.Pointer, version);
+            }
+            data.Artwork = MediaWinRt.TryOpenArtwork(properties.Pointer);
+            return data;
+        }
+    });
+
+    public Task<bool?> SendAsync(MediaSessionServiceCommand command) => WinRtAbi.RunAsync<bool?>(() => {
+        WinRtAbi.Reference operation;
+        lock (_sync) {
+            ThrowIfDisposed();
+            RefreshSession();
+            if (_session == null) {
+                return null;
+            }
+
+            // Start the Windows command while the selected session is still pinned.
+            operation = MediaWinRt.StartCommand(_session.Pointer, command);
+        }
+        using (operation) {
+            return MediaWinRt.ReadCommandResult(operation.Pointer);
+        }
+    });
+
+    private void RefreshSession() {
+        using var current = MediaWinRt.GetCurrentSession(_manager.Pointer);
+        if (MediaWinRt.IsSameSession(current.Pointer, _session?.Pointer ?? IntPtr.Zero)) {
             return;
         }
-        DetachSession();
-        _session = session;
-        _version++;
-        if (session != null) {
-            try {
-                session.MediaPropertiesChanged += OnSessionChanged;
-                session.PlaybackInfoChanged += OnSessionChanged;
-                session.TimelinePropertiesChanged += OnSessionChanged;
-            } catch {
-                DetachSession();
-                throw;
-            }
+
+        var previous = _session;
+        _session = null;
+        previous?.Dispose();
+        Interlocked.Increment(ref _version);
+        if (!current.IsNull) {
+            _session = new ObservedMediaSession(this, current);
         }
     }
 
-    private void OnCurrentSessionChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args) {
+    // Do not call back into Windows or take the service lock on the native event thread:
+    // unregistering an event can wait for an in-flight callback.
+    private void QueueNativeChange(ObservedMediaSession? sender) {
+        if (_disposed || (sender != null && !sender.IsActive)) {
+            return;
+        }
+
+        // Invalidate pending metadata reads before the queued refresh or notification runs.
+        Interlocked.Increment(ref _version);
+        _ = OnNativeChangeAsync(sender);
+    }
+
+    private async Task OnNativeChangeAsync(ObservedMediaSession? sender) {
         try {
-            lock (_sync) {
-                if (_disposed || !ReferenceEquals(sender, _manager)) {
-                    return;
+            bool changed = await WinRtAbi.RunAsync(() => {
+                lock (_sync) {
+                    if (_disposed || (sender != null && !ReferenceEquals(sender, _session))) {
+                        return false;
+                    }
+                    if (sender == null) {
+                        RefreshSession();
+                    }
+                    return true;
                 }
-                Attach(sender.GetCurrentSession());
-                _version++;
+            }).ConfigureAwait(false);
+            if (changed) {
+                Changed?.Invoke(this, EventArgs.Empty);
             }
-            Changed?.Invoke(this, EventArgs.Empty);
         } catch (Exception ex) {
             DesktopManagerDiagnostics.Report($"Media session notification failed: {ex.Message}");
-        }
-    }
-
-    private void OnSessionChanged(GlobalSystemMediaTransportControlsSession sender, object args) {
-        try {
-            lock (_sync) {
-                if (_disposed || !ReferenceEquals(sender, _session)) {
-                    return;
-                }
-                _version++;
-            }
-            Changed?.Invoke(this, EventArgs.Empty);
-        } catch (Exception ex) {
-            DesktopManagerDiagnostics.Report($"Media metadata notification failed: {ex.Message}");
-        }
-    }
-
-    private void DetachSession() {
-        var session = _session;
-        _session = null;
-        if (session != null) {
-            Unsubscribe(() => session.MediaPropertiesChanged -= OnSessionChanged);
-            Unsubscribe(() => session.PlaybackInfoChanged -= OnSessionChanged);
-            Unsubscribe(() => session.TimelinePropertiesChanged -= OnSessionChanged);
-        }
-    }
-
-    private static void Unsubscribe(Action remove) {
-        try {
-            remove();
-        } catch (Exception ex) {
-            DesktopManagerDiagnostics.Report($"Media subscription could not be removed: {ex.Message}");
         }
     }
 
@@ -188,16 +146,53 @@ internal sealed class MediaSessionServiceWindowsBackend : IMediaSessionBackend {
         }
     }
 
-    public void Dispose() {
+    private void DisposeNative() {
+        if (_disposed) {
+            return;
+        }
+        _disposed = true;
+        Interlocked.Increment(ref _version);
+        Changed = null;
+        _managerSubscription?.Dispose();
+        _session?.Dispose();
+        _session = null;
+        _manager.Dispose();
+        _lease.Dispose();
+    }
+
+    public void Dispose() => WorkerInvocation<bool>.WaitFor(WinRtAbi.RunAsync(() => {
         lock (_sync) {
-            if (_disposed) {
-                return;
+            DisposeNative();
+        }
+        return true;
+    }), "Media session disposal");
+
+    private sealed class ObservedMediaSession : IDisposable {
+        private readonly WinRtAbi.Reference _reference;
+        private readonly WinRtEventRegistration[] _subscriptions;
+        private volatile bool _active = true;
+
+        internal ObservedMediaSession(MediaSessionServiceWindowsBackend owner, WinRtAbi.Reference session) {
+            _reference = session.Retain();
+            try {
+                _subscriptions = MediaWinRt.ObserveSession(_reference.Pointer, () => owner.QueueNativeChange(this));
+            } catch {
+                _active = false;
+                _reference.Dispose();
+                throw;
             }
-            _disposed = true;
-            _version++;
-            Changed = null;
-            Unsubscribe(() => _manager.CurrentSessionChanged -= OnCurrentSessionChanged);
-            DetachSession();
+        }
+
+        internal IntPtr Pointer => _reference.Pointer;
+        internal bool IsActive => _active;
+        internal WinRtAbi.Reference Retain() => _reference.Retain();
+
+        public void Dispose() {
+            _active = false;
+            foreach (var subscription in _subscriptions) {
+                subscription.Dispose();
+            }
+            _reference.Dispose();
         }
     }
 }

@@ -2,13 +2,6 @@ using System;
 using System.Drawing;
 using System.Linq;
 using System.Runtime.Versioning;
-using System.Threading.Tasks;
-#if NET8_0_OR_GREATER
-using Windows.Globalization;
-using Windows.Graphics.Imaging;
-using Windows.Media.Ocr;
-using Windows.Storage.Streams;
-#endif
 #if NETFRAMEWORK
 using System.Windows.Forms;
 #endif
@@ -136,7 +129,7 @@ public static partial class ScreenshotService {
         }
 
 #if NET8_0_OR_GREATER
-        return WorkerInvocation<DesktopOcrReadResult>.WaitFor(ReadTextCoreAsync(bitmap, languageTag), "OCR", 30000);
+        return WorkerInvocation<DesktopOcrReadResult>.WaitFor(WinRtAbi.RunAsync(() => ReadTextNative(bitmap, languageTag)), "OCR", 30000);
 #else
         throw new PlatformNotSupportedException("OCR text extraction requires the modern Windows DesktopManager targets.");
 #endif
@@ -155,112 +148,6 @@ public static partial class ScreenshotService {
     }
 
 
-#if NET8_0_OR_GREATER
-#pragma warning disable CA1416
-    private static async Task<DesktopOcrReadResult> ReadTextCoreAsync(DesktopFrame bitmap, string? languageTag) {
-        OcrEngine engine = CreateOcrEngine(languageTag);
-        using DataWriter writer = new();
-        writer.WriteBytes(bitmap.PixelBuffer);
-        using SoftwareBitmap softwareBitmap = SoftwareBitmap.CreateCopyFromBuffer(
-            writer.DetachBuffer(), BitmapPixelFormat.Bgra8, bitmap.Width, bitmap.Height, BitmapAlphaMode.Straight);
-        OcrResult result = await engine.RecognizeAsync(softwareBitmap).AsTask().ConfigureAwait(false);
-
-        DesktopOcrLine[] lines = result.Lines
-            .Select(CreateOcrLine)
-            .ToArray();
-
-        return new DesktopOcrReadResult {
-            LanguageTag = engine.RecognizerLanguage?.LanguageTag ?? NormalizeLanguageTag(languageTag) ?? string.Empty,
-            Text = NormalizeRecognizedText(result.Text),
-            Lines = lines
-        };
-    }
-
-    private static OcrEngine CreateOcrEngine(string? languageTag) {
-        string? normalizedLanguageTag = NormalizeLanguageTag(languageTag);
-        OcrEngine? engine = null;
-        if (!string.IsNullOrWhiteSpace(normalizedLanguageTag)) {
-            try {
-                engine = OcrEngine.TryCreateFromLanguage(new Language(normalizedLanguageTag));
-            } catch (Exception ex) {
-                throw new InvalidOperationException($"The OCR language tag '{normalizedLanguageTag}' is not valid.", ex);
-            }
-
-            if (engine == null) {
-                throw new InvalidOperationException($"Windows OCR does not support the requested language '{normalizedLanguageTag}'.");
-            }
-
-            return engine;
-        }
-
-        engine = OcrEngine.TryCreateFromUserProfileLanguages();
-        if (engine != null) {
-            return engine;
-        }
-
-        engine = OcrEngine.TryCreateFromLanguage(new Language("en-US"));
-        return engine ?? throw new InvalidOperationException("Windows OCR is unavailable on this machine.");
-    }
-
-    private static DesktopOcrLine CreateOcrLine(OcrLine line) {
-        DesktopOcrWord[] words = line.Words
-            .Select(CreateOcrWord)
-            .ToArray();
-        Rectangle bounds = GetCombinedBounds(words);
-        return new DesktopOcrLine {
-            Text = NormalizeRecognizedText(line.Text),
-            X = bounds.X,
-            Y = bounds.Y,
-            Width = bounds.Width,
-            Height = bounds.Height,
-            Words = words
-        };
-    }
-
-    private static DesktopOcrWord CreateOcrWord(OcrWord word) {
-        Rectangle bounds = NormalizeBounds(word.BoundingRect);
-        return new DesktopOcrWord {
-            Text = NormalizeRecognizedText(word.Text),
-            X = bounds.X,
-            Y = bounds.Y,
-            Width = bounds.Width,
-            Height = bounds.Height
-        };
-    }
-
-    private static Rectangle GetCombinedBounds(IReadOnlyList<DesktopOcrWord> words) {
-        if (words.Count == 0) {
-            return Rectangle.Empty;
-        }
-
-        int left = words.Min(word => word.X);
-        int top = words.Min(word => word.Y);
-        int right = words.Max(word => word.X + word.Width);
-        int bottom = words.Max(word => word.Y + word.Height);
-        return new Rectangle(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top));
-    }
-
-    private static Rectangle NormalizeBounds(Windows.Foundation.Rect bounds) {
-        int left = Math.Max(0, (int)Math.Floor(bounds.X));
-        int top = Math.Max(0, (int)Math.Floor(bounds.Y));
-        int right = Math.Max(left + 1, (int)Math.Ceiling(bounds.X + bounds.Width));
-        int bottom = Math.Max(top + 1, (int)Math.Ceiling(bounds.Y + bounds.Height));
-        return new Rectangle(left, top, right - left, bottom - top);
-    }
-
-    private static string NormalizeRecognizedText(string? value) {
-        if (string.IsNullOrWhiteSpace(value)) {
-            return string.Empty;
-        }
-
-        return value.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
-    }
-
-    private static string? NormalizeLanguageTag(string? languageTag) {
-        return string.IsNullOrWhiteSpace(languageTag) ? null : languageTag.Trim();
-    }
-#pragma warning restore CA1416
-#endif
 
     internal static bool LooksSuspiciouslyBlack(DesktopFrame bitmap) {
         if (bitmap == null) {

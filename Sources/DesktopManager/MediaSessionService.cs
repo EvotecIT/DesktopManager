@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace DesktopManager;
 
 /// <summary>Reads and controls the current Windows SMTC session. Construction does not access Windows media APIs.</summary>
-/// <remarks>Modern Windows targets use the typed Windows SDK projection. Other targets report Unsupported.</remarks>
+/// <remarks>Requires a modern Windows target and Windows 10 version 1809 or later.</remarks>
 public sealed class MediaSessionService : IDisposable {
     private const int MaximumArtworkBytes = 16 * 1024 * 1024;
     private readonly object _sync = new();

@@ -15,15 +15,20 @@ public sealed class CmdletRegisterDesktopRadioEvent : PSCmdlet {
     /// <summary>Registers the radio watcher.</summary>
     protected override void BeginProcessing() {
         var service = new RadioService();
-        service.StartMonitoringAsync().GetAwaiter().GetResult();
-        PSEventSubscriber subscriber = Events.SubscribeEvent(service, nameof(RadioService.StateChanged), "DesktopRadio", null, Action, true, false);
-        WriteObject(subscriber);
-        EventSubscriptionExpiration.Schedule(Duration, () => {
-            try {
+        PSEventSubscriber subscriber = null;
+        try {
+            service.StartMonitoringAsync().GetAwaiter().GetResult();
+            subscriber = Events.SubscribeEvent(service, nameof(RadioService.StateChanged), "DesktopRadio", null, Action, true, false);
+            subscriber.Unsubscribed += (_, _) => service.Dispose();
+            EventSubscriptionExpiration.Schedule(Duration, () => Events.UnsubscribeEvent(subscriber));
+        } catch {
+            if (subscriber != null) {
                 Events.UnsubscribeEvent(subscriber);
-            } finally {
+            } else {
                 service.Dispose();
             }
-        });
+            throw;
+        }
+        WriteObject(subscriber);
     }
 }

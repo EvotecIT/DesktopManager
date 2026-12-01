@@ -302,7 +302,7 @@ public class ScreenshotServiceTests {
 
     [TestMethod]
     /// <summary>
-    /// OCR should read high-contrast generated text from a bitmap.
+    /// OCR should read the requested language and locate high-contrast text in a bitmap.
     /// </summary>
     public void ReadText_HighContrastBitmap_ReturnsExpectedText() {
 #if NET472
@@ -312,9 +312,11 @@ public class ScreenshotServiceTests {
 
         DesktopOcrReadResult result = ScreenshotService.ReadText(FrameFixture.FromBitmap(bitmap), "en-US");
 
-        Assert.IsTrue(result.Lines.Count >= 1);
-        Assert.IsTrue(result.Lines.Any(line => string.Equals(line.Text, "APPLY", StringComparison.OrdinalIgnoreCase)));
-        Assert.IsTrue(result.Lines.SelectMany(line => line.Words).Any(word => string.Equals(word.Text, "APPLY", StringComparison.OrdinalIgnoreCase)));
+        Assert.AreEqual("en-US", result.LanguageTag);
+        DesktopOcrLine line = result.Lines.Single(line => string.Equals(line.Text, "APPLY", StringComparison.OrdinalIgnoreCase));
+        DesktopOcrWord word = line.Words.Single(word => string.Equals(word.Text, "APPLY", StringComparison.OrdinalIgnoreCase));
+        Assert.IsTrue(word.X > 0 && word.Y > 0 && word.Width > 1 && word.Height > 1);
+        Assert.IsTrue(word.X + word.Width < bitmap.Width && word.Y + word.Height < bitmap.Height);
     }
 
     [TestMethod]
