@@ -1,4 +1,4 @@
-#if !NETSTANDARD2_0
+#if NETFRAMEWORK
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,13 +14,10 @@ namespace DesktopManager;
 /// Enumerates, controls, and observes individual radios through the supported Windows radio API.
 /// </summary>
 [SupportedOSPlatform("windows10.0.14393.0")]
-public sealed class RadioService : IDisposable {
+public sealed partial class RadioService : IDisposable {
     private static readonly TimeSpan StateVerificationTimeout = TimeSpan.FromSeconds(5);
     private readonly List<Radio> _observedRadios = new();
     private bool _disposed;
-
-    /// <summary>Raised when an observed Windows radio changes state.</summary>
-    public event EventHandler<DesktopRadioStateChangedEventArgs>? StateChanged;
 
     /// <summary>
     /// Gets a current snapshot of all radios exposed to this process.
@@ -204,22 +201,6 @@ public sealed class RadioService : IDisposable {
 
     private void HandleStateChanged(Radio sender, object args) {
         NotifyStateChanged(new DesktopRadioStateChangedEventArgs(ToInfo(sender)));
-    }
-
-    /// <summary>Notifies each radio-state subscriber independently so one host callback cannot block the others.</summary>
-    internal void NotifyStateChanged(DesktopRadioStateChangedEventArgs args) {
-        EventHandler<DesktopRadioStateChangedEventArgs>? handlers = StateChanged;
-        if (handlers == null) {
-            return;
-        }
-
-        foreach (EventHandler<DesktopRadioStateChangedEventArgs> handler in handlers.GetInvocationList()) {
-            try {
-                handler(this, args);
-            } catch (Exception ex) {
-                DesktopManagerDiagnostics.Report($"Desktop radio notification handler failed: {ex.Message}");
-            }
-        }
     }
 
     private void ThrowIfDisposed() {

@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
+#if NET472
 using Windows.Devices.Radios;
+#endif
 #if NET5_0_OR_GREATER
 using System.Runtime.Versioning;
 #endif
@@ -198,11 +200,19 @@ public class DesktopStateCapabilityTests {
     [SupportedOSPlatform("windows10.0.14393.0")]
 #endif
     public void RadioService_MapsSupportedWindowsContractValues() {
+#if NET472
         Assert.AreEqual(DesktopRadioKind.WiFi, RadioService.ToKind(RadioKind.WiFi));
         Assert.AreEqual(DesktopRadioKind.Bluetooth, RadioService.ToKind(RadioKind.Bluetooth));
         Assert.AreEqual(DesktopRadioState.On, RadioService.ToState(RadioState.On));
         Assert.AreEqual(DesktopRadioState.Disabled, RadioService.ToState(RadioState.Disabled));
         Assert.AreEqual(DesktopRadioAccessStatus.DeniedBySystem, RadioService.ToAccessStatus(RadioAccessStatus.DeniedBySystem));
+#else
+        Assert.AreEqual(DesktopRadioKind.WiFi, RadioService.ToKind(1));
+        Assert.AreEqual(DesktopRadioKind.Bluetooth, RadioService.ToKind(3));
+        Assert.AreEqual(DesktopRadioState.On, RadioService.ToState(1));
+        Assert.AreEqual(DesktopRadioState.Disabled, RadioService.ToState(3));
+        Assert.AreEqual(DesktopRadioAccessStatus.DeniedBySystem, RadioService.ToAccessStatus(3));
+#endif
     }
 
     [TestMethod]
@@ -210,9 +220,15 @@ public class DesktopStateCapabilityTests {
     [SupportedOSPlatform("windows10.0.14393.0")]
 #endif
     public void RadioService_AppliedResult_RequiresAllowedAccessAndEffectiveState() {
+#if NET472
         Assert.IsTrue(RadioService.IsApplied(RadioAccessStatus.Allowed, RadioState.On, RadioState.On));
         Assert.IsFalse(RadioService.IsApplied(RadioAccessStatus.Allowed, RadioState.Off, RadioState.On));
         Assert.IsFalse(RadioService.IsApplied(RadioAccessStatus.DeniedBySystem, RadioState.On, RadioState.On));
+#else
+        Assert.IsTrue(RadioService.IsApplied(DesktopRadioAccessStatus.Allowed, DesktopRadioState.On, DesktopRadioState.On));
+        Assert.IsFalse(RadioService.IsApplied(DesktopRadioAccessStatus.Allowed, DesktopRadioState.Off, DesktopRadioState.On));
+        Assert.IsFalse(RadioService.IsApplied(DesktopRadioAccessStatus.DeniedBySystem, DesktopRadioState.On, DesktopRadioState.On));
+#endif
 
         var acceptedButNotApplied = new DesktopRadioSetResult(
             new DesktopRadioInfo("Wi-Fi", DesktopRadioKind.WiFi, DesktopRadioState.Off),
@@ -260,6 +276,29 @@ public class DesktopStateCapabilityTests {
         service.NotifyStateChanged(changed);
 
         Assert.AreSame(changed.Radio, observed);
+    }
+
+    [TestMethod]
+#if NET5_0_OR_GREATER
+    [SupportedOSPlatform("windows10.0.14393.0")]
+#endif
+    public void RadioService_ReleasesOwnedRegistrationWhenItsHandlerIsRemoved() {
+        int releases = 0;
+        using var service = new RadioService(_ => releases++);
+        EventHandler<DesktopRadioStateChangedEventArgs> owner = (_, _) => { };
+        EventHandler<DesktopRadioStateChangedEventArgs> listener = (_, _) => { };
+        service.StateChanged += owner;
+        service.StateChanged += listener;
+
+        service.StateChanged -= listener;
+        Assert.AreEqual(0, releases, "Removing a consumer must leave the owned registration active.");
+        service.StateChanged += listener;
+
+        service.StateChanged -= owner;
+        Assert.AreEqual(1, releases, "Removing the owner must release its registration even with another listener.");
+        service.StateChanged -= owner;
+        service.StateChanged -= listener;
+        Assert.AreEqual(1, releases);
     }
 
     [TestMethod]
