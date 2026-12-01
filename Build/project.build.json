@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/EvotecIT/PSPublishModule/main/Schemas/project.build.schema.json",
   "RootPath": "..",
-  "ExpectedVersion": "4.X.0",
+  "ExpectedVersion": "5.X.0",
   "IncludeProjects": [
     "DesktopManager"
   ],
