@@ -36,15 +36,10 @@ jobs:
       - name: Setup PowerShell modules
         shell: pwsh
         run: |
-          $galleryUrl = 'https://www.powershellgallery.com/api/v2'
-          $gallery = Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue
-          if (-not $gallery) {
-            Register-PSRepository -Default
-            Set-PSRepository -Name PSGallery -SourceLocation $galleryUrl -InstallationPolicy Trusted
-          } else {
-            Set-PSRepository -Name PSGallery -SourceLocation $galleryUrl -InstallationPolicy Trusted
+          if (-not (Get-PSResourceRepository -Name PSGallery -ErrorAction SilentlyContinue)) {
+            Register-PSResourceRepository -PSGallery
           }
-          Install-Module -Name PSPublishModule -Repository PSGallery -Force -Scope CurrentUser -AllowClobber -SkipPublisherCheck
+          Install-PSResource -Name PSPublishModule -Repository PSGallery -TrustRepository -Scope CurrentUser -ErrorAction Stop
 
       - name: Refresh module manifest
         shell: pwsh
@@ -150,16 +145,10 @@ jobs:
         shell: pwsh
         run: |
           Write-Host "PowerShell Version: $($PSVersionTable.PSVersion)"
-          $galleryUrl = 'https://www.powershellgallery.com/api/v2'
-          $gallery = Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue
-          if (-not $gallery) {
-            Register-PSRepository -Default
-            Set-PSRepository -Name PSGallery -SourceLocation $galleryUrl -InstallationPolicy Trusted
-          } else {
-            Set-PSRepository -Name PSGallery -SourceLocation $galleryUrl -InstallationPolicy Trusted
+          if (-not (Get-PSResourceRepository -Name PSGallery -ErrorAction SilentlyContinue)) {
+            Register-PSResourceRepository -PSGallery
           }
-          Install-Module -Name Pester -Repository PSGallery -Force -SkipPublisherCheck -AllowClobber
-          Install-Module -Name PSWriteColor -Repository PSGallery -Force -SkipPublisherCheck -AllowClobber
+          Install-PSResource -Name Pester, PSWriteColor -Repository PSGallery -TrustRepository -Scope CurrentUser -ErrorAction Stop
 
       - name: Build .NET solution
         run: |
