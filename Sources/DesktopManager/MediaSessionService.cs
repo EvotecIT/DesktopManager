@@ -73,14 +73,7 @@ public sealed class MediaSessionService : IDisposable {
 
             MediaSessionResult result;
             if (command.HasValue) {
-                Task<bool?> pending;
-                lock (_sync) {
-                    if (_disposed) {
-                        return DisposedResult();
-                    }
-                    pending = backend.SendAsync(command.Value);
-                }
-                bool? accepted = await pending.ConfigureAwait(false);
+                bool? accepted = await backend.SendAsync(command.Value, TryDispatch).ConfigureAwait(false);
                 result = accepted == null
                     ? new MediaSessionResult(DesktopOperationStatus.Unavailable, "No media session is active.")
                     : new MediaSessionResult(accepted.Value ? DesktopOperationStatus.Success : DesktopOperationStatus.Failed,
@@ -117,6 +110,16 @@ public sealed class MediaSessionService : IDisposable {
             }
             Retire(retired);
             _operations.Release();
+        }
+    }
+
+    private bool TryDispatch(Action start) {
+        lock (_sync) {
+            if (_disposed) {
+                return false;
+            }
+            start();
+            return true;
         }
     }
 

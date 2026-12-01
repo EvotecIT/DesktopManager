@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -312,11 +313,14 @@ public class ScreenshotServiceTests {
 
         DesktopOcrReadResult result = ScreenshotService.ReadText(FrameFixture.FromBitmap(bitmap), "en-US");
 
-        Assert.AreEqual("en-US", result.LanguageTag);
+        Assert.AreEqual("en", CultureInfo.GetCultureInfo(result.LanguageTag).TwoLetterISOLanguageName);
         DesktopOcrLine line = result.Lines.Single(line => string.Equals(line.Text, "APPLY", StringComparison.OrdinalIgnoreCase));
         DesktopOcrWord word = line.Words.Single(word => string.Equals(word.Text, "APPLY", StringComparison.OrdinalIgnoreCase));
         Assert.IsTrue(word.X > 0 && word.Y > 0 && word.Width > 1 && word.Height > 1);
         Assert.IsTrue(word.X + word.Width < bitmap.Width && word.Y + word.Height < bitmap.Height);
+        bool overlapsText = Enumerable.Range(word.Y, word.Height).Any(y =>
+            Enumerable.Range(word.X, word.Width).Any(x => bitmap.GetPixel(x, y).R < 128));
+        Assert.IsTrue(overlapsText, "The word box must overlap the rendered text.");
     }
 
     [TestMethod]

@@ -8,17 +8,35 @@ namespace DesktopManager;
 internal static class WinRtAbi {
     private static readonly Guid AsyncInfoId = new("00000036-0000-0000-C000-000000000046");
 
-    internal static void EnterMta() => Check(RoInitialize(1));
-    internal static void ExitMta() => RoUninitialize();
+    internal static Task<T> RunAsync<T>(Func<T> work) => Task.Run(() => RunInMta(work));
 
-    internal static Task<T> RunAsync<T>(Func<T> work) => Task.Run(() => {
-        EnterMta();
+    internal static T RunWithDeadline<T>(Func<T> work, string operation, int timeoutMilliseconds,
+        Action<T>? abandonedResultHandler = null) {
+        // Establish admission before queuing so an expired caller can abandon work that has not started.
+        using var invocation = new WorkerInvocation<T>(abandonedResultHandler);
+        bool queued = false;
+        try {
+            queued = ThreadPool.QueueUserWorkItem(_ => invocation.Execute(() => RunInMta(work)));
+            if (!queued) {
+                throw new InvalidOperationException($"The {operation} operation could not be queued.");
+            }
+        } catch {
+            if (!queued) {
+                invocation.Reject();
+            }
+            throw;
+        }
+        return invocation.GetResult(operation, timeoutMilliseconds);
+    }
+
+    private static T RunInMta<T>(Func<T> work) {
+        Check(RoInitialize(1));
         try {
             return work();
         } finally {
-            ExitMta();
+            RoUninitialize();
         }
-    });
+    }
 
     internal static Reference Activate(string className, Guid interfaceId) {
         IntPtr name = CreateString(className);

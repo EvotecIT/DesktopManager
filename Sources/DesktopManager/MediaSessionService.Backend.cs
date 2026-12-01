@@ -9,7 +9,9 @@ internal interface IMediaSessionBackend : IDisposable {
     event EventHandler? Changed;
     long Version { get; }
     Task<MediaSessionServiceData?> GetCurrentAsync();
-    Task<bool?> SendAsync(MediaSessionServiceCommand command);
+    // Invoke the start delegate through tryDispatch on the thread that calls the native API.
+    // The delegate starts the command. Waiting for completion happens after it returns.
+    Task<bool?> SendAsync(MediaSessionServiceCommand command, Func<Action, bool> tryDispatch);
 }
 
 internal enum MediaSessionServiceCommand { TogglePlayPause, Next, Previous }

@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 using static DesktopManager.WinRtAbi;
 
@@ -63,21 +62,7 @@ internal static class LockScreenNative {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
             throw new PlatformNotSupportedException("Lock screen images are only supported on Windows.");
         }
-        // Keep an STA host (including Windows PowerShell) out of synchronous WinRT waits.
-        using var invocation = new WorkerInvocation<T>(abandonedResultHandler);
-        bool admitted = false;
-        try {
-            admitted = ThreadPool.QueueUserWorkItem(_ => invocation.Execute(() => {
-                EnterMta();
-                try { return operation(); }
-                finally { ExitMta(); }
-            }));
-            if (!admitted) { throw new InvalidOperationException("The lock screen operation could not be queued."); }
-        } catch {
-            if (!admitted) { invocation.Reject(); }
-            throw;
-        }
-        return invocation.GetResult("Lock screen", 35000);
+        return RunWithDeadline(operation, "Lock screen", 35000, abandonedResultHandler);
     }
 
     private static void Complete(IntPtr action) {

@@ -150,12 +150,28 @@ public sealed class MediaSessionServiceTests {
         reading.Dispose();
     }
 
+    [TestMethod]
+    public async Task Dispose_BeforeDeferredCommandDispatchPreventsTransport() {
+        var queued = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backend = new FakeBackend { WaitBeforeDispatch = queued.Task };
+        using var service = new MediaSessionService(() => Task.FromResult<IMediaSessionBackend?>(backend));
+
+        var command = service.NextAsync();
+        service.Dispose();
+        queued.SetResult(true);
+
+        Assert.AreEqual(DesktopOperationStatus.Unavailable, (await command).Status);
+        Assert.AreEqual(0, backend.Commands.Count, "A disposed service must not start a queued transport command.");
+        Assert.IsTrue(backend.Disposed);
+    }
+
     private sealed class FakeBackend : IMediaSessionBackend {
         public event EventHandler? Changed;
         public long Version { get; set; }
         internal Func<Task<MediaSessionServiceData?>> Read { get; set; } = () => Task.FromResult<MediaSessionServiceData?>(null);
         internal List<MediaSessionServiceCommand> Commands { get; } = new();
         internal bool? Accepted { get; set; } = true;
+        internal Task WaitBeforeDispatch { get; set; } = Task.CompletedTask;
         internal bool Disposed { get; private set; }
         internal bool HasSubscribers => Changed != null;
         internal int Reads { get; private set; }
@@ -163,9 +179,9 @@ public sealed class MediaSessionServiceTests {
             Reads++;
             return Read();
         }
-        public Task<bool?> SendAsync(MediaSessionServiceCommand command) {
-            Commands.Add(command);
-            return Task.FromResult(Accepted);
+        public async Task<bool?> SendAsync(MediaSessionServiceCommand command, Func<Action, bool> tryDispatch) {
+            await WaitBeforeDispatch;
+            return tryDispatch(() => Commands.Add(command)) ? Accepted : null;
         }
         internal void Signal() => Changed?.Invoke(this, EventArgs.Empty);
         public void Dispose() => Disposed = true;

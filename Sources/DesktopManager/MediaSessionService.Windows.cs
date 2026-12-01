@@ -75,20 +75,21 @@ internal sealed class MediaSessionServiceWindowsBackend : IMediaSessionBackend {
         }
     });
 
-    public Task<bool?> SendAsync(MediaSessionServiceCommand command) => WinRtAbi.RunAsync<bool?>(() => {
-        WinRtAbi.Reference operation;
+    public Task<bool?> SendAsync(MediaSessionServiceCommand command, Func<Action, bool> tryDispatch) => WinRtAbi.RunAsync<bool?>(() => {
+        WinRtAbi.Reference? operation = null;
         lock (_sync) {
             ThrowIfDisposed();
             RefreshSession();
-            if (_session == null) {
+            var session = _session;
+            if (session == null) {
                 return null;
             }
 
-            // Start the Windows command while the selected session is still pinned.
-            operation = MediaWinRt.StartCommand(_session.Pointer, command);
+            // Hold the selected session stable, then order native dispatch against public disposal.
+            tryDispatch(() => operation = MediaWinRt.StartCommand(session.Pointer, command));
         }
         using (operation) {
-            return MediaWinRt.ReadCommandResult(operation.Pointer);
+            return operation == null ? null : MediaWinRt.ReadCommandResult(operation.Pointer);
         }
     });
 

@@ -129,7 +129,7 @@ public static partial class ScreenshotService {
         }
 
 #if NET8_0_OR_GREATER
-        return WorkerInvocation<DesktopOcrReadResult>.WaitFor(WinRtAbi.RunAsync(() => ReadTextNative(bitmap, languageTag)), "OCR", 30000);
+        return WinRtAbi.RunWithDeadline(() => ReadTextNative(bitmap, languageTag), "OCR", 30000);
 #else
         throw new PlatformNotSupportedException("OCR text extraction requires the modern Windows DesktopManager targets.");
 #endif
