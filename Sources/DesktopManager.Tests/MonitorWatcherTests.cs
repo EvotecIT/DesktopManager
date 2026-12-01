@@ -33,6 +33,14 @@ public class MonitorWatcherTests {
 
     [TestMethod]
     public void DisplayChangeWindow_ReceivesNotificationOnExistingWatcher() {
+#if NET5_0_OR_GREATER
+        if (!OperatingSystem.IsWindows()) {
+#else
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
+#endif
+            Assert.Inconclusive("Test requires Windows");
+        }
+
         using var observed = new System.Threading.ManualResetEventSlim();
         using var watcher = new MonitorWatcher();
         watcher.DisplaySettingsChanged += (_, _) => observed.Set();
