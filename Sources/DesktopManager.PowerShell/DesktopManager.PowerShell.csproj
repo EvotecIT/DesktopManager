@@ -16,7 +16,8 @@
 
   <ItemGroup>
       <PackageReference Include="PowerShellStandard.Library" Version="5.1.1" PrivateAssets="all" />
-      <PackageReference Include="System.Text.Json" Version="11.0.1" />
+      <PackageReference Include="System.Text.Json" Version="11.0.1" Condition="'$(TargetFramework)' != '$(DesktopManagerNet8WindowsTfm)'" />
+      <PackageReference Include="System.Text.Json" Version="10.0.16" Condition="'$(TargetFramework)' == '$(DesktopManagerNet8WindowsTfm)'" />
   </ItemGroup>
 
   <ItemGroup>
