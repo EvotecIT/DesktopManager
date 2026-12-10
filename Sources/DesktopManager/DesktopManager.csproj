@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-      <PackageVersion>5.1.0</PackageVersion>
+      <PackageVersion>5.2.0</PackageVersion>
         <AssemblyName>DesktopManager</AssemblyName>
         <AssemblyTitle>DesktopManager</AssemblyTitle>
 
@@ -14,7 +14,7 @@
         <IsPublishable>True</IsPublishable>
         <Copyright>(c) 2011 - 2026 Przemyslaw Klys @ Evotec. All rights reserved.</Copyright>
         <RepositoryUrl>https://github.com/evotecit/DesktopManager</RepositoryUrl>
-        <VersionPrefix>5.1.0</VersionPrefix>
+        <VersionPrefix>5.2.0</VersionPrefix>
         <DebugType>portable</DebugType>
         <!--
       Turns off reference assembly generation
