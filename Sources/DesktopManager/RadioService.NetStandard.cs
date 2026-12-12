@@ -93,7 +93,7 @@ public sealed class RadioService : IDisposable {
 
     private static PlatformNotSupportedException CreatePlatformException() {
         return new PlatformNotSupportedException(
-            "Windows radio APIs require a Windows-specific DesktopManager target, such as net8.0-windows10.0.19041.0.");
+            "Windows radio APIs require a Windows-specific DesktopManager target, such as net10.0-windows10.0.19041.0.");
     }
 
     private void ThrowIfDisposed() {

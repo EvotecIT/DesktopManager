@@ -7,7 +7,7 @@ and session diagnostics on Windows, macOS, GNOME, and KDE Plasma. Each adapter r
 the window automation, tray app, CLI, and existing PowerShell commands retain their Windows scope.
 See [Portable desktop integration](Docs/Portable.Desktop.md) for usage and platform limits.
 
-The .NET 8 and .NET 10 library targets support trimming and Native AOT, including Core Audio,
+The .NET 10 library target supports trimming and Native AOT, including Core Audio,
 wallpaper and monitor enumeration, Explorer folder capture, virtual desktops and UI Automation.
 The .NET Framework and .NET Standard targets retain their legacy interop paths.
 See [Native AOT qualification](Sources/DesktopManager.AotSmoke/README.md) for the contributor smoke consumer.
@@ -479,13 +479,13 @@ $env:RUN_EXPERIMENTAL_UI_TESTS = "true"
 $env:SKIP_UI_TESTS = "true"
 
 # Run the repo-owned window mutation slice
-dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net8.0-windows10.0.19041.0 --no-build --filter "WindowPositionTests|WindowStateHelpersTests|WindowVisibilityTests|WindowTransparencyTests|WindowStyleModificationTests|WindowLayoutTests"
+dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net10.0-windows10.0.19041.0 --no-build --filter "WindowPositionTests|WindowStateHelpersTests|WindowVisibilityTests|WindowTransparencyTests|WindowStyleModificationTests|WindowLayoutTests"
 
 # Run the foreground-window slice
-dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net8.0-windows10.0.19041.0 --no-build --filter "DesktopAutomationAssertionTests|WindowManagerFilterTests|WindowTopMostActivationTests"
+dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net10.0-windows10.0.19041.0 --no-build --filter "DesktopAutomationAssertionTests|WindowManagerFilterTests|WindowTopMostActivationTests"
 
 # Run the live MCP desktop pack backed by the repo-owned DesktopManager.TestApp harness
-dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net8.0-windows10.0.19041.0 --no-build --filter "McpServer_TestApp"
+dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net10.0-windows10.0.19041.0 --no-build --filter "McpServer_TestApp"
 ```
 
 When the hosted-session or experimental live harnesses skip because focus or discoverability never stabilize, they now leave structured diagnostics and artifacts rather than failing silently. See [Docs/Build.Runbook.md](Docs/Build.Runbook.md) for the hosted-session artifact flow and gate guidance.
@@ -739,7 +739,7 @@ WindowKeepAlive.Instance.StopAll();
 
 ### C# API Highlights
 
-DesktopManager ships as a .NET library targeting `net472`, `netstandard2.0`, `net8.0-windows10.0.19041.0`, and `net10.0-windows10.0.19041.0`. The main entry points are:
+DesktopManager ships as a .NET library targeting `net472`, `netstandard2.0`, and `net10.0-windows10.0.19041.0`. The PowerShell module supports Windows PowerShell 5.1 and PowerShell 7.6 and later. The main entry points are:
 
 - `Monitors` for monitor enumeration, wallpaper management, brightness, resolution, orientation and slideshow control.
 - `WindowManager` for window enumeration, positioning, resizing and layout persistence.
@@ -748,7 +748,7 @@ DesktopManager ships as a .NET library targeting `net472`, `netstandard2.0`, `ne
 - `WorkstationProfileService` and `WorkstationProfileStore` for cohesive named workstation state.
 - `AudioService` and `AudioEndpointWatcher` for Core Audio endpoints, default roles, volume, mute, and changes.
 - `AudioSessionService` for per-application volume, mute and peak levels, and `AudioService.OpenDefaultEndpoint` for a disposable endpoint level session.
-- `MediaSessionService` for the current Windows media session, encoded artwork and transport controls; .NET 8 and .NET 10 Windows targets support this capability.
+- `MediaSessionService` for the current Windows media session, encoded artwork and transport controls; the .NET 10 Windows target supports this capability.
 - `DeviceUsageService` for the microphone and camera applications recorded by the Windows privacy indicator.
 - `SystemPowerService`, `DesktopSessionService`, and `DesktopSessionWatcher` for power and session state/actions.
 - `PersonalizationService`, `PersonalizationStateStore`, and `TaskbarService` for reversible user settings and taskbars.

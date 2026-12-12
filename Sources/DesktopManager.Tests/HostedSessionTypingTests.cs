@@ -147,9 +147,7 @@ public class HostedSessionTypingTests {
         }
 
 #if NET472
-        Assert.Inconclusive("Hosted-session live typing tests run only under net8.0-windows to avoid driving the same desktop twice.");
-#elif NET10_0
-        Assert.Inconclusive("Hosted-session live typing tests run only under net8.0-windows to avoid driving the same desktop twice.");
+        Assert.Inconclusive("Hosted-session live typing tests run only under net10.0-windows to avoid driving the same desktop twice.");
 #endif
     }
 

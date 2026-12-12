@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFrameworks>net472;$(DesktopManagerNet8WindowsTfm);$(DesktopManagerNet10WindowsTfm)</TargetFrameworks>
+        <TargetFrameworks>net472;$(DesktopManagerNet10WindowsTfm)</TargetFrameworks>
         <IncludeWindowsSDKRefFrameworkReferences>false</IncludeWindowsSDKRefFrameworkReferences>
         <Description>PowerShell Module for working Windows Desktop</Description>
         <AssemblyName>DesktopManager.PowerShell</AssemblyName>
@@ -16,8 +16,7 @@
 
   <ItemGroup>
       <PackageReference Include="PowerShellStandard.Library" Version="5.1.1" PrivateAssets="all" />
-      <PackageReference Include="System.Text.Json" Version="11.0.1" Condition="'$(TargetFramework)' != '$(DesktopManagerNet8WindowsTfm)'" />
-      <PackageReference Include="System.Text.Json" Version="11.0.0" Condition="'$(TargetFramework)' == '$(DesktopManagerNet8WindowsTfm)'" />
+      <PackageReference Include="System.Text.Json" Version="11.0.1" Condition="'$(TargetFramework)' == 'net472'" />
   </ItemGroup>
 
   <ItemGroup>

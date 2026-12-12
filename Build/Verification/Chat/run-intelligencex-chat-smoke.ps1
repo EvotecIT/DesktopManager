@@ -29,9 +29,7 @@ function Resolve-DesktopManagerCliPath {
 
     $candidates = @(
         (Join-Path $DesktopManagerRepoRoot 'Sources\DesktopManager.Cli\bin\Debug\net10.0-windows10.0.19041.0\DesktopManager.Cli.exe'),
-        (Join-Path $DesktopManagerRepoRoot 'Sources\DesktopManager.Cli\bin\Debug\net8.0-windows10.0.19041.0\DesktopManager.Cli.exe'),
-        (Join-Path $DesktopManagerRepoRoot 'Sources\DesktopManager.Cli\bin\Debug\net10.0-windows\DesktopManager.Cli.exe'),
-        (Join-Path $DesktopManagerRepoRoot 'Sources\DesktopManager.Cli\bin\Debug\net8.0-windows\DesktopManager.Cli.exe')
+        (Join-Path $DesktopManagerRepoRoot 'Sources\DesktopManager.Cli\bin\Debug\net10.0-windows\DesktopManager.Cli.exe')
     ) |
         Where-Object { Test-Path -LiteralPath $_ } |
         ForEach-Object { Get-Item -LiteralPath $_ } |

@@ -343,14 +343,9 @@ internal sealed class DesktopManagerTestAppSession : IDisposable {
     private static string RequireExecutablePath() {
         DirectoryInfo? current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current != null) {
-            string preferred = Path.Combine(current.FullName, "Sources", "DesktopManager.TestApp", "bin", "Debug", GetPreferredTargetFramework(), "DesktopManager.TestApp.exe");
-            if (File.Exists(preferred)) {
-                return preferred;
-            }
-
-            string fallback = Path.Combine(current.FullName, "Sources", "DesktopManager.TestApp", "bin", "Debug", GetFallbackTargetFramework(), "DesktopManager.TestApp.exe");
-            if (File.Exists(fallback)) {
-                return fallback;
+            string candidate = Path.Combine(current.FullName, "Sources", "DesktopManager.TestApp", "bin", "Debug", "net10.0-windows10.0.19041.0", "DesktopManager.TestApp.exe");
+            if (File.Exists(candidate)) {
+                return candidate;
             }
 
             current = current.Parent;
@@ -370,22 +365,6 @@ internal sealed class DesktopManagerTestAppSession : IDisposable {
         }
 
         throw new AssertInconclusiveException("Repository root could not be resolved for hosted-session diagnostics.");
-    }
-
-    private static string GetPreferredTargetFramework() {
-#if NET10_0
-        return "net10.0-windows10.0.19041.0";
-#else
-        return "net8.0-windows10.0.19041.0";
-#endif
-    }
-
-    private static string GetFallbackTargetFramework() {
-#if NET10_0
-        return "net8.0-windows10.0.19041.0";
-#else
-        return "net10.0-windows10.0.19041.0";
-#endif
     }
 
     private static void KillProcessById(int processId) {

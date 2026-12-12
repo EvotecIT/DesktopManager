@@ -23,11 +23,11 @@ $DevelopmentBuildPath = "$DevelopmentPath\$DevelopmentConfiguration"
 if (-not $DevelopmentEnv -and (Test-Path $DevelopmentBuildPath)) {
     $Development = $true
 }
-$DevelopmentFolderCore = "net8.0-windows10.0.19041.0"
+$DevelopmentFolderCore = "net10.0-windows10.0.19041.0"
 $DevelopmentFolderDefault = "net472"
-$DevelopmentCoreFolder = Get-ChildItem -Path $DevelopmentBuildPath -Directory -Filter 'net8.0-windows*' -ErrorAction SilentlyContinue | Select-Object -First 1
+$DevelopmentCoreFolder = Get-ChildItem -Path $DevelopmentBuildPath -Directory -Filter 'net10.0-windows*' -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $DevelopmentCoreFolder) {
-    $DevelopmentCoreFolder = Get-ChildItem -Path $DevelopmentBuildPath -Directory -Filter 'net8.*' -ErrorAction SilentlyContinue | Select-Object -First 1
+    $DevelopmentCoreFolder = Get-ChildItem -Path $DevelopmentBuildPath -Directory -Filter 'net10.*' -ErrorAction SilentlyContinue | Select-Object -First 1
 }
 if ($DevelopmentCoreFolder) {
     $DevelopmentFolderCore = $DevelopmentCoreFolder.Name

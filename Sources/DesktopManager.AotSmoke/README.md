@@ -1,6 +1,6 @@
 # Windows Native AOT smoke consumer
 
-This standalone consumer publishes as a self-contained .NET 8 or .NET 10
+This standalone consumer publishes as a self-contained .NET 10
 Windows x64 executable and references the core project directly. It refuses
 to run with dynamic code enabled. Use the repository's SDK and Windows Native
 AOT linker prerequisites.
@@ -19,7 +19,7 @@ dotnet publish Sources/DesktopManager.AotSmoke/DesktopManager.AotSmoke.csproj --
 & (Join-Path $smokeRoot 'publish/DesktopManager.AotSmoke.exe')
 ```
 
-Use `--framework net8.0-windows10.0.19041.0` for .NET 8. Ordinary shared NuGet
+Ordinary shared NuGet
 caches are sufficient for this project reference; local candidate packages
 require an isolated cache.
 

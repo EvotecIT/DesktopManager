@@ -40,9 +40,8 @@ dotnet test Sources/DesktopManager.Portable.Tests/DesktopManager.Portable.Tests.
 ./Build/Build-DesktopManagerApp-MSI.ps1                               # tray app MSI
 ```
 
-- Targets: library `net472;netstandard2.0;net8.0-windows10.0.19041.0;net10.0-windows10.0.19041.0`;
-  cmdlets and tests `net472` plus both Windows TFMs; CLI `net8.0`/`net10.0`
-  Windows TFMs; app `net10.0-windows10.0.19041.0`. The TFM properties live in
+- Targets: library `net472;netstandard2.0;net10.0-windows10.0.19041.0`;
+  cmdlets and tests `net472` and the .NET 10 Windows TFM; CLI uses the .NET 10 Windows TFM; app `net10.0-windows10.0.19041.0`. The TFM properties live in
   `Directory.Build.props`, which also turns warnings into errors.
 - `Build/Build-Project.ps1` is the main entry point. Narrow it with `-Target`,
   `-Runtimes win-x64`, `-Styles` and `-SkipInstallers`. See `Docs/Build.Runbook.md`.
