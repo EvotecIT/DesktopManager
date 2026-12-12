@@ -5,7 +5,7 @@
         <AssemblyName>DesktopManager</AssemblyName>
         <AssemblyTitle>DesktopManager</AssemblyTitle>
 
-        <TargetFrameworks>net472;netstandard2.0;$(DesktopManagerNet8WindowsTfm);$(DesktopManagerNet10WindowsTfm)</TargetFrameworks>
+        <TargetFrameworks>net472;netstandard2.0;$(DesktopManagerNet10WindowsTfm)</TargetFrameworks>
         <IncludeWindowsSDKRefFrameworkReferences>false</IncludeWindowsSDKRefFrameworkReferences>
         <GeneratePackageOnBuild>False</GeneratePackageOnBuild>
         <Company>Evotec</Company>
@@ -21,7 +21,7 @@
       See: https://docs.microsoft.com/en-us/dotnet/standard/assembly/reference-assemblies
     -->
         <LangVersion>latest</LangVersion>
-        <AllowUnsafeBlocks Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">true</AllowUnsafeBlocks>
+        <AllowUnsafeBlocks Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">true</AllowUnsafeBlocks>
         <Nullable>enable</Nullable>
         <ProduceReferenceAssembly>False</ProduceReferenceAssembly>
         <RepositoryType>git</RepositoryType>
@@ -33,8 +33,8 @@
         <UseWindowsForms>true</UseWindowsForms>
     </PropertyGroup>
 
-    <!-- .NET 8+ uses source-generated COM, P/Invoke and JSON so trimmed and Native AOT consumers work. -->
-    <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+    <!-- .NET 10 uses source-generated COM, P/Invoke and JSON so trimmed and Native AOT consumers work. -->
+    <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
         <IsAotCompatible>true</IsAotCompatible>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
@@ -43,7 +43,7 @@
         <PackageId>DesktopManager</PackageId>
         <PackageIcon>DesktopManager.png</PackageIcon>
         <PackageTags>
-            desktop;net472;net48;netstandard20;net80;net100
+            desktop;net472;net48;netstandard20;net100
         </PackageTags>
         <PackageProjectUrl>https://github.com/EvotecIT/DesktopManager</PackageProjectUrl>
         <PackageReadmeFile>README.MD</PackageReadmeFile>
@@ -55,7 +55,7 @@
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net472' or '$(TargetFramework)' == 'netstandard2.0'">
       <PackageReference Include="System.Text.Json" Version="11.0.1" Condition="'$(TargetFramework)' == 'net472'" />
-      <PackageReference Include="System.Text.Json" Version="10.0.16" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
+      <PackageReference Include="System.Text.Json" Version="11.0.1" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
       <PackageReference Include="System.Net.Http" Version="4.3.4" />
   </ItemGroup>
 

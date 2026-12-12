@@ -62,25 +62,6 @@
   ],
   "Targets": [
     {
-      "Name": "DesktopManager.Cli.net8",
-      "Kind": "Cli",
-      "ProjectPath": "Sources/DesktopManager.Cli/DesktopManager.Cli.csproj",
-      "Publish": {
-        "Style": "PortableCompat",
-        "Framework": "net8.0-windows10.0.19041.0",
-        "OutputPath": "Artefacts/PowerForge/DesktopManager/{rid}/{framework}/{style}",
-        "UseStaging": true,
-        "ClearOutput": true,
-        "Slim": true,
-        "KeepSymbols": false,
-        "KeepDocs": false,
-        "PruneReferences": true,
-        "RenameTo": "desktopmanager.exe",
-        "Zip": true,
-        "ZipNameTemplate": "desktopmanager-{rid}-{framework}-{style}.zip"
-      }
-    },
-    {
       "Name": "DesktopManager.Cli.net10",
       "Kind": "Cli",
       "ProjectPath": "Sources/DesktopManager.Cli/DesktopManager.Cli.csproj",

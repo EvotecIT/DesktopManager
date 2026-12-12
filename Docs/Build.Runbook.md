@@ -120,7 +120,7 @@ Publish a specific CLI runtime:
 - `Build-Module.ps1` is the only NuGet and PowerShell module release entrypoint in this repo. Its publish order is NuGet, PowerShell Gallery, then the GitHub module release.
 - `Build-Module.ps1` resolves the NuGet package version from the `DesktopManager` project build and synchronizes the PowerShell module to that same version for the coordinated release.
 - `Build-Project.ps1 -Plan` plans CLI, app, and installer work and skips the package/module build.
-- The CLI publish targets package `Sources/DesktopManager.Cli/DesktopManager.Cli.csproj` as `desktopmanager.exe` for both `net8.0-windows` and `net10.0-windows`.
+- The CLI publish targets package `Sources/DesktopManager.Cli/DesktopManager.Cli.csproj` as `desktopmanager.exe` for `net10.0-windows10.0.19041.0`.
 - The daily app publish target packages `Sources/DesktopManager.App/DesktopManager.App.csproj` as an unpackaged, self-contained WinUI app under `DesktopManager.App`.
 - The WinUI app is not forced into NativeAOT. The nested `DesktopManager.HotkeyHost` remains NativeAOT, while the app uses a self-contained publish profile that avoids WinAppSDK single-file and NativeAOT limitations.
 - The generated MSI uses PowerForge/WiX installer UI, creates a Start Menu shortcut, and records the install path under `HKLM\Software\Evotec\DesktopManager`.
@@ -156,10 +156,10 @@ $env:RUN_OWNED_WINDOW_UI_TESTS = "true"
 $env:RUN_DESTRUCTIVE_UI_TESTS = "true"
 $env:RUN_EXTERNAL_UI_TESTS = "true"
 $env:RUN_EXPERIMENTAL_UI_TESTS = "true"
-dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net8.0-windows --no-build --filter "McpServer_TestApp"
+dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net10.0-windows10.0.19041.0 --no-build --filter "McpServer_TestApp"
 ```
 
-- Those live MCP desktop tests intentionally run under `net8.0-windows` in the runbook examples because they all drive the shared `DesktopManager.Cli.exe` host and the same real desktop session; the same flows can also be exercised under `net10.0-windows` when validating the newer runtime target.
+- These live MCP tests drive the .NET 10 `DesktopManager.Cli.exe` host in the same real desktop session.
 - The stable live MCP pack is now repo-owned `DesktopManager.TestApp` coverage rather than external Notepad/Edge coverage.
 - Foreground and hosted-session validations should only be enabled in sacrificial or explicitly prepared sessions.
 
@@ -168,7 +168,7 @@ Owned-window mutation slice without system-wide or foreground changes:
 ```powershell
 $env:RUN_UI_TESTS = "true"
 $env:RUN_OWNED_WINDOW_UI_TESTS = "true"
-dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net8.0-windows --no-build --filter "WindowPositionTests|WindowStateHelpersTests|WindowVisibilityTests|WindowTransparencyTests|WindowStyleModificationTests|WindowLayoutTests|WindowActivationPositioningTests"
+dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net10.0-windows10.0.19041.0 --no-build --filter "WindowPositionTests|WindowStateHelpersTests|WindowVisibilityTests|WindowTransparencyTests|WindowStyleModificationTests|WindowLayoutTests|WindowActivationPositioningTests"
 ```
 
 Foreground-window slice:
@@ -178,7 +178,7 @@ $env:RUN_UI_TESTS = "true"
 $env:RUN_OWNED_WINDOW_UI_TESTS = "true"
 $env:RUN_DESTRUCTIVE_UI_TESTS = "true"
 $env:RUN_FOREGROUND_UI_TESTS = "true"
-dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net8.0-windows --no-build --filter "DesktopAutomationAssertionTests|WindowManagerFilterTests|WindowTopMostActivationTests"
+dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net10.0-windows10.0.19041.0 --no-build --filter "DesktopAutomationAssertionTests|WindowManagerFilterTests|WindowTopMostActivationTests"
 ```
 
 System-wide desktop mutation slice:
@@ -188,7 +188,7 @@ $env:RUN_UI_TESTS = "true"
 $env:RUN_OWNED_WINDOW_UI_TESTS = "true"
 $env:RUN_DESTRUCTIVE_UI_TESTS = "true"
 $env:RUN_SYSTEM_UI_TESTS = "true"
-dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net8.0-windows --no-build --filter "BackgroundColorTests|MonitorBrightnessTests|MonitorFallbackTests|MonitorResolutionOrientationTests|LogonWallpaperTests"
+dotnet test Sources/DesktopManager.Tests/DesktopManager.Tests.csproj -f net10.0-windows10.0.19041.0 --no-build --filter "BackgroundColorTests|MonitorBrightnessTests|MonitorFallbackTests|MonitorResolutionOrientationTests|LogonWallpaperTests"
 ```
 
 ## Native AOT qualification

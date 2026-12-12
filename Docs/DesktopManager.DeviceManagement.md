@@ -4,7 +4,7 @@ DesktopManager provides one native Windows device-management owner for the workf
 
 The implementation uses documented Configuration Manager, SetupAPI, and NewDev entrypoints. It does not launch, parse, or depend on `devcon.exe` or `pnputil.exe`.
 
-The complete surface requires Windows 10 version 1703 or later. Current .NET 8 and .NET 10 builds target Windows 10 version 2004 (build 19041) or later.
+The complete surface requires Windows 10 version 1703 or later. The .NET 10 build targets Windows 10 version 2004 (build 19041) or later.
 
 ## What is covered
 

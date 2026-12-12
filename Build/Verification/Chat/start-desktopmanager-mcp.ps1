@@ -84,21 +84,13 @@ function Find-DesktopManagerCliHost {
 
     foreach ($relativePath in @(
             'Sources\DesktopManager.Cli\bin\Debug\net10.0-windows10.0.19041.0\DesktopManager.Cli.exe',
-            'Sources\DesktopManager.Cli\bin\Debug\net8.0-windows10.0.19041.0\DesktopManager.Cli.exe',
             'Sources\DesktopManager.Cli\bin\Release\net10.0-windows10.0.19041.0\DesktopManager.Cli.exe',
-            'Sources\DesktopManager.Cli\bin\Release\net8.0-windows10.0.19041.0\DesktopManager.Cli.exe',
             'Sources\DesktopManager.Cli\bin\Debug\net10.0-windows10.0.19041.0\DesktopManager.Cli.dll',
-            'Sources\DesktopManager.Cli\bin\Debug\net8.0-windows10.0.19041.0\DesktopManager.Cli.dll',
             'Sources\DesktopManager.Cli\bin\Release\net10.0-windows10.0.19041.0\DesktopManager.Cli.dll',
-            'Sources\DesktopManager.Cli\bin\Release\net8.0-windows10.0.19041.0\DesktopManager.Cli.dll',
             'Sources\DesktopManager.Cli\bin\Debug\net10.0-windows\DesktopManager.Cli.exe',
-            'Sources\DesktopManager.Cli\bin\Debug\net8.0-windows\DesktopManager.Cli.exe',
             'Sources\DesktopManager.Cli\bin\Release\net10.0-windows\DesktopManager.Cli.exe',
-            'Sources\DesktopManager.Cli\bin\Release\net8.0-windows\DesktopManager.Cli.exe',
             'Sources\DesktopManager.Cli\bin\Debug\net10.0-windows\DesktopManager.Cli.dll',
-            'Sources\DesktopManager.Cli\bin\Debug\net8.0-windows\DesktopManager.Cli.dll',
-            'Sources\DesktopManager.Cli\bin\Release\net10.0-windows\DesktopManager.Cli.dll',
-            'Sources\DesktopManager.Cli\bin\Release\net8.0-windows\DesktopManager.Cli.dll'
+            'Sources\DesktopManager.Cli\bin\Release\net10.0-windows\DesktopManager.Cli.dll'
         )) {
         $candidatePath = Join-Path $RepoRoot $relativePath
         if (Test-Path -LiteralPath $candidatePath) {

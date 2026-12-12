@@ -187,7 +187,7 @@ internal sealed class McpTestClient : IDisposable {
                 DirectoryInfo cliOutputDirectory = new(Path.Combine(current.FullName, "Sources", "DesktopManager.Cli", "bin", candidateConfiguration));
                 if (cliOutputDirectory.Exists) {
                     FileInfo? candidate = cliOutputDirectory
-                        .EnumerateDirectories("net*.0-windows*")
+                        .EnumerateDirectories("net10.0-windows*")
                         .Select(directory => new FileInfo(Path.Combine(directory.FullName, "DesktopManager.Cli.exe")))
                         .Where(file => file.Exists)
                         .OrderByDescending(file => file.LastWriteTimeUtc)

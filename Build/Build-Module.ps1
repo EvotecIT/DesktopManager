@@ -79,7 +79,7 @@ Build-Module -ModuleName 'DesktopManager' -SkipInstall:$SkipInstall {
         NETProjectName                    = 'DesktopManager.PowerShell'
         NETProjectPath                    = 'Sources\DesktopManager.PowerShell\DesktopManager.PowerShell.csproj'
         NETConfiguration                  = 'Release'
-        NETFramework                      = 'net8.0-windows10.0.19041.0', 'net472'
+        NETFramework                      = 'net10.0-windows10.0.19041.0', 'net472'
         NETSearchClass                    = 'DesktopManager.PowerShell.CmdletSetDesktopWallpaper'
         NETHandleAssemblyWithSameName     = $true
         NETAssemblyLoadContext            = $true

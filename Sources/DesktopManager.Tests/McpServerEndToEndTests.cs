@@ -35,7 +35,7 @@ public class McpServerEndToEndTests {
             Assert.Inconclusive("Test requires Windows");
         }
 
-        RequireNet8McpLiveHarness();
+        RequireNet10McpLiveHarness();
         TestHelper.RequireExternalDesktopApplicationTests();
 
         string artifactDirectory = Path.Combine(Path.GetTempPath(), "DesktopManager.Tests", "McpE2E", Guid.NewGuid().ToString("N"));
@@ -158,7 +158,7 @@ public class McpServerEndToEndTests {
             Assert.Inconclusive("Test requires Windows");
         }
 
-        RequireNet8McpLiveHarness();
+        RequireNet10McpLiveHarness();
         TestHelper.RequireExternalDesktopApplicationTests();
 
         string artifactDirectory = Path.Combine(Path.GetTempPath(), "DesktopManager.Tests", "McpE2E", Guid.NewGuid().ToString("N"));
@@ -244,7 +244,7 @@ public class McpServerEndToEndTests {
             Assert.Inconclusive("Test requires Windows");
         }
 
-        RequireNet8McpLiveHarness();
+        RequireNet10McpLiveHarness();
         TestHelper.RequireExternalDesktopApplicationTests();
 
         string artifactDirectory = Path.Combine(Path.GetTempPath(), "DesktopManager.Tests", "McpE2E", Guid.NewGuid().ToString("N"));
@@ -321,7 +321,7 @@ public class McpServerEndToEndTests {
             Assert.Inconclusive("Test requires Windows");
         }
 
-        RequireNet8McpLiveHarness();
+        RequireNet10McpLiveHarness();
         TestHelper.RequireExternalDesktopApplicationTests();
 
         string artifactDirectory = Path.Combine(Path.GetTempPath(), "DesktopManager.Tests", "McpE2E", Guid.NewGuid().ToString("N"));
@@ -386,7 +386,7 @@ public class McpServerEndToEndTests {
             Assert.Inconclusive("Test requires Windows");
         }
 
-        RequireNet8McpLiveHarness();
+        RequireNet10McpLiveHarness();
         TestHelper.RequireExternalDesktopApplicationTests();
 
         string artifactDirectory = Path.Combine(Path.GetTempPath(), "DesktopManager.Tests", "McpE2E", Guid.NewGuid().ToString("N"));
@@ -464,7 +464,7 @@ public class McpServerEndToEndTests {
             Assert.Inconclusive("Test requires Windows");
         }
 
-        RequireNet8McpLiveHarness();
+        RequireNet10McpLiveHarness();
         TestHelper.RequireExternalDesktopApplicationTests();
 
         string windowTitle = CreateTestAppWindowTitle("deny");
@@ -531,7 +531,7 @@ public class McpServerEndToEndTests {
             Assert.Inconclusive("Test requires Windows");
         }
 
-        RequireNet8McpLiveHarness();
+        RequireNet10McpLiveHarness();
         TestHelper.RequireExternalDesktopApplicationTests();
 
         string windowTitle = CreateTestAppWindowTitle("dryrun");
@@ -605,7 +605,7 @@ public class McpServerEndToEndTests {
             Assert.Inconclusive("Test requires Windows");
         }
 
-        RequireNet8McpLiveHarness();
+        RequireNet10McpLiveHarness();
         TestHelper.RequireExperimentalDesktopChanges();
         TestHelper.RequireInteractiveDesktopSession();
 
@@ -674,7 +674,7 @@ public class McpServerEndToEndTests {
             Assert.Inconclusive("Test requires Windows");
         }
 
-        RequireNet8McpLiveHarness();
+        RequireNet10McpLiveHarness();
         TestHelper.RequireExperimentalDesktopChanges();
         TestHelper.RequireInteractiveDesktopSession();
 
@@ -789,9 +789,9 @@ public class McpServerEndToEndTests {
         Assert.IsTrue(controls.Count >= 1, "Expected direct command bar text setup to resolve the WPF command bar control.");
     }
 
-    private static void RequireNet8McpLiveHarness() {
+    private static void RequireNet10McpLiveHarness() {
 #if NET472
-        Assert.Inconclusive("Live MCP desktop harness runs only under net8.0-windows to avoid driving the same desktop twice through the shared net8 CLI executable.");
+        Assert.Inconclusive("Live MCP desktop harness runs only under net10.0-windows to avoid driving the same desktop twice through the shared .NET 10 CLI executable.");
 #endif
     }
 
@@ -801,7 +801,7 @@ public class McpServerEndToEndTests {
             DirectoryInfo debugDirectory = new(Path.Combine(current.FullName, "Sources", "DesktopManager.TestApp", "bin", "Debug"));
             if (debugDirectory.Exists) {
                 FileInfo? debugCandidate = debugDirectory
-                    .EnumerateDirectories("net8.0-windows*")
+                    .EnumerateDirectories("net10.0-windows*")
                     .OrderByDescending(directory => directory.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(directory => new FileInfo(Path.Combine(directory.FullName, "DesktopManager.TestApp.exe")))
                     .FirstOrDefault(file => file.Exists);
@@ -813,7 +813,7 @@ public class McpServerEndToEndTests {
             DirectoryInfo releaseDirectory = new(Path.Combine(current.FullName, "Sources", "DesktopManager.TestApp", "bin", "Release"));
             if (releaseDirectory.Exists) {
                 FileInfo? releaseCandidate = releaseDirectory
-                    .EnumerateDirectories("net8.0-windows*")
+                    .EnumerateDirectories("net10.0-windows*")
                     .OrderByDescending(directory => directory.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(directory => new FileInfo(Path.Combine(directory.FullName, "DesktopManager.TestApp.exe")))
                     .FirstOrDefault(file => file.Exists);

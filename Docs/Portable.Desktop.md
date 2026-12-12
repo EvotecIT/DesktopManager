@@ -205,7 +205,7 @@ a graphical-session LaunchAgent/login helper on macOS, or user-session integrati
 
 ## Validation
 
-Run the portable .NET 8 contract and read-only native probes on Windows, macOS, or Linux:
+Run the portable .NET 10 contract and read-only native probes on Windows, macOS, or Linux:
 
 ```shell
 dotnet test Sources/DesktopManager.Portable.Tests/DesktopManager.Portable.Tests.csproj -c Release --property:EnableWindowsTargeting=true

@@ -94,7 +94,7 @@ if (!result.Succeeded) {
 
 `MonitorService` exposes the same method. It first calls the current account's Windows Runtime
 `LockScreen.SetImageStreamAsync` API and waits for its completion, including its native error result.
-This works through the existing `net472`, `netstandard2.0`, .NET 8 and .NET 10 package assets. The
+This works through the existing `net472`, `netstandard2.0`, and .NET 10 package assets. The
 per-user attempt needs no administrative check. An elevated process running as a different account
 still targets that account, not the user whose desktop happens to be visible.
 
@@ -141,7 +141,7 @@ using Windows stream adapters. It initializes and balances WinRT on an MTA worke
 from an STA PowerShell host do not depend on that host pumping WinRT completion callbacks.
 
 This route adds no production dependency, projection assembly or package target. It preserves the
-library's Windows 10 lock screen contract and the existing .NET 8/.NET 10 target framework minimums.
+library's Windows 10 lock screen contract and the .NET 10 target framework minimum.
 A CsWinRT projection would add runtime package content and would not help a caller that still selects
 the netstandard asset. The native route avoids reflection over WinRT types and generated projections;
 this choice alone does not establish that the entire DesktopManager library is trim- or NativeAOT-safe.
