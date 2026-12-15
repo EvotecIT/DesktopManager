@@ -167,6 +167,34 @@ public sealed class DisplayRecoveryTests {
     }
 
     [TestMethod]
+    public void AssistantTimingExcludesFirstAndIncorrectRepliesWithoutHidingWrongTargetsOrUnexpectedAccepts() {
+        var target = new LocalDesktopCommand(DesktopCommandKind.Place, 3, "Top Right");
+        var other = target with { Display = 2 };
+        var report = CommandMeasurements.Summarize([
+            CommandMeasurement.Suggestion(target, target, 900),
+            CommandMeasurement.Suggestion(target, other, 1),
+            CommandMeasurement.Suggestion(null, target, 2),
+            CommandMeasurement.Suggestion(target, null, 3),
+            CommandMeasurement.Suggestion(null, null, 35),
+            new CommandMeasurement(8, 24, true),
+            new CommandMeasurement(5, 65, true)
+        ]);
+        Assert.AreEqual(7, report.Samples);
+        Assert.AreEqual(4, report.Correct);
+        Assert.AreEqual(1, report.WrongTargets);
+        Assert.AreEqual(1, report.UnexpectedAccepts);
+        Assert.AreEqual(3, report.WarmSamples);
+        Assert.AreEqual(900d, report.First.Total);
+        Assert.AreEqual(8d, report.MedianPlan);
+        Assert.AreEqual(35d, report.MedianTotal);
+        Assert.AreEqual(65d, report.P95Total);
+
+        var missed = CommandMeasurements.Summarize([report.First, CommandMeasurement.Suggestion(target, null, 4)]);
+        Assert.IsNull(missed.MedianTotal);
+        Assert.IsNull(missed.P95Total);
+    }
+
+    [TestMethod]
     public void CommandGrammarRequiresOneCompleteActionAndAnExplicitValidNumber() {
         Assert.AreEqual(new LocalDesktopCommand(DesktopCommandKind.Place, 3, "Top Right"),
             LocalDesktopCommand.Parse("  MOVE this window TO Monitor three   top right "));

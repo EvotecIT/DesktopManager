@@ -23,7 +23,7 @@ public sealed partial class MainWindow {
 
     private void MeasureParsing(object sender, RoutedEventArgs args) {
         var result = DesktopCommandBenchmark.Run();
-        ParsingResults.Text = $"First parse {result.FirstMicroseconds:F2} µs · Warm median {result.MedianMicroseconds:F2} µs · P95 {result.P95Microseconds:F2} µs\n" +
+        ParsingResults.Text = $"First parse {result.FirstMicroseconds:F1} µs · Warm median {result.MedianMicroseconds:F1} µs · P95 {result.P95Microseconds:F1} µs\n" +
             $"{result.Correct}/{result.Samples} correct · {result.WrongTargets} wrong targets · {result.UnexpectedAccepts} unexpected accepts";
         ParsingResults.Visibility = Visibility.Visible;
     }
@@ -36,7 +36,7 @@ public sealed partial class MainWindow {
     }
 
     private async void OpenCommands(object sender, RoutedEventArgs args) {
-        if (_commandOpen) { return; }
+        if (_commandOpen || _benchmarkRun != null) { return; }
         _commandOpen = true;
         try {
             var assistant = new DesktopCommandAssistant();
@@ -137,8 +137,7 @@ public sealed partial class MainWindow {
                 } catch (Exception ex) {
                     if (!token.IsCancellationRequested && !_exitRequested) {
                         UpdatePreview();
-                        preview.Text = ex is OperationCanceledException ? "IntelligenceX timed out. Try again." :
-                            "IntelligenceX unavailable. Check PowerShell 7, Invoke-IntelligenceXChat and your ChatGPT login.";
+                        preview.Text = AssistantError(ex);
                     }
                 } finally {
                     if (!token.IsCancellationRequested && !_exitRequested) {

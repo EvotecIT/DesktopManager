@@ -52,7 +52,7 @@ DesktopManager provides one shared Windows automation core through five surfaces
 - **PowerShell module** for scripts and operator workflows
 - **CLI executable** for terminal and JSON automation
 - **MCP server** for inspect-first agent automation
-- **Windows tray app** for [display recovery, taskbar checks and desktop commands](Docs/Workspace.Recovery.md#when-you-turn-some-monitors-off), optional [IntelligenceX suggestions](Docs/Workspace.Recovery.md#preview-a-suggestion-with-intelligencex), placement, layout rules, hotkeys and [control automation](Docs/DesktopManager.AutomationWorkspace.md)
+- **Windows tray app** for [display recovery, taskbar checks and desktop commands](Docs/Workspace.Recovery.md#when-you-turn-some-monitors-off), optional [IntelligenceX suggestions](Docs/Workspace.Recovery.md#preview-a-suggestion-with-intelligencex), [action benchmarks](Docs/Workspace.Recovery.md#benchmark-desktop-actions), placement, layout rules, hotkeys and [control automation](Docs/DesktopManager.AutomationWorkspace.md)
 
 It has following features:
 - Get information about monitors
