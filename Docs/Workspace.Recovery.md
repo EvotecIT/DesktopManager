@@ -96,7 +96,7 @@ Earlier changes remain in effect.
 
 Each phrase can have up to eight built-in steps. Include at most one placement and
 one restore or undo. Placement uses the window captured when Commands opened.
-If a restore changes that window before placement, review a new command. Keep
+A verified restore or undo updates the expected position of that window. Other changes still stop placement. Keep
 `remember layout` and `check taskbar` as single commands. Existing shortcuts still
 work, and spoken phrases show the same preview as typed phrases.
 If you use NativeHotkeyHost with enabled bindings, run pause and resume separately.

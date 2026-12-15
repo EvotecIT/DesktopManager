@@ -99,7 +99,8 @@ public sealed partial class WorkspaceRecoveryPanel {
     private async void DisplayUndoClick(object sender, RoutedEventArgs args) => await RunDisplayAction(DisplayAction.Undo);
     private void DisplayStopClick(object sender, RoutedEventArgs args) => _restore?.Cancel();
 
-    internal async Task<bool> RunDisplayAction(DisplayAction action, DisplayArrangement? stable = null) {
+    internal async Task<bool> RunDisplayAction(DisplayAction action, DisplayArrangement? stable = null,
+        Action<WindowLayoutMatch>? onVerified = null) {
         if (_lifetime.IsCancellationRequested) { return false; }
         if (_busy || _settling) {
             DisplaySummary.Text = "Wait for the display configuration or active operation to finish.";
@@ -170,7 +171,10 @@ public sealed partial class WorkspaceRecoveryPanel {
                 cancel.Token.ThrowIfCancellationRequested();
                 string result = _session.Apply(arrangement.Key, step.Match, undo, automatic ? _inputAtHint : null, cancel.Token);
                 report.Add($"{result} · {step.Match.SavedWindow.Title}");
-                if (result == "Verified") { verified++; }
+                if (result == "Verified") {
+                    verified++;
+                    onVerified?.Invoke(step.Match);
+                }
                 DisplaySummary.Text = $"Verified {verified} of {moves.Length} moves…";
             }
             DisplaySummary.Text = $"{verified} of {moves.Length} moves verified · {steps.Count - moves.Length} skipped · {elapsed.ElapsedMilliseconds} ms";

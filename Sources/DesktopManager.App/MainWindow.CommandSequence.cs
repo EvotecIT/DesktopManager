@@ -24,15 +24,35 @@ public sealed partial class MainWindow {
         string.Equals(_profile.HotkeyBackend, HotkeyBackendKinds.NativeHotkeyHost, StringComparison.OrdinalIgnoreCase) &&
         _profile.Functions?.Any(function => function?.Enabled != false) != false;
 
+    // Only rebase the reviewed window on a verified move made by this sequence.
+    // The following placement still compares against this snapshot at execution time.
+    private WindowInfo AfterRecovery(WindowInfo expected, WindowLayoutMatch move) {
+        var before = move.Window;
+        if (before == null || before.Handle != expected.Handle || before.ThreadId != expected.ThreadId ||
+            before.ProcessId != expected.ProcessId || before.Title != expected.Title) {
+            return expected;
+        }
+        var live = _desktop.GetWindow(expected.Handle, false, false, false, false);
+        if (live == null || live.ProcessId != expected.ProcessId || live.ThreadId != expected.ThreadId ||
+            live.Title != expected.Title) { return expected; }
+        var position = new WindowManager().GetWindowPosition(live);
+        position.ThreadId = live.ThreadId;
+        return WorkspaceWindowPlacement.TryCapture(position) && DisplayRecoveryPlan.SameWindow(before, position) &&
+            DisplayRecoveryPlan.SamePlacement(move.SavedWindow, position) ? live : expected;
+    }
+
     private async Task RunSequence(LocalDesktopCommand[] commands, string[] labels, WindowInfo? target,
         DisplayTile? destination, object sender, RoutedEventArgs args) {
         int completed = 0;
         var outcomes = new List<string>();
+        void Moved(WindowLayoutMatch move) {
+            if (destination != null && target != null) { target = AfterRecovery(target, move); }
+        }
         foreach (var command in commands) {
             if (_exitRequested) { return; }
             bool success;
             try {
-                success = !CannotVerifyHotkeys(command) && await RunCommandStep(command, target, destination, sender, args);
+                success = !CannotVerifyHotkeys(command) && await RunCommandStep(command, target, destination, sender, args, Moved);
             } catch (Exception ex) {
                 AddLog($"Step {completed + 1} failed. {ex.Message}", true);
                 success = false;
@@ -59,7 +79,7 @@ public sealed partial class MainWindow {
     }
 
     private async Task<bool> RunCommandStep(LocalDesktopCommand command, WindowInfo? target,
-        DisplayTile? destination, object sender, RoutedEventArgs args) {
+        DisplayTile? destination, object sender, RoutedEventArgs args, Action<WindowLayoutMatch>? onVerified = null) {
         DisplayRecoverySession.RequireUnlocked();
         switch (command.Kind) {
             case DesktopCommandKind.CheckTaskbar:
@@ -94,7 +114,7 @@ public sealed partial class MainWindow {
                     DesktopCommandKind.Restore => DisplayAction.Restore,
                     DesktopCommandKind.Undo => DisplayAction.Undo,
                     _ => throw new InvalidOperationException("Unsupported command.")
-                });
+                }, onVerified: onVerified);
         }
     }
 }
