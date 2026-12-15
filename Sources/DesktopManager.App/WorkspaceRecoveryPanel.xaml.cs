@@ -95,7 +95,7 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
     private async void RestoreButton_Click(object sender, RoutedEventArgs e) {
         if (_busy) { return; }
         var dialog = new ContentDialog {
-            XamlRoot = XamlRoot, Title = "Restore this workspace?",
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = "Restore this workspace?",
             Content = "Matching windows will be repositioned. Only the selected optional desktop, pin, folder and wallpaper actions will run.",
             PrimaryButtonText = "Restore", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
         };
@@ -188,7 +188,7 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
     };
 
     private void RefreshSnapshotStatus() {
-        if (!File.Exists(_snapshotPath)) { SnapshotStatusText.Text = "No snapshot yet. Capture a workspace to begin."; return; }
+        if (!File.Exists(_snapshotPath)) { SnapshotStatusText.Text = "No workspace snapshot saved yet."; return; }
         WindowLayout snapshot = WorkspaceRecoveryService.Read(_snapshotPath);
         SnapshotStatusText.Text = $"Saved {snapshot.CapturedAt?.ToLocalTime():g} · {snapshot.Windows.Count} windows · {snapshot.Desktops.Count} virtual desktops";
     }

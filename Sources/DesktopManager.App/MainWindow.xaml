@@ -527,7 +527,13 @@
                     </Grid>
                     <Grid x:Name="DiagnosticsPage" Padding="20" RowSpacing="14" Visibility="Collapsed">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                        <TextBlock x:Name="RuntimeStatusText" TextWrapping="Wrap"/>
+                        <StackPanel Spacing="8">
+                            <TextBlock x:Name="RuntimeStatusText" TextWrapping="Wrap"/>
+                            <TextBlock Text="Local commands" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Text="Check command recognition and timing without moving windows." TextWrapping="Wrap"/>
+                            <Button Content="Measure local parsing" Click="MeasureParsing"/>
+                            <TextBlock x:Name="ParsingResults" TextWrapping="Wrap" Visibility="Collapsed" IsTextSelectionEnabled="True"/>
+                        </StackPanel>
                     <Grid Grid.Row="1" RowSpacing="8">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />

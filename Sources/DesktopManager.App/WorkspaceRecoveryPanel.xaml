@@ -13,29 +13,37 @@
                 <StackPanel Spacing="10">
                     <TextBlock Text="Display recovery" FontSize="16" FontWeight="SemiBold"/>
                     <TextBlock TextWrapping="Wrap" Text="Remember your windows before turning displays off. Each display configuration has its own layout."/>
-                    <ComboBox x:Name="RemainingDisplay" Header="Display that stays on when you disconnect the others" DropDownOpened="RefreshChoices" HorizontalAlignment="Stretch">
+                    <ComboBox x:Name="RemainingDisplay" Header="Display that stays on" DropDownOpened="RefreshChoices" Width="340" HorizontalAlignment="Left">
                         <ComboBoxItem Content="Any remaining display" IsSelected="True"/>
                     </ComboBox>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="RememberButton" Content="Remember layout" Click="RememberClick"/>
-                        <Button x:Name="DisplayPreviewButton" Content="Preview layout" Click="DisplayPreviewClick"/>
-                        <Button x:Name="DisplayRestoreButton" Content="Restore displays" Click="DisplayRestoreClick"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="DisplayUndoButton" Content="Undo restore" IsEnabled="False" Click="DisplayUndoClick"/>
-                        <Button x:Name="DisplayStopButton" Content="Stop" IsEnabled="False" Click="DisplayStopClick"/>
+                    <StackPanel x:Name="DisplayActions" Orientation="Horizontal" Spacing="8" SizeChanged="ResizeDisplayActions">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="RememberButton" Content="Remember layout" Click="RememberClick"/>
+                            <Button x:Name="DisplayPreviewButton" Content="Preview layout" Click="DisplayPreviewClick"/>
+                            <Button x:Name="DisplayRestoreButton" Content="Restore displays" Click="DisplayRestoreClick"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="DisplayUndoButton" Content="Undo restore" IsEnabled="False" Click="DisplayUndoClick"/>
+                            <Button x:Name="DisplayStopButton" Content="Stop" IsEnabled="False" Click="DisplayStopClick"/>
+                        </StackPanel>
                     </StackPanel>
                     <CheckBox x:Name="RestoreOnReconnectCheck" Content="Automatically restore remembered displays"/>
-                    <TextBlock TextWrapping="Wrap" Text="Choose the display before remembering a layout. Save settings below and remember once per app session for automatic recovery." Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock TextWrapping="Wrap" Text="For automatic restore, choose Save recovery settings below. Remember the layout each time DesktopManager starts." Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <TextBlock x:Name="DisplaySummary" FontWeight="SemiBold" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                     <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled">
                         <TextBlock x:Name="DisplayResults" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                     </ScrollViewer>
+                    <Expander x:Name="PlacementDetails" Header="Window positions" Visibility="Collapsed" HorizontalAlignment="Stretch">
+                        <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled">
+                            <TextBlock x:Name="PositionReport" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                        </ScrollViewer>
+                    </Expander>
                 </StackPanel>
             </Border>
             <Border Padding="16" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="Snapshot contents" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="Workspace snapshot" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="A workspace snapshot can also include virtual desktops and folders. It is saved separately from your display layouts." TextWrapping="Wrap"/>
                     <TextBlock x:Name="SnapshotStatusText" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock x:Name="SnapshotPathText" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <CheckBox x:Name="VirtualDesktopsCheck" Content="Include virtual desktops, pins and wallpapers (experimental)" />

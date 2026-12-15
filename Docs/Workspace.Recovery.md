@@ -56,7 +56,7 @@ uses the last eligible external window. The preview shows its title and destinat
   display recovery workflow.
 
 Commands run locally with a fixed vocabulary. Unsupported input stays in the dialog.
-**Measure local parsing** times the first call of that run and 100 repetitions of
+**Diagnostics → Measure local parsing** times the first call of that run and 100 repetitions of
 12 cases, including rejected commands. It compares each result with the expected
 operation, display and placement. The first call may already be warm. Median and P95
 measure parser time only. The app logs placement time through verification separately.

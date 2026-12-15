@@ -258,7 +258,7 @@ Exercise five to one to five displays, staggered reconnects, unchanged logical t
 
 ## Assistant performance
 
-**Commands** includes a repeatable local parser benchmark. Placement records elapsed
+**Diagnostics** includes a repeatable local command parser benchmark. Placement records elapsed
 time through verification. End-to-end voice, model and cross-app timing remain open.
 
 Keep common placement and recovery commands local. Use the same typed operations and verification for buttons, shortcuts and approved plans. For unfamiliar language, evaluate a persistent, optional IntelligenceX connection that produces a constrained plan. Resolve targets locally, show a preview and require explicit permission before changing the desktop. Keep sensitive prompts and unrelated screen content out of the model input.

@@ -87,6 +87,12 @@ public sealed partial class WorkspaceRecoveryPanel {
         } catch (Exception ex) { DisplaySummary.Text = ex.Message; }
     }
 
+    private void ResizeDisplayActions(object sender, SizeChangedEventArgs args) {
+        var buttons = (StackPanel)sender;
+        double required = buttons.Children.Sum(group => group.DesiredSize.Width) + buttons.Spacing;
+        buttons.Orientation = args.NewSize.Width >= required ? Orientation.Horizontal : Orientation.Vertical;
+    }
+
     private async void RememberClick(object sender, RoutedEventArgs args) => await RunDisplayAction(DisplayAction.Remember);
     private async void DisplayPreviewClick(object sender, RoutedEventArgs args) => await RunDisplayAction(DisplayAction.Preview);
     private async void DisplayRestoreClick(object sender, RoutedEventArgs args) => await RunDisplayAction(DisplayAction.Restore);
@@ -108,13 +114,17 @@ public sealed partial class WorkspaceRecoveryPanel {
         bool automatic = action == DisplayAction.Automatic;
         bool undo = action == DisplayAction.Undo;
         try {
+            PlacementDetails.Visibility = Visibility.Collapsed;
+            PlacementDetails.IsExpanded = false;
+            DisplayResults.Text = "";
             if (!automatic) { WorkspaceScroll.ChangeView(null, 0, null); }
             var arrangement = stable ?? DisplayArrangement.Read();
             DisplayRecoverySession.RequireUnlocked();
             if (action == DisplayAction.Remember) {
                 string? remaining = (RemainingDisplay.SelectedItem as ComboBoxItem)?.Tag as string;
                 int count = _session.Remember(arrangement, remaining);
-                DisplaySummary.Text = $"Remembered {count} {(count == 1 ? "window" : "windows")} on {arrangement.Displays.Count} display(s)." +
+                int displays = arrangement.Displays.Count;
+                DisplaySummary.Text = $"Remembered {count} {(count == 1 ? "window" : "windows")} on {displays} {(displays == 1 ? "display" : "displays")}." +
                     (!arrangement.Reliable ? " Identity or mode uncertain. Restore manually." :
                         _settings.RestoreOnReconnect ? " Automatic recovery enabled." : " Manual recovery enabled.");
                 DisplayResults.Text = DescribeTaskbars();
@@ -123,17 +133,23 @@ public sealed partial class WorkspaceRecoveryPanel {
             var steps = undo ? _session.UndoPlan(arrangement.Key).Select(m => new DisplayRecoveryStep(m, true, "Undo")).ToArray()
                 : _session.Preview(arrangement, automatic);
             var moves = steps.Where(s => s.Move).ToArray();
+            var positions = new List<string>();
             foreach (var step in steps) {
                 var saved = step.Match.SavedWindow;
                 var live = step.Match.Window;
                 string from = live == null ? "" : $"{DescribeWindow(live)} → ";
-                report.Add($"{step.Reason} · {saved.Title} · {from}{DescribeWindow(saved)}");
+                positions.Add($"{saved.Title} · {from}{DescribeWindow(saved)}");
+                var display = arrangement.Displays.FirstOrDefault(d => d.Contains(saved));
+                string destination = display == null ? "its saved position" : $"display {display.Number}";
+                report.Add(step.Move ? $"Move “{saved.Title}” back to {destination}." : $"{step.Reason} · {saved.Title}");
             }
+            PositionReport.Text = string.Join("\n", positions);
+            PlacementDetails.Visibility = positions.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             DisplaySummary.Text = $"{moves.Length} to move · {steps.Count - moves.Length} unchanged or skipped";
             if (action == DisplayAction.Preview || moves.Length == 0) { return; }
             if (!automatic) {
                 var dialog = new ContentDialog {
-                    XamlRoot = XamlRoot, Title = undo ? "Undo the last restore?" : moves.Length == 1 ? "Move this window?" : $"Move {moves.Length} windows?",
+                    XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = undo ? "Undo the last restore?" : moves.Length == 1 ? "Move this window?" : $"Move {moves.Length} windows?",
                     Content = new ScrollViewer { MaxHeight = 280, Content = new TextBlock { TextWrapping = TextWrapping.Wrap,
                         Text = (arrangement.Reliable ? "" : "Confirm these are the same physical displays.\n") + string.Join("\n", report) } },
                     PrimaryButtonText = undo ? "Undo" : "Restore", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
@@ -176,6 +192,9 @@ public sealed partial class WorkspaceRecoveryPanel {
         try {
             var tiles = DisplayTile.Read(new Monitors());
             var bars = new TaskbarService().GetTaskbars();
+            if (bars.Count == 0 || !tiles.Any(t => bars.Any(b => b.MonitorIndex == t.Item.Monitor.Index))) {
+                return "Windows taskbar details are unavailable.";
+            }
             var labels = tiles.Select(t => {
                 var bar = bars.FirstOrDefault(b => b.MonitorIndex == t.Item.Monitor.Index);
                 string location = bar == null ? "unknown" : bar.IsVisible ? bar.Position.ToString() : "hidden";

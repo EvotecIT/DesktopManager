@@ -10,6 +10,9 @@ namespace DesktopManager;
 
 internal sealed record DisplayAreaSnapshot(string Identity, bool Primary, MonitorPosition Bounds,
     MonitorPosition Work, uint? DpiX, uint? DpiY, DisplayOrientation? Orientation) {
+    // The map number is for the current preview only. It is not a physical identity.
+    internal int Number { get; init; }
+
     internal bool Contains(WindowPosition window) =>
         (long)window.Left + window.Right >= 2L * Bounds.Left && (long)window.Left + window.Right < 2L * Bounds.Right &&
         (long)window.Top + window.Bottom >= 2L * Bounds.Top && (long)window.Top + window.Bottom < 2L * Bounds.Bottom;
@@ -54,7 +57,7 @@ internal sealed class DisplayArrangement {
         var monitors = new Monitors();
         var topology = monitors.GetMonitorTopology(refresh: true);
         var native = new MonitorSnapshotNative();
-        return new DisplayArrangement(topology.Items.Select(item => {
+        return new DisplayArrangement(topology.Items.Select((item, index) => {
             var monitor = item.Monitor;
             bool dpi = native.TryGetDpi(monitor.Rect, out uint x, out uint y);
             DisplayOrientation? orientation = null;
@@ -64,7 +67,7 @@ internal sealed class DisplayArrangement {
                 // Incomplete mode information only permits a confirmed manual restore.
             }
             return new DisplayAreaSnapshot(item.Identity.StableKey, monitor.IsPrimary, monitor.Position,
-                monitor.WorkingArea, dpi ? x : null, dpi ? y : null, orientation);
+                monitor.WorkingArea, dpi ? x : null, dpi ? y : null, orientation) { Number = index + 1 };
         }));
     });
 

@@ -7,6 +7,25 @@ namespace DesktopManager.App;
 public sealed partial class MainWindow {
     private bool _commandOpen;
 
+    private static string DescribePlacement(string title, DisplayTile display, string position) {
+        string destination = $"display {display.Number}";
+        if (!string.Equals(display.Label, position, StringComparison.OrdinalIgnoreCase)) {
+            destination += $" ({display.Label})";
+        }
+        return position switch {
+            "Center" => $"Center “{title}” on {destination}.",
+            "Maximize" => $"Maximize “{title}” on {destination}.",
+            _ => $"Move “{title}” to the {position.ToLowerInvariant().Replace(' ', '-')} of {destination}."
+        };
+    }
+
+    private void MeasureParsing(object sender, RoutedEventArgs args) {
+        var result = DesktopCommandBenchmark.Run();
+        ParsingResults.Text = $"First parse {result.FirstMicroseconds:F2} µs · Warm median {result.MedianMicroseconds:F2} µs · P95 {result.P95Microseconds:F2} µs\n" +
+            $"{result.Correct}/{result.Samples} correct · {result.WrongTargets} wrong targets · {result.UnexpectedAccepts} unexpected accepts";
+        ParsingResults.Visibility = Visibility.Visible;
+    }
+
     private async void OpenCommands(object sender, RoutedEventArgs args) {
         if (_commandOpen) { return; }
         _commandOpen = true;
@@ -16,15 +35,13 @@ public sealed partial class MainWindow {
             var displays = DisplayTile.Read(_monitors);
             var input = new TextBox { Header = "Local command", PlaceholderText = "Move this window to monitor 3 top right", MaxLength = 256 };
             var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-            var benchmark = new Button { Content = "Measure local parsing" };
-            var timing = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             var content = new StackPanel { Spacing = 12, Children = {
                 input, preview,
-                new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Try “center”, “identify displays”, “pause hotkeys”, “remember layout”, “preview layout”, “restore displays” or “undo restore”." },
-                benchmark, timing
+                new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Try “center”, “identify displays”, “pause hotkeys”, “remember layout”, “preview layout”, “restore displays” or “undo restore”." }
             } };
             var dialog = new ContentDialog {
                 XamlRoot = Shell.XamlRoot, Title = "Desktop commands", Content = content,
+                RequestedTheme = Shell.ActualTheme, DefaultButton = ContentDialogButton.Primary,
                 PrimaryButtonText = "Run", CloseButtonText = "Cancel", IsPrimaryButtonEnabled = false
             };
             LocalDesktopCommand? command = null;
@@ -37,7 +54,7 @@ public sealed partial class MainWindow {
                     destination = displays.SingleOrDefault(d => requested.HasValue ? d.Number == requested : d.Item.Monitor.Index == target?.MonitorIndex);
                     preview.Text = target == null ? "Activate another window first."
                         : destination == null ? "That display is unavailable."
-                        : $"{target.Title} → {destination.Number} · {destination.Label} · {command.Position}";
+                        : DescribePlacement(target.Title, destination, command.Position!);
                     dialog.IsPrimaryButtonEnabled = target != null && destination != null;
                 } else {
                     preview.Text = command?.Kind switch {
@@ -54,11 +71,6 @@ public sealed partial class MainWindow {
                     dialog.IsPrimaryButtonEnabled = command != null;
                 }
             }
-            benchmark.Click += (_, _) => {
-                var result = DesktopCommandBenchmark.Run();
-                timing.Text = $"First parse {result.FirstMicroseconds:F2} µs · Warm median {result.MedianMicroseconds:F2} µs · P95 {result.P95Microseconds:F2} µs\n" +
-                    $"{result.Correct}/{result.Samples} correct · {result.WrongTargets} wrong targets · {result.UnexpectedAccepts} unexpected accepts\nParser only. No desktop actions.";
-            };
             input.TextChanged += (_, _) => UpdatePreview();
             dialog.Opened += (_, _) => input.Focus(FocusState.Programmatic);
             UpdatePreview();
