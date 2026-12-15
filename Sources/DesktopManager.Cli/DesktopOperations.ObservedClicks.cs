@@ -11,10 +11,11 @@ internal static partial class DesktopOperations {
             if (criteria.All) {
                 throw new CommandLineException("An observation requires a single window.");
             }
-            WindowClickObservation observation = (session ?? new DesktopClickSession()).Observe(CreateWindowQuery(criteria));
+            WindowClickObservation observation = (session ?? new DesktopClickSession()).CaptureObservation(CreateWindowQuery(criteria));
             ScreenshotResult result = observationFile == null
                 ? SaveObservationImage(observation, DesktopStateStore.ResolveCapturePath("observed-window", outputPath))
                 : WriteObservation(observationFile, observation, outputPath);
+            session?.Remember(observation.Baseline);
             result.ObservationId = observation.ObservationId;
             result.CapturedAtUtc = observation.CapturedAtUtc;
             result.Dpi = observation.Dpi;

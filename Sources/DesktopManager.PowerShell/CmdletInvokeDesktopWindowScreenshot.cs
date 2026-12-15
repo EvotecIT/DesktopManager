@@ -47,12 +47,13 @@ public sealed class CmdletInvokeDesktopWindowScreenshot : PSCmdlet {
     /// <inheritdoc/>
     protected override void BeginProcessing() {
         if (Observe) {
-            var observation = ClickSession.Observe(new WindowQueryOptions {
+            var observation = ClickSession.CaptureObservation(new WindowQueryOptions {
                 Handle = Window.Handle, IncludeEmptyTitles = true, IncludeOwned = true
             });
             if (MyInvocation.BoundParameters.ContainsKey(nameof(Path))) {
                 observation.SavePng(Path);
             }
+            ClickSession.Remember(observation.Baseline);
             WriteObject(observation);
             return;
         }

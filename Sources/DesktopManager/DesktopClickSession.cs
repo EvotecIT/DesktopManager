@@ -24,6 +24,13 @@ public sealed class DesktopClickSession {
 
     /// <summary>Captures exactly one window without desktop fallback. Observations expire after 30 seconds.</summary>
     public WindowClickObservation Observe(WindowQueryOptions query) {
+        WindowClickObservation observation = CaptureObservation(query);
+        Remember(observation.Baseline);
+        return observation;
+    }
+
+    // File-backed callers commit to the bounded history only after their output succeeds.
+    internal WindowClickObservation CaptureObservation(WindowQueryOptions query) {
         return WindowDpiContext.Execute(() => {
             var windows = _automation.GetWindows(query);
             if (windows.Count != 1) {
@@ -40,7 +47,6 @@ public sealed class DesktopClickSession {
                 throw new InvalidOperationException("The capture is dark or the window changed. Observe the window again.");
             }
             baseline.Record(capture.Frame);
-            Remember(baseline);
             return new WindowClickObservation(capture, baseline);
         });
     }
