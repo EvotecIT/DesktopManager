@@ -85,10 +85,51 @@ public sealed partial class MainWindow {
             StyleConfirmation(dialog);
             LocalDesktopCommand? command = null;
             DisplayTile? destination = null;
+            LocalDesktopCommand[] sequence = [];
+            string[] labels = [];
+            string previewInput = "";
+            string PlacementPreview(LocalDesktopCommand placement) {
+                var requested = placement.Display;
+                destination = displays.SingleOrDefault(d => requested.HasValue ? d.Number == requested : d.Item.Monitor.Index == target?.MonitorIndex);
+                return target == null ? "Activate another window first."
+                    : destination == null ? "That display is unavailable."
+                    : DescribePlacement(target.Title, destination, placement.Position!);
+            }
             var main = dialog.Content;
             string? transcript = null;
             void UpdatePreview(LocalDesktopCommand? suggestion = null) {
                 bool spoken = transcript != null && transcript == input.Text;
+                voiceHelp.Visibility = spoken ? Visibility.Collapsed : Visibility.Visible;
+                if (spoken) {
+                    dialog.ClearValue(ContentDialog.PrimaryButtonStyleProperty);
+                } else {
+                    dialog.PrimaryButtonStyle = (Style)Shell.Resources["ConfirmAction"];
+                }
+                previewInput = input.Text;
+                destination = null;
+                labels = suggestion == null ? custom.Steps(input.Text) : [];
+                sequence = [];
+                if (labels.Length > 1) {
+                    sequence = labels.Select(label => LocalDesktopCommand.Parse(label)!).ToArray();
+                    command = null;
+                    ask.IsEnabled = false;
+                    ask.Visibility = examples.Visibility = Visibility.Collapsed;
+                    dialog.DefaultButton = ContentDialogButton.None;
+                    dialog.PrimaryButtonText = "Run sequence";
+                    heading.Text = spoken ? "Voice preview" : "Sequence preview";
+                    preview.Text = string.Join("\n", sequence.Select((step, index) => $"{index + 1}. " +
+                        (step.Kind == DesktopCommandKind.Place ? PlacementPreview(step) :
+                         step.Kind == DesktopCommandKind.Restore ? "Review and confirm saved window positions." :
+                         step.Kind == DesktopCommandKind.Undo ? "Review and confirm undoing the last restore." : DescribeStep(step))));
+                    dialog.IsPrimaryButtonEnabled = !sequence.Any(step => step.Kind == DesktopCommandKind.Place)
+                        || (target != null && destination != null);
+                    note.Text = "Runs locally in order. A failure or cancellation stops the sequence. Earlier changes remain.";
+                    if (sequence.Any(CannotVerifyHotkeys)) {
+                        dialog.IsPrimaryButtonEnabled = false;
+                        note.Text = "The native hotkey host cannot confirm changes. Run pause or resume separately.";
+                    }
+                    return;
+                }
                 var mapped = custom.Lookup(input.Text);
                 command = suggestion ?? LocalDesktopCommand.Parse(mapped ?? input.Text);
                 ask.IsEnabled = command == null && !string.IsNullOrWhiteSpace(input.Text) && !input.Text.Any(char.IsControl);
@@ -108,30 +149,14 @@ public sealed partial class MainWindow {
                     : command != null ? "This command runs locally. No need to ask IntelligenceX."
                     : ask.IsEnabled ? "Ask IntelligenceX sends your command to ChatGPT. Leave out private information."
                     : "Enter a command to check it locally before asking IntelligenceX.";
-                destination = null;
                 if (command?.Kind == DesktopCommandKind.Place) {
-                    var requested = command.Display;
-                    destination = displays.SingleOrDefault(d => requested.HasValue ? d.Number == requested : d.Item.Monitor.Index == target?.MonitorIndex);
-                    preview.Text = target == null ? "Activate another window first."
-                        : destination == null ? "That display is unavailable."
-                        : DescribePlacement(target.Title, destination, command.Position!);
+                    preview.Text = PlacementPreview(command);
                     dialog.IsPrimaryButtonEnabled = target != null && destination != null;
                 } else {
-                    preview.Text = command?.Kind switch {
-                        DesktopCommandKind.CheckTaskbar => "Check the last active window against your Windows taskbar settings.",
-                        DesktopCommandKind.Remember => "Replace the saved layout for these displays.",
-                        DesktopCommandKind.Preview => "Show matching windows without moving them.",
-                        DesktopCommandKind.Restore => "See which windows would return to their saved positions.",
-                        DesktopCommandKind.Undo => "See which windows would return to their positions before the last restore.",
-                        DesktopCommandKind.Detect => "Refresh the monitor map.",
-                        DesktopCommandKind.Identify => "Show display numbers briefly.",
-                        DesktopCommandKind.PauseHotkeys => "Disable hotkeys in the current profile.",
-                        DesktopCommandKind.ResumeHotkeys => "Enable hotkeys in the current profile.",
-                        _ => input.Text.Length == 0 ? "Runs locally. Nothing changes until you choose Run." : "Try a local command or ask IntelligenceX for a suggestion."
-                    };
+                    preview.Text = command != null ? DescribeStep(command)
+                        : input.Text.Length == 0 ? "Runs locally. Nothing changes until you choose Run." : "Try a local command or ask IntelligenceX for a suggestion.";
                     dialog.IsPrimaryButtonEnabled = command != null;
                 }
-
             }
             bool waiting = false;
             input.TextChanged += (_, _) => {
@@ -183,6 +208,7 @@ public sealed partial class MainWindow {
                 note.Text = "Audio stays on this PC.";
                 activity.Visibility = Visibility.Visible;
                 busy.IsActive = true;
+                voiceHelp.Visibility = Visibility.Visible;
                 voiceHelp.Text = "Speak now or choose Stop listening.";
                 examples.Visibility = Visibility.Collapsed;
                 ask.Visibility = Visibility.Collapsed;
@@ -210,6 +236,7 @@ public sealed partial class MainWindow {
                         busy.IsActive = false;
                         activity.Visibility = Visibility.Collapsed;
                         UpdatePreview();
+                        if (error != null) { voiceHelp.Visibility = Visibility.Visible; }
                         voiceHelp.Text = error ?? guidance;
                     }
                 }
@@ -266,38 +293,11 @@ public sealed partial class MainWindow {
             }
             _commandsDialog = null;
             _assistant = null;
-            if (choice != ContentDialogResult.Primary || command == null || _exitRequested) { return; }
-            DisplayRecoverySession.RequireUnlocked();
-            switch (command.Kind) {
-                case DesktopCommandKind.CheckTaskbar:
-                    CheckTaskbar(sender, args);
-                    break;
-                case DesktopCommandKind.Place:
-                    if (target != null && destination != null) { Place(command.Position!, destination, target); }
-                    break;
-                case DesktopCommandKind.Detect:
-                case DesktopCommandKind.Identify:
-                    Navigate("Monitors");
-                    DetectDisplays(sender, args);
-                    if (command.Kind == DesktopCommandKind.Identify) { IdentifyDisplays(sender, args); }
-                    break;
-                case DesktopCommandKind.PauseHotkeys:
-                case DesktopCommandKind.ResumeHotkeys:
-                    bool enable = command.Kind == DesktopCommandKind.ResumeHotkeys;
-                    if (enable == _profile.Enabled || TrySetHotkeysEnabled(enable)) {
-                        AddLog(enable ? "Hotkeys enabled." : "Hotkeys paused.");
-                    }
-                    break;
-                default:
-                    Navigate("Workspace");
-                    await WorkspacePanel.RunDisplayAction(command.Kind switch {
-                        DesktopCommandKind.Remember => DisplayAction.Remember,
-                        DesktopCommandKind.Preview => DisplayAction.Preview,
-                        DesktopCommandKind.Restore => DisplayAction.Restore,
-                        DesktopCommandKind.Undo => DisplayAction.Undo,
-                        _ => throw new InvalidOperationException("Unsupported command.")
-                    });
-                    break;
+            if (choice != ContentDialogResult.Primary || _exitRequested || previewInput != input.Text || dialog.Content != main || waiting) { return; }
+            if (sequence.Length > 1) {
+                await RunSequence(sequence, labels, target, destination, sender, args);
+            } else if (command != null) {
+                await RunCommandStep(command, target, destination, sender, args);
             }
         } catch (Exception ex) {
             AddLog($"Command unavailable. {ex.Message}", true);

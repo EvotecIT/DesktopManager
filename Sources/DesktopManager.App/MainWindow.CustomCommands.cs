@@ -23,41 +23,96 @@ public sealed partial class MainWindow {
     private ScrollViewer CommandEditor(CustomCommands initial, string instruction, Action<CustomCommands, string?> done) {
         var saved = initial;
         var phrase = new TextBox { Header = "Your phrase", PlaceholderText = "Name this shortcut", MaxLength = 60 };
-        var action = new TextBox { Header = "Built-in command", PlaceholderText = "restore displays", MaxLength = 160,
-            Text = LocalDesktopCommand.Parse(instruction) != null ? instruction : "" };
-        var options = new MenuFlyout();
-        var placements = new Dictionary<string, MenuFlyoutSubItem>();
-        foreach (var instructionText in new CustomCommands().VoicePhrases()) {
-            var option = new MenuFlyoutItem { Text = instructionText };
-            option.Click += (_, _) => action.Text = instructionText;
-            if (!instructionText.StartsWith("monitor ", StringComparison.Ordinal)) {
-                options.Items.Add(option);
-                continue;
-            }
-            string group = instructionText[..instructionText.IndexOf(' ', "monitor ".Length)];
-            if (!placements.TryGetValue(group, out var submenu)) {
-                submenu = new MenuFlyoutSubItem { Text = group };
-                placements.Add(group, submenu);
-            }
-            submenu.Items.Add(option);
-        }
-        foreach (var group in placements.Values) { options.Items.Add(group); }
-        var pick = new Button { Content = "Choose", Flyout = options, VerticalAlignment = VerticalAlignment.Bottom };
-        AutomationProperties.SetName(pick, "Choose built-in command");
-        var commandRow = new Grid { ColumnSpacing = 8, ColumnDefinitions = {
-            new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }
-        }, Children = { action, pick } };
-        Grid.SetColumn(pick, 1);
+        var steps = new StackPanel { Spacing = 8 };
+        var inputs = new List<TextBox>();
+        var removeButtons = new List<Button>();
+        var append = new Button { Content = "Add step" };
         var add = new Button { Content = "Save phrase", Style = (Style)Shell.Resources["ConfirmAction"],
             Background = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["AccentFillColorDefaultBrush"],
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["TextOnAccentFillColorPrimaryBrush"] };
+        var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        string? editing = null;
+
+        void ValidateEntry() {
+            int invalid = inputs.FindIndex(box => LocalDesktopCommand.Parse(box.Text) == null);
+            add.IsEnabled = !string.IsNullOrWhiteSpace(phrase.Text) && inputs.Count > 0 && invalid < 0;
+            hint.Visibility = invalid >= 0 && !string.IsNullOrWhiteSpace(inputs[invalid].Text)
+                ? Visibility.Visible : Visibility.Collapsed;
+            hint.Text = invalid >= 0 ? $"Choose a built-in command for step {invalid + 1}." : "";
+        }
+        phrase.TextChanged += (_, _) => ValidateEntry();
+
+        Grid Step(int index, string value) {
+            var action = new TextBox { Header = $"Step {index + 1}",
+                PlaceholderText = "Choose or type a command", MaxLength = 160, Text = value };
+            inputs.Add(action);
+            action.TextChanged += (_, _) => ValidateEntry();
+            var options = new MenuFlyout();
+            var placements = new Dictionary<string, MenuFlyoutSubItem>();
+            foreach (var instructionText in new CustomCommands().VoicePhrases()) {
+                var option = new MenuFlyoutItem { Text = instructionText };
+                option.Click += (_, _) => action.Text = instructionText;
+                if (!instructionText.StartsWith("monitor ", StringComparison.Ordinal)) {
+                    options.Items.Add(option);
+                    continue;
+                }
+                string group = instructionText[..instructionText.IndexOf(' ', "monitor ".Length)];
+                if (!placements.TryGetValue(group, out var submenu)) {
+                    submenu = new MenuFlyoutSubItem { Text = group };
+                    placements.Add(group, submenu);
+                }
+                submenu.Items.Add(option);
+            }
+            foreach (var group in placements.Values) { options.Items.Add(group); }
+            var pick = new Button { Content = "Choose", Flyout = options, VerticalAlignment = VerticalAlignment.Bottom };
+            AutomationProperties.SetName(pick, $"Choose step {index + 1}");
+            var commandRow = new Grid { ColumnSpacing = 8, ColumnDefinitions = {
+                new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = GridLength.Auto }
+            }, Children = { action, pick } };
+            Grid.SetColumn(pick, 1);
+            var remove = new Button {
+                Content = new FontIcon { Glyph = "\uE711", FontSize = 12 },
+                Width = 36, Height = 32, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Bottom
+            };
+            AutomationProperties.SetName(remove, $"Remove step {index + 1}");
+            remove.Click += (_, _) => {
+                if (inputs.Count > 1 && inputs.Contains(action)) {
+                    SetSteps(inputs.Where(box => box != action).Select(box => box.Text).ToArray());
+                }
+            };
+            Grid.SetColumn(remove, 2);
+            commandRow.Children.Add(remove);
+            removeButtons.Add(remove);
+            return commandRow;
+        }
+        void RefreshSteps() {
+            foreach (var remove in removeButtons) {
+                remove.IsEnabled = inputs.Count > 1;
+            }
+            append.IsEnabled = inputs.Count < CustomCommands.MaxSteps;
+            ValidateEntry();
+        }
+        void SetSteps(string[] values) {
+            steps.Children.Clear();
+            inputs.Clear();
+            removeButtons.Clear();
+            foreach (string value in values) { steps.Children.Add(Step(inputs.Count, value)); }
+            RefreshSteps();
+        }
+        SetSteps([LocalDesktopCommand.Parse(instruction) != null ? instruction : ""]);
+        append.Click += (_, _) => {
+            if (inputs.Count >= CustomCommands.MaxSteps) { return; }
+            steps.Children.Add(Step(inputs.Count, ""));
+            RefreshSteps();
+            inputs[^1].Focus(FocusState.Programmatic);
+        };
         var back = new Button { Content = "Back" };
         var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
         var list = new StackPanel { Spacing = 8 };
         var body = new StackPanel { Spacing = 10, Children = {
-            new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Save a name for one built-in command in this workspace. Select a saved phrase to preview it, or say it with Listen once." },
-            phrase, commandRow, warning,
-            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, back } },
+            new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Choose up to eight steps in order. Select a saved phrase or say it with Listen once to preview it." },
+            warning, phrase, steps, hint,
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, append, back } },
             list
         } };
         var scroll = new ScrollViewer { Content = body, MaxHeight = 440 };
@@ -77,13 +132,24 @@ public sealed partial class MainWindow {
                         new TextBlock { Text = saved.Lookup(key), TextWrapping = TextWrapping.Wrap, Opacity = 0.8 }
                     } }, chevron } }
                 };
+                var edit = new Button { Content = "Edit" };
+                AutomationProperties.SetName(edit, $"Edit {key}");
+                edit.Click += (_, _) => {
+                    editing = key;
+                    phrase.Text = key;
+                    SetSteps(saved.Steps(key));
+                    add.Content = "Save changes";
+                    warning.IsOpen = false;
+                    scroll.ChangeView(null, 0, null);
+                };
                 var remove = new Button { Content = "Remove" };
                 AutomationProperties.SetName(use, $"Preview {key}");
                 AutomationProperties.SetName(remove, $"Remove {key}");
                 var row = new Grid { ColumnSpacing = 8, ColumnDefinitions = {
-                    new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }
-                }, Children = { use, remove } };
-                Grid.SetColumn(remove, 1);
+                    new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = GridLength.Auto }
+                }, Children = { use, edit, remove } };
+                Grid.SetColumn(edit, 1);
+                Grid.SetColumn(remove, 2);
                 use.Click += (_, _) => done(saved, key);
                 remove.Click += (_, _) => Save(() => saved.Without(key));
                 list.Children.Add(row);
@@ -97,7 +163,9 @@ public sealed partial class MainWindow {
                 AtomicFileWriter.WriteAllText(CustomCommandsPath, next.Serialize());
                 saved = next;
                 phrase.Text = "";
-                action.Text = "";
+                editing = null;
+                add.Content = "Save phrase";
+                SetSteps([""]);
                 Refresh();
             } catch (Exception ex) {
                 warning.Message = ex is ArgumentException ? ex.Message : "Could not save your phrases. Check workspace write access and try again.";
@@ -105,7 +173,8 @@ public sealed partial class MainWindow {
             }
             scroll.ChangeView(null, 0, null);
         }
-        add.Click += (_, _) => Save(() => saved.With(phrase.Text, action.Text));
+        add.Click += (_, _) => Save(() => (editing == null ? saved : saved.Without(editing))
+            .WithSteps(phrase.Text, inputs.Select(box => box.Text).ToArray()));
         back.Click += (_, _) => done(saved, null);
         Refresh();
         return scroll;

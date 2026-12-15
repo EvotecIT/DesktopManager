@@ -30,10 +30,7 @@ internal static class CrossAppBenchmark {
                     throw new InvalidOperationException("The sample app did not create its editor.");
                 }
             } catch {
-                using (Child) {
-                    if (!Child.HasExited) { Child.Kill(); }
-                    Child.WaitForExit();
-                }
+                CloseSample(graceful: false);
                 throw;
             }
         }
@@ -48,12 +45,21 @@ internal static class CrossAppBenchmark {
             }
         }
 
-        public void Dispose() {
+        public void Dispose() => CloseSample(graceful: true);
+
+        private void CloseSample(bool graceful) {
             using (Child) {
-                Child.StandardInput.Close();
-                if (!Child.WaitForExit(1000)) {
-                    Child.Kill();
-                    Child.WaitForExit();
+                if (graceful) {
+                    try {
+                        Child.StandardInput.Close();
+                        if (Child.WaitForExit(1000)) { return; }
+                    } catch (IOException) {
+                        // A broken pipe does not establish that the sample has exited.
+                    }
+                }
+                Interrupt();
+                if (!Child.WaitForExit(5000)) {
+                    throw new BenchmarkCleanupException("A benchmark sample did not exit. Check Diagnostics before retrying.");
                 }
             }
         }

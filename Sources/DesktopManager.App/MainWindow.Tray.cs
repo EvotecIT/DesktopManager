@@ -87,7 +87,7 @@ public sealed partial class MainWindow {
     }
 
     private void ExitFromTray() {
-        if (DeferTaskbarExit()) { return; }
+        if (StopBenchmarkBeforeExit() || DeferTaskbarExit()) { return; }
         if (!AutomationPage.CanClose()) {
             ShowAutomationForExit();
             return;

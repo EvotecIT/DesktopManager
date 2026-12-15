@@ -320,7 +320,10 @@ public sealed partial class MainWindow : Window {
         ValidationInfo.Message = string.Join(" ", validationMessages);
     }
 
+    private bool _hotkeysStarted;
+
     private void StartRuntime() {
+        _hotkeysStarted = false;
         HotkeyProfileValidationResult validation = HotkeyProfileValidator.Validate(_profile);
         if (!string.IsNullOrWhiteSpace(_profileLoadError)) {
             RuntimeStatusText.Text = "Runtime not started: profile could not be loaded.";
@@ -338,6 +341,7 @@ public sealed partial class MainWindow : Window {
 
         try {
             _runtime.Start(_profile);
+            _hotkeysStarted = _profile.Enabled && _runtime.RegisteredCount == _profile.Functions.Count(function => function.Enabled);
             RuntimeStatusText.Text = $"Runtime active: {_runtime.RegisteredCount} hotkey(s) registered.";
             UpdateTrayTooltip();
             if (_profile.ApplyRulesOnStartup && !_startupRulesApplied) {

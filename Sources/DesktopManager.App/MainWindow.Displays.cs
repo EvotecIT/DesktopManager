@@ -136,13 +136,18 @@ public sealed partial class MainWindow {
         }
     }
 
-    private void IdentifyDisplays(object sender, RoutedEventArgs args) {
+    private void IdentifyDisplays(object sender, RoutedEventArgs args) => ShowDisplayNumbers();
+
+    private bool ShowDisplayNumbers() {
+        bool shown = _displays.Count > 0;
         foreach (var tile in _displays) {
             var b = tile.Bounds;
             if (!VisualCue.TryShow(b.Left + (tile.Width - 156) / 2, b.Top + (tile.Height - 110) / 2, 156, 110, tile.Number.ToString())) {
+                shown = false;
                 AddLog($"Could not identify display {tile.Number}.", true);
             }
         }
+        return shown;
     }
 
     private void CreatePlacementButtons() {
@@ -168,7 +173,7 @@ public sealed partial class MainWindow {
     private void PlaceActive(object sender, RoutedEventArgs args) =>
         Place((string)((Button)sender).Tag, _selectedDisplay);
 
-    private void Place(string position, DisplayTile? selection, WindowInfo? expected = null) {
+    private bool Place(string position, DisplayTile? selection, WindowInfo? expected = null) {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try {
             var tile = CurrentDisplay(DisplayTile.Read(_monitors), selection);
@@ -185,8 +190,10 @@ public sealed partial class MainWindow {
             var request = GridPlacement.Create(position, window, area, tile.Item.Monitor.Index);
             var result = new WindowPlacementService().Apply(request);
             AddLog($"{position} • {tile.Label} • {(result.Verified ? "Verified" : "Unverified")} • {clock.Elapsed.TotalMilliseconds:F1} ms");
+            return result.Verified;
         } catch (Exception ex) {
             AddLog($"Window placement failed. {ex.Message}", true);
+            return false;
         }
     }
 

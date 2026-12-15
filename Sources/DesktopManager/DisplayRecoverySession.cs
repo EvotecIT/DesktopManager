@@ -109,7 +109,8 @@ internal sealed class DisplayRecoverySession {
         return _undo.AsEnumerable().Reverse().ToArray();
     }
 
-    internal string Apply(string key, WindowLayoutMatch match, bool undo, uint? input, System.Threading.CancellationToken cancellation) {
+    internal string Apply(string key, WindowLayoutMatch match, bool undo, uint? input, System.Threading.CancellationToken cancellation,
+        Action<WindowLayoutMatch, WindowInfo>? onVerified = null) {
         if (undo ? _undoKey != key || !_undo.Contains(match) : _restoreKey != key) {
             throw new InvalidOperationException("This recovery plan has expired.");
         }
@@ -154,6 +155,9 @@ internal sealed class DisplayRecoverySession {
             now.RestoreToMaximized = match.SavedWindow.RestoreToMaximized;
             _undo.Add(new WindowLayoutMatch(before, now, WindowLayoutMatchStatus.Matched, 1));
         }
+        // Keep the on-screen rectangle from before Apply. Recovery stores normal bounds for
+        // minimized and maximized windows, while a command preview uses the visible bounds.
+        onVerified?.Invoke(match, info);
         return "Verified";
     }
 }

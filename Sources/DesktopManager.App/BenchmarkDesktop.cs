@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace DesktopManager.App;
 
+internal sealed class BenchmarkCleanupException(string message) : Exception(message);
+
 // A separate Win32 desktop, never switched to or shared with the user's windows.
 // All discovery and actions run on the same thread attached to the isolated desktop.
 internal static class BenchmarkDesktop {
@@ -38,6 +40,7 @@ internal static class BenchmarkDesktop {
             }) { IsBackground = true, Name = "DesktopManager benchmark" };
             thread.Start();
             thread.Join();
+            if (failure is BenchmarkCleanupException cleanup) { throw cleanup; }
             token.ThrowIfCancellationRequested();
             if (failure != null) { throw new InvalidOperationException("The isolated benchmark failed.", failure); }
         } finally {
