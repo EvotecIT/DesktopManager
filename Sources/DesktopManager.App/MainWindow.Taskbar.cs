@@ -56,36 +56,62 @@ public sealed partial class MainWindow {
                 _ => "Unknown. Check Windows taskbar settings."
             };
             var bars = placement.Bars.Length == 0 ? "Unknown" : string.Join(", ", placement.Bars);
-            var details = new TextBlock { TextWrapping = TextWrapping.Wrap,
-                Text = $"Primary display   {placement.PrimaryDisplay}     •     Taskbars   {bars}\nRunning apps   {expected}" };
+            var details = new Grid { RowSpacing = 6, ColumnSpacing = 18 };
+            details.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            details.ColumnDefinitions.Add(new ColumnDefinition());
+            void Fact(string name, string value) {
+                int row = details.RowDefinitions.Count;
+                details.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var label = new TextBlock { Text = name, Foreground = DisplayMap.Brush(0x536279) };
+                var fact = new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap };
+                Grid.SetRow(label, row);
+                Grid.SetRow(fact, row);
+                Grid.SetColumn(fact, 1);
+                details.Children.Add(label);
+                details.Children.Add(fact);
+            }
+            Fact("Primary display", placement.PrimaryDisplay.ToString());
+            Fact("Taskbars", bars);
+            Fact("Running apps", expected);
             var observed = new ComboBox { Header = "Where do you see this window’s thumbnail?", PlaceholderText = "Choose a display",
                 HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = source != 0 && placement.Bars.Length > 0 };
             foreach (int display in placement.Bars) {
                 observed.Items.Add(new ComboBoxItem { Content = $"Display {display}", Tag = display });
             }
-            var verdict = new TextBlock { TextWrapping = TextWrapping.Wrap,
-                Text = "Hover over the app on the taskbar. Check the thumbnail, since a pinned icon or group can appear elsewhere." };
+            var verdict = new InfoBar {
+                IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational,
+                Message = !observed.IsEnabled ? "Select a visible window and check that Explorer is showing the taskbars."
+                    : "Hover over the app to check its thumbnail. A pinned icon or group can appear elsewhere."
+            };
             var dialog = new ContentDialog {
                 XamlRoot = Shell.XamlRoot, Title = "Check taskbar", RequestedTheme = Shell.ActualTheme,
                 Content = new StackPanel { Spacing = 14, Children = { summary, details, observed, verdict } },
                 PrimaryButtonText = "Move and return", IsPrimaryButtonEnabled = false,
-                SecondaryButtonText = "Taskbar settings", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Close
+                SecondaryButtonText = "Taskbar settings", CloseButtonText = "Close", DefaultButton = ContentDialogButton.None
             };
+            StyleConfirmation(dialog);
             observed.SelectionChanged += (_, _) => {
                 if (window == null || observed.SelectedItem is not ComboBoxItem { Tag: int display }) { return; }
                 if (_taskbarMove is { IsCompleted: false }) {
-                    verdict.Text = "A previous move is still pending. Check again when it finishes.";
+                    verdict.Message = "A previous move is still pending. Check again when it finishes.";
                     dialog.IsPrimaryButtonEnabled = false;
                     return;
                 }
                 bool canMove = placement.TemporaryPosition(layout, window, display) != null;
                 dialog.IsPrimaryButtonEnabled = canMove;
-                verdict.Text = placement.ExpectedOn(display) switch {
+                var matches = placement.ExpectedOn(display);
+                verdict.Severity = matches switch {
+                    true => InfoBarSeverity.Success,
+                    false => InfoBarSeverity.Warning,
+                    _ => InfoBarSeverity.Informational
+                };
+                verdict.Title = matches == false ? "Unexpected taskbar" : "";
+                verdict.Message = matches switch {
                     null => "Windows has not reported enough information to check this button.",
                     true => "That location agrees with the Windows setting.",
                     false when placement.Buttons == TaskbarButtons.Primary => "Windows is set to show running apps on the primary taskbar only.",
-                    false when canMove => $"Unexpected location. To prompt Explorer to update, briefly show this window on display {display} and move it back to display {source}. If the window changes, it may stay on display {display}.",
-                    _ => "Unexpected location. To try a move and return, use a normal window that fits on both displays at the same scale."
+                    false when canMove => $"Move and return briefly shows the window on display {display}, then brings it back to display {source}. Moving or resizing it during the check can prevent its return.",
+                    _ => "To try a move and return, use a normal window that fits on both displays at the same scale."
                 };
             };
             bool closed = false;
@@ -97,7 +123,9 @@ public sealed partial class MainWindow {
                 dialog.IsPrimaryButtonEnabled = false;
                 dialog.IsSecondaryButtonEnabled = false;
                 observed.IsEnabled = false;
-                verdict.Text = "Moving the window and checking its return…";
+                verdict.Severity = InfoBarSeverity.Informational;
+                verdict.Title = "";
+                verdict.Message = "Moving the window and checking its return…";
                 using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(6));
                 try {
                     var current = LiveTarget();
@@ -115,13 +143,17 @@ public sealed partial class MainWindow {
                         await move.WaitAsync(limit.Token);
                     } catch (OperationCanceledException) {
                         if (!closed && !_exitRequested) {
-                            verdict.Text = "The move timed out and may still finish. Check the window before trying again.";
+                            verdict.Severity = InfoBarSeverity.Warning;
+                            verdict.Message = "The move timed out and may still finish. Check the window before trying again.";
                         }
                     }
                     var result = await move;
-                    if (!closed && !_exitRequested) { verdict.Text = result; }
+                    if (!closed && !_exitRequested) {
+                        verdict.Severity = InfoBarSeverity.Informational;
+                        verdict.Message = result;
+                    }
                 } catch (Exception ex) {
-                    if (!closed && !_exitRequested) { verdict.Text = ex.Message; }
+                    if (!closed && !_exitRequested) { verdict.Message = ex.Message; }
                 }
             };
             if (await dialog.ShowAsync() == ContentDialogResult.Secondary && !_exitRequested) {

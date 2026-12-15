@@ -8,6 +8,9 @@
         <Grid.Resources>
             <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#1266B7"/>
             <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#0E579F"/>
+            <Style x:Key="ConfirmAction" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            </Style>
             <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#1266B7"/>
             <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#0E579F"/>
             <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="White"/>
@@ -540,6 +543,8 @@
                             <TextBlock Text="Local commands" FontSize="16" FontWeight="SemiBold"/>
                             <TextBlock Text="Check command recognition and timing without moving windows." TextWrapping="Wrap"/>
                             <Button Content="Measure local parsing" Click="MeasureParsing"/>
+                            <TextBlock x:Name="AssistantTiming" TextWrapping="Wrap" Visibility="Collapsed"/>
+                            <TextBlock x:Name="LastSettingsError" TextWrapping="Wrap" Visibility="Collapsed" IsTextSelectionEnabled="True"/>
                             <TextBlock x:Name="ParsingResults" TextWrapping="Wrap" Visibility="Collapsed" IsTextSelectionEnabled="True"/>
                         </StackPanel>
                     <Grid Grid.Row="1" RowSpacing="8">

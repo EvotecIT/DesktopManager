@@ -94,7 +94,7 @@ Each request starts a fresh thread. Close the dialog to stop the host. A request
 times out after 45 seconds. Edit the text to discard a suggestion. The app accepts
 one local placement, taskbar check, display detection or identification, layout
 preview, restore or undo. It rejects requests from the assistant to replace
-snapshots or toggle hotkeys. Check the suggested target before choosing **Run**.
+snapshots or toggle hotkeys. Check the target before choosing **Apply suggestion**.
 Restore and undo still ask separately before moving windows.
 
 ### Timing
@@ -103,7 +103,8 @@ Restore and undo still ask separately before moving windows.
 12 cases, including rejected commands. It compares each result with the expected
 operation, display and placement. The first call may already be warm. Median and P95
 measure parser time only. The app logs placement time through verification separately.
-Neither measurement includes a speech recognizer or model request.
+Neither measurement includes a speech recognizer or model request. After a reply,
+Diagnostics also shows the last IntelligenceX request time separately.
 
 ## Capture, preview and restore
 

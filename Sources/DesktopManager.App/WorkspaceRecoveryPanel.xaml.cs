@@ -16,6 +16,7 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
     private bool _started;
     private bool _automaticCaptureReady;
     private bool _settingsFailed;
+    internal event Action<Exception>? PreferenceSaveFailed;
 
     /// <summary>Loads settings without enabling recovery or changing startup registration.</summary>
     public WorkspaceRecoveryPanel() {
@@ -160,7 +161,10 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
                 "Automatic restore is on. Choose Remember layout to start.";
         } catch (Exception ex) {
             RestoreOnReconnectCheck.IsChecked = _settings.RestoreOnReconnect;
-            DisplaySummary.Text = $"Could not save automatic restore. {ex.Message}";
+            DisplaySummary.Text = ex is IOException && (ex.HResult & 0xFFFF) is 32 or 33
+                ? "Could not save automatic restore. The settings file is in use. Try again."
+                : "Could not save automatic restore. Check folder access and try again. See Diagnostics for details.";
+            PreferenceSaveFailed?.Invoke(ex);
         }
     }
 

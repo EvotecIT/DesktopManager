@@ -133,12 +133,12 @@ public sealed partial class MainWindow {
             BorderBrush = DisplayMap.Brush(0x39404A), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
         map.Show(tiles, target, true);
         body.Children.Add(map);
-        var label = new TextBlock { Text = $"Move Active Window   •   {target?.Label ?? "Select a display"}", FontSize = 13, Foreground = DisplayMap.Brush(0xD4DAE4) };
+        var label = new TextBlock { Text = $"Move Active Window   •   {(target == null ? "Select a display" : $"Display {target.Number}")}", FontSize = 13, Foreground = DisplayMap.Brush(0xD4DAE4) };
         body.Children.Add(label);
         map.Selected += tile => {
             target = tile;
             _selectedQuickDisplay = tile.Item.Identity.StableKey;
-            label.Text = $"Move Active Window   •   {tile.Label}";
+            label.Text = $"Move Active Window   •   Display {tile.Number}";
             map.Show(tiles, tile, true);
         };
 

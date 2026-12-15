@@ -28,6 +28,13 @@ public sealed partial class MainWindow {
         ParsingResults.Visibility = Visibility.Visible;
     }
 
+    private void StyleConfirmation(ContentDialog dialog) {
+        dialog.PrimaryButtonStyle = (Style)Shell.Resources["ConfirmAction"];
+        dialog.Resources["AccentButtonBackground"] = Shell.Resources["AccentFillColorDefaultBrush"];
+        dialog.Resources["AccentButtonBackgroundPointerOver"] = Shell.Resources["AccentFillColorSecondaryBrush"];
+        dialog.Resources["AccentButtonForeground"] = Shell.Resources["TextOnAccentFillColorPrimaryBrush"];
+    }
+
     private async void OpenCommands(object sender, RoutedEventArgs args) {
         if (_commandOpen) { return; }
         _commandOpen = true;
@@ -41,28 +48,40 @@ public sealed partial class MainWindow {
             var input = new TextBox { Header = "Command", PlaceholderText = "Move this window to monitor 3 top right", MaxLength = 256 };
             var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             var ask = new Button { Content = "Ask IntelligenceX", IsEnabled = false };
-            var note = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12,
-                Text = "Ask IntelligenceX sends only your command to ChatGPT. Leave out private information." };
-            var content = new StackPanel { Spacing = 12, Children = {
-                input, preview,
-                new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Try “center”, “check taskbar”, “identify displays”, “remember layout”, “preview layout” or “undo restore”." },
-                note, ask
-            } };
+            var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            var busy = new ProgressBar { IsIndeterminate = false, Visibility = Visibility.Collapsed };
+            var examples = new TextBlock { TextWrapping = TextWrapping.Wrap,
+                Text = "Try “center”, “check taskbar”, “identify displays”, “remember layout”, “preview layout” or “undo restore”." };
+            var heading = new TextBlock { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+            var card = new Border {
+                CornerRadius = new CornerRadius(6), Padding = new Thickness(12),
+                Background = DisplayMap.Brush(0x1266B7, 18),
+                Child = new StackPanel { Spacing = 4, Children = { heading, preview } }
+            };
+            var content = new StackPanel { Spacing = 12, Children = { input, card, busy, examples, note, ask } };
             var dialog = _commandsDialog = new ContentDialog {
                 XamlRoot = Shell.XamlRoot, Title = "Desktop commands", Content = content,
                 RequestedTheme = Shell.ActualTheme, DefaultButton = ContentDialogButton.Primary,
                 PrimaryButtonText = "Run", CloseButtonText = "Cancel", IsPrimaryButtonEnabled = false
             };
-            // The default action uses WinUI's accent style inside a separate popup.
-            dialog.Resources["AccentButtonBackground"] = Shell.Resources["AccentFillColorDefaultBrush"];
-            dialog.Resources["AccentButtonBackgroundPointerOver"] = Shell.Resources["AccentFillColorSecondaryBrush"];
-            dialog.Resources["AccentButtonForeground"] = Shell.Resources["TextOnAccentFillColorPrimaryBrush"];
+            StyleConfirmation(dialog);
             LocalDesktopCommand? command = null;
             DisplayTile? destination = null;
             void UpdatePreview(LocalDesktopCommand? suggestion = null) {
                 command = suggestion ?? LocalDesktopCommand.Parse(input.Text);
                 ask.IsEnabled = command == null && !string.IsNullOrWhiteSpace(input.Text) && !input.Text.Any(char.IsControl);
-                dialog.DefaultButton = suggestion == null ? ContentDialogButton.Primary : ContentDialogButton.None;
+                bool suggested = suggestion != null;
+                // Keep model suggestions out of the default Enter path.
+                dialog.DefaultButton = suggested ? ContentDialogButton.None : ContentDialogButton.Primary;
+                dialog.PrimaryButtonText = suggested ? "Apply suggestion" : "Run";
+                heading.Text = suggested ? "IntelligenceX suggestion" : command != null ? "Local preview" :
+                    string.IsNullOrWhiteSpace(input.Text) ? "Getting started" : "No local match";
+                ask.Visibility = suggested ? Visibility.Collapsed : Visibility.Visible;
+                examples.Visibility = command == null ? Visibility.Visible : Visibility.Collapsed;
+                note.Text = suggested ? "Edit the command to discard this suggestion and start again."
+                    : command != null ? "This command runs locally. No need to ask IntelligenceX."
+                    : ask.IsEnabled ? "Ask IntelligenceX sends your command to ChatGPT. Leave out private information."
+                    : "Enter a command to check it locally before asking IntelligenceX.";
                 destination = null;
                 if (command?.Kind == DesktopCommandKind.Place) {
                     var requested = command.Display;
@@ -86,9 +105,7 @@ public sealed partial class MainWindow {
                     };
                     dialog.IsPrimaryButtonEnabled = command != null;
                 }
-                if (suggestion != null) {
-                    preview.Text = $"IntelligenceX suggestion · {preview.Text}";
-                }
+
             }
             bool waiting = false;
             input.TextChanged += (_, _) => {
@@ -101,16 +118,25 @@ public sealed partial class MainWindow {
                 input.IsReadOnly = true;
                 ask.IsEnabled = false;
                 dialog.IsPrimaryButtonEnabled = false;
-                preview.Text = "Waiting for IntelligenceX… Cancel closes this request.";
+                heading.Text = "Asking IntelligenceX";
+                note.Text = "Only the command you entered is sent with the command vocabulary.";
+                examples.Visibility = Visibility.Collapsed;
+                busy.Visibility = Visibility.Visible;
+                busy.IsIndeterminate = true;
+                preview.Text = "Waiting for a suggestion. Cancel stops the request.";
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 try {
                     var suggestion = await assistant.Suggest(instruction, token);
                     if (token.IsCancellationRequested || _exitRequested || input.Text != instruction) { return; }
+                    AssistantTiming.Text = $"Last IntelligenceX request   {clock.ElapsedMilliseconds} ms";
+                    AssistantTiming.Visibility = Visibility.Visible;
                     UpdatePreview(suggestion);
-                    preview.Text = suggestion == null ? "No supported suggestion. Rephrase as a single action." :
-                        $"{preview.Text}\nRequest time   {clock.ElapsedMilliseconds} ms";
+                    if (suggestion == null) {
+                        preview.Text = "No supported suggestion. Rephrase as a single action.";
+                    }
                 } catch (Exception ex) {
                     if (!token.IsCancellationRequested && !_exitRequested) {
+                        UpdatePreview();
                         preview.Text = ex is OperationCanceledException ? "IntelligenceX timed out. Try again." :
                             "IntelligenceX unavailable. Check PowerShell 7, Invoke-IntelligenceXChat and your ChatGPT login.";
                     }
@@ -118,7 +144,8 @@ public sealed partial class MainWindow {
                     if (!token.IsCancellationRequested && !_exitRequested) {
                         waiting = false;
                         input.IsReadOnly = false;
-                        ask.IsEnabled = command == null;
+                        busy.IsIndeterminate = false;
+                        busy.Visibility = Visibility.Collapsed;
                     }
                 }
             };
