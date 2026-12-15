@@ -12,6 +12,7 @@ internal sealed record DisplayAreaSnapshot(string Identity, bool Primary, Monito
     MonitorPosition Work, uint? DpiX, uint? DpiY, DisplayOrientation? Orientation) {
     // The map number is for the current preview only. It is not a physical identity.
     internal int Number { get; init; }
+    internal int Index { get; init; } = -1;
 
     internal bool Contains(WindowPosition window) =>
         (long)window.Left + window.Right >= 2L * Bounds.Left && (long)window.Left + window.Right < 2L * Bounds.Right &&
@@ -67,7 +68,7 @@ internal sealed class DisplayArrangement {
                 // Incomplete mode information only permits a confirmed manual restore.
             }
             return new DisplayAreaSnapshot(item.Identity.StableKey, monitor.IsPrimary, monitor.Position,
-                monitor.WorkingArea, dpi ? x : null, dpi ? y : null, orientation) { Number = index + 1 };
+                monitor.WorkingArea, dpi ? x : null, dpi ? y : null, orientation) { Number = index + 1, Index = monitor.Index };
         }));
     });
 

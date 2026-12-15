@@ -38,25 +38,67 @@ maximized windows, ambiguous displays and windows already in place. Input while
 sampling or restoring can interrupt automatic recovery. Review uncertain cases
 manually. Locking, unlocking and monitor power are outside the recovery workflow.
 
-The preview lists taskbars and the primary display. Windows can group buttons or keep
-a pinned icon on another taskbar. DesktopManager cannot reliably identify which
-taskbar owns a specific running button. Check **Settings → Personalization → Taskbar →
-Taskbar behaviors** if the window is already on the right display.
+## When the window is on the right display but the button is elsewhere
+
+1. Activate the affected window. Open **Check taskbar** from the tray or **Monitors**.
+   Confirm the title and display. Use **Identify displays** first if you need the numbers.
+2. Hover over the app on the taskbar. Find the thumbnail for that specific window.
+   Pinned icons can appear elsewhere and a group may contain several windows.
+   Select the display where you saw the thumbnail.
+3. Compare it with the running-app preference. Windows may show buttons everywhere,
+   on the primary display and the window's display, or only on the window's display.
+   The check uses the [Windows preference](https://learn.microsoft.com/windows/apps/develop/settings/settings-common)
+   and the taskbars Explorer currently reports. Missing or conflicting evidence can
+   leave the location unknown. **Taskbar settings** opens Windows Settings.
+4. For an unexpected location, **Move and return** can prompt Explorer to refresh the
+   button. This briefly shows the window on the display you selected. Avoid it if
+   someone else can see that display. Use a normal window fully on one screen that
+   fits the other screen at the same scale. The app checks the original window and
+   layout again before moving and checks the temporary position before returning.
+   If a check fails or the app refuses the move, check the window manually.
+
+The check leaves Explorer, your taskbar preferences and your saved layout in place.
+It verifies window bounds. Hover again to confirm where the button ended up. The
+thumbnail location comes from your selection, since a taskbar icon alone cannot
+identify a running window.
 
 ## Local desktop commands
 
-Open **Commands** or press **Ctrl+K** in the app. Preview one command, then choose
+Open **Commands** from the tray or press **Ctrl+K** in the app. Preview one command, then choose
 **Run**. Use **Identify displays** to check DesktopManager's display numbers. Placement
 uses the last eligible external window. The preview shows its title and destination.
 
 - `move this window to monitor 3 top right` places it in the top-right quarter.
 - `display five` centers the window on display 5. `center` uses its current display.
+- `check taskbar` opens the thumbnail check. Moving a window requires a separate click.
 - `identify displays`, `detect displays`, `pause hotkeys` and `resume hotkeys` use the
   same app operations as the corresponding controls.
 - `remember layout`, `preview layout`, `restore displays` and `undo restore` open the
   display recovery workflow.
 
-Commands run locally with a fixed vocabulary. Unsupported input stays in the dialog.
+The parser runs locally. Unsupported input stays in the dialog unless you explicitly
+choose **Ask IntelligenceX**.
+
+### Preview a suggestion with IntelligenceX
+
+For other wording, try “put this in the upper right corner of screen two”.
+**Ask IntelligenceX** sends your text and a fixed command vocabulary to ChatGPT
+through the optional `Invoke-IntelligenceXChat` cmdlet. Use a trusted installation
+of PowerShell 7 under Program Files with IntelligenceX configured for ChatGPT.
+DesktopManager does not attach titles, screenshots, clipboard data or layouts.
+Keep private information out of your request. Provider account and retention
+settings apply.
+
+The PowerShell process stays available for another request in the same dialog.
+Each request starts a fresh thread. Close the dialog to stop the host. A request
+times out after 45 seconds. Edit the text to discard a suggestion. The app accepts
+one local placement, taskbar check, display detection or identification, layout
+preview, restore or undo. It rejects requests from the assistant to replace
+snapshots or toggle hotkeys. Check the suggested target before choosing **Run**.
+Restore and undo still ask separately before moving windows.
+
+### Timing
+
 **Diagnostics → Measure local parsing** times the first call of that run and 100 repetitions of
 12 cases, including rejected commands. It compares each result with the expected
 operation, display and placement. The first call may already be warm. Median and P95

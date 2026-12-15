@@ -218,6 +218,14 @@ public sealed partial class MainWindow {
             Open("Workspace");
             await WorkspacePanel.RunDisplayAction(DisplayAction.Restore);
         }), 2, 1);
+        Add(QuickButton("Check taskbar", "\uE7F4", () => {
+            Open("Monitors");
+            CheckTaskbar(this, new RoutedEventArgs());
+        }), 3, 0);
+        Add(QuickButton("Commands", "\uE756", () => {
+            Open("Monitors");
+            OpenCommands(this, new RoutedEventArgs());
+        }), 3, 1);
         var rules = QuickButton($"Window Rules    •    {_ruleOptions.Count(r => r.LayoutEnabled && r.IsEnabled)} active",
             "\uE73E", () => Open("Layout Rules"), 0x91D468);
         var row = new Grid();
@@ -228,7 +236,7 @@ public sealed partial class MainWindow {
             HorizontalAlignment = HorizontalAlignment.Right });
         rules.Content = row;
         rules.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        Add(rules, 3, 0);
+        Add(rules, 4, 0);
         Grid.SetColumnSpan(rules, 2);
         body.Children.Add(actions);
         var recent = new Grid { Children = { new TextBlock { Text = "Recent", VerticalAlignment = VerticalAlignment.Center, FontSize = 13 } } };

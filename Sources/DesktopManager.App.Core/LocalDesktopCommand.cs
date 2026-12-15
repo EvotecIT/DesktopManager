@@ -4,7 +4,7 @@ namespace DesktopManager.App.Core;
 
 /// <summary>Local actions with no script, shell or model fallback.</summary>
 public enum DesktopCommandKind {
-    Place, Detect, Identify, PauseHotkeys, ResumeHotkeys, Remember, Preview, Restore, Undo
+    Place, Detect, Identify, PauseHotkeys, ResumeHotkeys, Remember, Preview, Restore, Undo, CheckTaskbar
 }
 
 /// <summary>A complete command. Display numbers refer to the current DesktopManager map.</summary>
@@ -20,6 +20,7 @@ public sealed record LocalDesktopCommand(DesktopCommandKind Kind, int? Display =
         }
         string text = string.Join(" ", input.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
         return text switch {
+            "check taskbar" => new(DesktopCommandKind.CheckTaskbar),
             "detect displays" or "detect monitors" => new(DesktopCommandKind.Detect),
             "identify displays" or "identify monitors" => new(DesktopCommandKind.Identify),
             "pause hotkeys" => new(DesktopCommandKind.PauseHotkeys),
@@ -30,6 +31,14 @@ public sealed record LocalDesktopCommand(DesktopCommandKind Kind, int? Display =
             "undo restore" or "undo last restore" => new(DesktopCommandKind.Undo),
             _ => ParsePlacement(text)
         };
+    }
+
+    /// <summary>Limits assistant suggestions to placement, inspection and separately confirmed recovery.</summary>
+    public static LocalDesktopCommand? ParseSuggestion(string? reply) {
+        var command = Parse(reply);
+        return command?.Kind is DesktopCommandKind.Place or DesktopCommandKind.Identify or DesktopCommandKind.Detect
+            or DesktopCommandKind.Preview or DesktopCommandKind.Restore or DesktopCommandKind.Undo
+            or DesktopCommandKind.CheckTaskbar ? command : null;
     }
 
     private static LocalDesktopCommand? ParsePlacement(string text) {

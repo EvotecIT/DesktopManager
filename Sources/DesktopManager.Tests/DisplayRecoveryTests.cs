@@ -120,6 +120,53 @@ public sealed class DisplayRecoveryTests {
     }
 
     [TestMethod]
+    public void AssistantOnlySuggestsOneSupportedActionAndCannotOverwriteTheSnapshot() {
+        Assert.AreEqual(new LocalDesktopCommand(DesktopCommandKind.Place, 5, "Top Right"),
+            LocalDesktopCommand.ParseSuggestion("monitor 5 top right"));
+        Assert.AreEqual(DesktopCommandKind.CheckTaskbar, LocalDesktopCommand.ParseSuggestion("check taskbar")?.Kind);
+        foreach (var privileged in new[] { "remember my layout", "pause hotkeys", "resume hotkeys" }) {
+            Assert.IsNotNull(LocalDesktopCommand.Parse(privileged));
+            Assert.IsNull(LocalDesktopCommand.ParseSuggestion(privileged));
+        }
+        foreach (var invalid in new[] { "center\nrestore displays", "unknown", "display 0", "center; run", "top left and maximize" }) {
+            Assert.IsNull(LocalDesktopCommand.ParseSuggestion(invalid));
+        }
+    }
+
+    [TestMethod]
+    public void TaskbarObservationHonorsDuplicateButtonsAndMissingExplorerEvidence() {
+        var placement = new TaskbarPlacement(5, 2, TaskbarPlacement.Preference(null, 2, true), [1, 2, 5]);
+        Assert.AreEqual(true, placement.ExpectedOn(5));
+        Assert.AreEqual(false, placement.ExpectedOn(2));
+        Assert.IsNull(placement.ExpectedOn(4));
+        Assert.IsNull((placement with { Bars = [1, 2] }).ExpectedOn(1));
+        Assert.IsNull((placement with { Buttons = TaskbarPlacement.Preference(0, 2, true) }).ExpectedOn(2));
+        var both = placement with { Buttons = TaskbarPlacement.Preference(1, 1, true) };
+        Assert.AreEqual(true, both.ExpectedOn(2));
+        Assert.AreEqual(true, both.ExpectedOn(5));
+        Assert.AreEqual(false, both.ExpectedOn(1));
+        Assert.AreEqual(true, (placement with { Buttons = TaskbarPlacement.Preference(1, 0, true) }).ExpectedOn(1));
+        var primary = placement with { Bars = [2], Buttons = TaskbarPlacement.Preference(0, null, false) };
+        Assert.AreEqual(true, primary.ExpectedOn(2));
+    }
+
+    [TestMethod]
+    public void RoundTripRequiresMismatchAndRoomForAnUnscaledWindowOnBothDisplays() {
+        var layout = new DisplayArrangement(Enumerable.Range(1, 5).Select(n => Area(n) with { Number = n }));
+        var placement = new TaskbarPlacement(2, 2, TaskbarButtons.Window, [1, 2, 3, 4, 5]);
+        var window = Window(3, 50);
+        Assert.AreEqual((-1210, 335), placement.TemporaryPosition(layout, window, 1)!.Value);
+        Assert.IsNull(placement.TemporaryPosition(layout, window, 2));
+        Assert.IsNull(placement.TemporaryPosition(layout, window, 4));
+        Assert.IsNull(placement.TemporaryPosition(layout, Window(3, -120), 1));
+        window.Bottom = 1080;
+        Assert.IsNull(placement.TemporaryPosition(layout, window, 1));
+        window.Bottom = 400;
+        window.State = WindowState.Maximize;
+        Assert.IsNull(placement.TemporaryPosition(layout, window, 1));
+    }
+
+    [TestMethod]
     public void CommandGrammarRequiresOneCompleteActionAndAnExplicitValidNumber() {
         Assert.AreEqual(new LocalDesktopCommand(DesktopCommandKind.Place, 3, "Top Right"),
             LocalDesktopCommand.Parse("  MOVE this window TO Monitor three   top right "));

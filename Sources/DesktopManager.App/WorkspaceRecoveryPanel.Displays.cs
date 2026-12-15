@@ -200,7 +200,7 @@ public sealed partial class WorkspaceRecoveryPanel {
                 string location = bar == null ? "unknown" : bar.IsVisible ? bar.Position.ToString() : "hidden";
                 return $"{t.Number}{(t.Item.Monitor.IsPrimary ? " (primary)" : "")} · {location}";
             });
-            return "Taskbars   " + string.Join("   ", labels) + "\nExplorer button location is unknown. Check Windows taskbar settings for grouped or pinned apps.";
+            return "Taskbars   " + string.Join("   ", labels) + "\nFor misplaced app buttons, choose Check taskbar in the tray.";
         } catch (Exception) { return "Taskbar details unavailable."; }
     }
 }

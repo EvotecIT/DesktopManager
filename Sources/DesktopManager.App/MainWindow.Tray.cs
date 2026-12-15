@@ -61,6 +61,7 @@ public sealed partial class MainWindow {
     }
 
     private void HideToTray() {
+        _commandsDialog?.Hide();
         AutomationPage.Disarm();
         ShowWindow(_windowHandle, SW_HIDE);
         AddLog("Window hidden to tray.");
@@ -86,6 +87,7 @@ public sealed partial class MainWindow {
     }
 
     private void ExitFromTray() {
+        if (DeferTaskbarExit()) { return; }
         if (!AutomationPage.CanClose()) {
             ShowAutomationForExit();
             return;

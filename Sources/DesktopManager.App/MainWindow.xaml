@@ -57,7 +57,7 @@
                     <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="9">
                         <Ellipse Width="9" Height="9" Fill="#3BB45B"/>
                         <TextBlock VerticalAlignment="Center" Text="Running"/>
-                        <Button Click="OpenCommands" Content="Commands" ToolTipService.ToolTip="Run a local desktop command (Ctrl+K)">
+                        <Button Click="OpenCommands" Content="Commands" ToolTipService.ToolTip="Preview a desktop command (Ctrl+K)">
                             <Button.KeyboardAccelerators>
                                 <KeyboardAccelerator Key="K" Modifiers="Control"/>
                             </Button.KeyboardAccelerators>
@@ -184,6 +184,7 @@
                                     <Button HorizontalAlignment="Stretch" Content="Maximize" Click="PlaceActive" Tag="Maximize"/>
                                     <Button Grid.Column="1" HorizontalAlignment="Stretch" Content="Restore" Click="PlaceActive" Tag="Restore"/>
                                 </Grid>
+                                <Button HorizontalAlignment="Stretch" Content="Check taskbar" Click="CheckTaskbar"/>
                                 <Button HorizontalAlignment="Stretch" Content="Inspect controls" Click="InspectActive"/>
                                 <TextBlock x:Name="DashboardStatus" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             </StackPanel>
