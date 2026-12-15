@@ -1,0 +1,271 @@
+using DesktopManager.Cli;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using System.Runtime.InteropServices;
+using AppWindow = DesktopManager.Cli.AppWindow;
+
+namespace DesktopManager.App;
+
+/// <summary>Inspects exact controls and records verified actions without launching a second application.</summary>
+public sealed partial class AutomationPanel : UserControl {
+    private bool _demo;
+    private bool _preview => !AllowActions.IsOn;
+    private IntPtr Self { get; set; }
+    private Action<string>? _log;
+    private bool _loaded;
+    private int Pane => Pages.Items.IndexOf(Pages.SelectedItem);
+    private readonly DesktopAutomationService _service = new();
+    private AppWindow? _owner;
+    private CancellationTokenSource? _active;
+    private bool _changing;
+    private IntPtr Handle => DesktopHandleParser.Parse(_owner?.WindowHandle ?? throw new CommandLineException("Select a window."));
+    private AppElement Selected => Elements.SelectedItem as AppElement ?? throw new CommandLineException("Select an element.");
+
+
+    public AutomationPanel() {
+        InitializeComponent();
+    }
+
+    internal void Initialize(IntPtr handle, Action<string> log) {
+        Self = handle;
+        _log = log;
+    }
+
+    internal void ActivateInspector(WindowInfo? initial = null) {
+        if (_active != null || (_loaded && initial == null)) {
+            return;
+        }
+        _loaded = true;
+        SetMode(false, initial?.Handle ?? IntPtr.Zero);
+    }
+
+    internal void Disarm() {
+        AllowActions.IsOn = false;
+        Stop();
+    }
+
+    internal void Stop() => _active?.Cancel();
+
+    internal bool CanClose() {
+        if (_active != null) {
+            Stop();
+            Report("Stopping. Wait for the operation to finish before closing.");
+            return false;
+        }
+        if (_unsaved) {
+            Pages.SelectedItem = Pages.Items[2];
+            Report("Save or clear the recording before exiting.");
+            return false;
+        }
+        return true;
+    }
+
+    private void InspectMode_Click(object sender, RoutedEventArgs args) => SetMode(false, IntPtr.Zero);
+    private void DemoMode_Click(object sender, RoutedEventArgs args) => SetMode(true, Self);
+
+    private void SetMode(bool demo, IntPtr handle) {
+        if (_active != null) {
+            return;
+        }
+        _demo = demo;
+        ClearTarget();
+        Pickers.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
+        Sample.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
+        WindowList.IsEnabled = !demo;
+        Pages.SelectedItem = Pages.Items[0];
+        Work(async () => {
+            if (demo) {
+                UpdateLayout();
+                await Task.Delay(150, _active!.Token);
+            }
+            await LoadWindows(handle);
+        });
+    }
+
+    private void ChangeMode(object sender, RoutedEventArgs args) {
+        if (ApplyButton != null && RunSteps != null) {
+            ApplyButton.IsEnabled = RunSteps.IsEnabled = AllowActions.IsOn;
+        }
+    }
+
+    private void SelectPane(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) {
+        if (History == null) {
+            return;
+        }
+        FrameworkElement[] panes = [ActionPane, CodePane, WorkflowPane, AssistantPane, History];
+        for (int i = 0; i < panes.Length; i++) {
+            panes[i].Visibility = i == Pane ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (Pane == 1) {
+            Generate(null, new RoutedEventArgs());
+        }
+    }
+    private async void Work(Func<Task> action) {
+        if (_active != null) {
+            return;
+        }
+        using var operation = new CancellationTokenSource();
+        _active = operation;
+        InspectMode.IsEnabled = DemoMode.IsEnabled = AllowActions.IsEnabled = Elements.IsEnabled = Pages.IsEnabled = Workspace.IsHitTestVisible = false;
+        WindowList.IsEnabled = false;
+        StopButton.IsEnabled = true;
+        Status.Text = "Working…";
+        try {
+            await action();
+        } catch (OperationCanceledException) {
+            Report("Stopped.");
+        } catch (Exception ex) {
+            Report(ex is CommandLineException ? ex.Message : "Operation unavailable. Refresh the target and check permissions.");
+        } finally {
+            _active = null;
+            StopButton.IsEnabled = false;
+            InspectMode.IsEnabled = DemoMode.IsEnabled = AllowActions.IsEnabled = Elements.IsEnabled = Pages.IsEnabled = Workspace.IsHitTestVisible = true;
+            WindowList.IsEnabled = !_demo;
+        }
+    }
+
+    private void Report(string message) {
+        Status.Text = message;
+        _log?.Invoke(message);
+        History.Items.Insert(0, $"{DateTime.Now:HH:mm:ss}   {message}");
+        if (History.Items.Count > 64) {
+            History.Items.RemoveAt(64);
+        }
+    }
+
+    private void Cancel(object sender, RoutedEventArgs args) {
+        _active?.Cancel();
+        Status.Text = "Stop requested. A dispatched action may still complete.";
+    }
+
+    private void ClearTarget() {
+        AllowActions.IsOn = false;
+        _owner = null;
+        _changing = true;
+        WindowList.ItemsSource = Elements.ItemsSource = Result.ItemsSource = null;
+        _changing = false;
+        Count.Text = "Controls";
+        Target.Text = "Choose a control";
+        Details.Text = "Select a target on the left.";
+    }
+
+    private async Task LoadWindows(IntPtr handle, MonitorNativeMethods.POINT? point = null) {
+        ClearTarget();
+        IntPtr self = Self;
+        var available = await Task.Run(() => _demo || handle != IntPtr.Zero
+            ? new[] { AppInventory.Owner(handle, _ => true) }
+            : AppInventory.List(_ => true).Where(w => w.ProcessId != Environment.ProcessId).ToArray());
+        _active!.Token.ThrowIfCancellationRequested();
+        if (!_demo && (handle == self || available.Any(w => w.ProcessId == Environment.ProcessId))) {
+            throw new CommandLineException("Pick a window outside the inspector.");
+        }
+        _changing = true;
+        WindowList.ItemsSource = available;
+        WindowList.SelectedIndex = available.Length == 1 ? 0 : -1;
+        _changing = false;
+        await LoadElements(point);
+    }
+
+    private async Task LoadElements(MonitorNativeMethods.POINT? point = null) {
+        AllowActions.IsOn = false;
+        _owner = WindowList.SelectedItem as AppWindow;
+        Target.Text = "Choose a control";
+        Details.Text = "Select a target on the left.";
+        Elements.ItemsSource = Result.ItemsSource = null;
+        Count.Text = "Controls";
+        if (_owner == null) {
+            Report("Select a window or choose Pick and point at a control.");
+            return;
+        }
+        IntPtr handle = Handle;
+        var token = _active!.Token;
+        var inventory = await Task.Run(() => AppInventory.Read(handle, _ => true, _owner), token);
+        token.ThrowIfCancellationRequested();
+        // WinUI can expose the sample panel before its child automation peers are ready.
+        if (_demo && !inventory.Elements.Any(e => e.AutomationId == "SampleSave")) {
+            await Task.Delay(250, token);
+            inventory = await Task.Run(() => AppInventory.Read(handle, _ => true, _owner), token);
+            token.ThrowIfCancellationRequested();
+            if (!inventory.Elements.Any(e => e.AutomationId == "SampleSave")) {
+                throw new CommandLineException("Sample controls unavailable. Reopen Interactive Demo to inspect them again.");
+            }
+        }
+        var items = inventory.Elements.Where(e => !_demo || e.AutomationId is "SampleSave" or "SampleName").ToArray();
+        Elements.ItemsSource = Result.ItemsSource = items;
+        Count.Text = $"{items.Length} controls" + (inventory.Truncated || inventory.ProviderTimedOut ? "  •  Partial" : "") +
+            (!_demo && inventory.Ambiguous > 0 ? $"  •  {inventory.Ambiguous} ambiguous IDs omitted" : "");
+        Elements.SelectedItem = point is { } p
+            ? items.Where(e => e.Width > 0 && e.Height > 0 && p.x >= e.Left && p.x < (long)e.Left + e.Width &&
+                p.y >= e.Top && p.y < (long)e.Top + e.Height).OrderBy(e => (long)e.Width * e.Height).FirstOrDefault()
+            : items.FirstOrDefault(e => e.AutomationId == "SampleSave") ?? items.FirstOrDefault();
+        Report(Elements.SelectedItem == null ? "No matching control. Choose another target." : "Ready to preview. No action sent.");
+    }
+
+    private void SelectWindow(object sender, SelectionChangedEventArgs args) {
+        if (!_changing && IsLoaded) {
+            Work(() => LoadElements());
+        }
+    }
+
+    private void Refresh(object sender, RoutedEventArgs args) => Work(() => LoadWindows(IntPtr.Zero));
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(MonitorNativeMethods.POINT point);
+
+    private void Pick(object sender, RoutedEventArgs args) => Work(async () => {
+        ClearTarget();
+        for (int i = 3; i > 0; i--) {
+            Status.Text = $"Point at the desired control. Picking in {i}…";
+            await Task.Delay(1000, _active!.Token);
+        }
+        var (window, point) = WindowDpiContext.Execute(() => {
+            if (!MonitorNativeMethods.GetCursorPos(out var cursor)) {
+                throw new CommandLineException("Pointer unavailable.");
+            }
+            return (MonitorNativeMethods.GetAncestor(WindowFromPoint(cursor), MonitorNativeMethods.GA_ROOT), cursor);
+        });
+        if (window == IntPtr.Zero) {
+            throw new CommandLineException("No window at this point.");
+        }
+        await LoadWindows(window, point);
+    });
+
+    private void SelectElement(object sender, SelectionChangedEventArgs args) {
+        var target = Elements.SelectedItem as AppElement;
+        Target.Text = target?.ToString() ?? "Choose a control";
+        Details.Text = target == null ? "Select a target on the left." :
+            $"{target.Provider}   ·   {target.ClassName}   ·   {target.Width} × {target.Height} at ({target.Left}, {target.Top})   ·   {_owner?.WindowHandle}";
+        Result.SelectedItem = target;
+        if (target != null) {
+            Elements.ScrollIntoView(target);
+        }
+        Replacement.Text = "";
+        Expected.Text = "";
+        Operation.SelectedIndex = target?.AutomationId == "SampleName" && _demo ? 1 : 0;
+        Expectation.SelectedIndex = Operation.SelectedIndex == 1 ? 4 : 1;
+        if (_demo) {
+            Replacement.Text = Expected.Text = "Contoso";
+        }
+        if (Pane == 1) {
+            Generate(null, args);
+        }
+    }
+
+    private void Configure(object sender, SelectionChangedEventArgs args) {
+        if (Replacement != null && Expected != null) {
+            Replacement.Visibility = Operation.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+            Expected.Visibility = Expectation.SelectedIndex == 4 ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private void SaveSample(object sender, RoutedEventArgs args) {
+        SampleStatus.Text = "Sample project  /  Saved";
+        SampleSave.IsEnabled = false;
+    }
+
+    private void ResetSample(object sender, RoutedEventArgs args) {
+        SampleName.Text = "Northwind";
+        SampleStatus.Text = "Sample project  /  Unsaved";
+        SampleSave.IsEnabled = true;
+    }
+}

@@ -1,0 +1,116 @@
+<UserControl x:Class="DesktopManager.App.AutomationPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Padding="16" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="InspectMode" Content="Element Inspector" Click="InspectMode_Click"/>
+                <Button x:Name="DemoMode" Content="Interactive Demo" Click="DemoMode_Click"/>
+            </StackPanel>
+            <ToggleSwitch x:Name="AllowActions" HorizontalAlignment="Right" OnContent="Background actions" OffContent="Preview only" Toggled="ChangeMode"/>
+        </Grid>
+        <Grid x:Name="Sample" Grid.Row="1" Padding="16" Background="#E2F3E9" ColumnSpacing="10" CornerRadius="6" Visibility="Collapsed">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock x:Name="SampleStatus" Text="Sample project • Unsaved" FontWeight="SemiBold"/>
+                <TextBlock Text="Preview Save, then enable background actions and run it. Save turns off when the project is saved." TextWrapping="Wrap" FontSize="13"/>
+            </StackPanel>
+            <TextBox x:Name="SampleName" Grid.Column="1" AutomationProperties.AutomationId="SampleName" AutomationProperties.Name="Project name" Text="Northwind" Width="140" VerticalAlignment="Center"/>
+            <Button x:Name="SampleSave" Grid.Column="2" AutomationProperties.AutomationId="SampleSave" Click="SaveSample" Content="Save" Style="{StaticResource AccentButtonStyle}" Background="#1266B7" Foreground="White"/>
+            <Button x:Name="Reset" Grid.Column="3" Content="Reset" Click="ResetSample"/>
+        </Grid>
+        <Grid Grid.Row="2" x:Name="Workspace" ColumnSpacing="14">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="32*"/><ColumnDefinition Width="68*"/></Grid.ColumnDefinitions>
+            <Grid Padding="16" Background="White" CornerRadius="7" RowSpacing="12" BorderBrush="#D9DFE9" BorderThickness="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="Target window" FontWeight="SemiBold" FontSize="17"/>
+                <ComboBox Grid.Row="1" x:Name="WindowList" HorizontalAlignment="Stretch" AutomationProperties.Name="Target window" SelectionChanged="SelectWindow"/>
+                <StackPanel Grid.Row="2" x:Name="Pickers" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Refresh" Click="Refresh"/>
+                    <Button Content="Pick in 3 s" Click="Pick"/>
+                </StackPanel>
+                <TextBlock x:Name="Count" Grid.Row="3" Text="Controls" Foreground="#49617B" TextWrapping="Wrap"/>
+                <ListView Grid.Row="4" x:Name="Elements" AutomationProperties.Name="Controls" SelectionChanged="SelectElement"/>
+                <Button Grid.Row="5" Content="Highlight selection" Click="Highlight" HorizontalAlignment="Stretch"/>
+            </Grid>
+            <Grid Grid.Column="1" Padding="16" Background="White" CornerRadius="7" RowSpacing="8" BorderBrush="#D9DFE9" BorderThickness="1">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <TextBlock x:Name="Target" Text="Choose a control" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Row="1" x:Name="Details" Text="Select a window or try the interactive demo." Foreground="#43617E" TextWrapping="Wrap"/>
+                <SelectorBar x:Name="Pages" Grid.Row="2" SelectionChanged="SelectPane">
+                    <SelectorBarItem Text="Action" IsSelected="True"/>
+                    <SelectorBarItem Text="Code"/>
+                    <SelectorBarItem Text="Workflow"/>
+                    <SelectorBarItem Text="Assistant"/>
+                    <SelectorBarItem Text="History"/>
+                </SelectorBar>
+                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,6,16,6">
+                        <StackPanel x:Name="ActionPane" Spacing="12">
+                            <ComboBox x:Name="Operation" Header="Operation" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="Configure">
+                                <ComboBoxItem>Invoke</ComboBoxItem><ComboBoxItem>Set text</ComboBoxItem>
+                            </ComboBox>
+                            <TextBox x:Name="Replacement" Header="Replacement text" Visibility="Collapsed"/>
+                            <ComboBox x:Name="Result" Header="Verify a change on" HorizontalAlignment="Stretch"/>
+                            <ComboBox x:Name="Expectation" Header="Expected state" SelectedIndex="1" HorizontalAlignment="Stretch" SelectionChanged="Configure">
+                                <ComboBoxItem>Enabled</ComboBoxItem><ComboBoxItem>Disabled</ComboBoxItem>
+                                <ComboBoxItem>Checked</ComboBoxItem><ComboBoxItem>Unchecked</ComboBoxItem><ComboBoxItem>Text equals</ComboBoxItem>
+                            </ComboBox>
+                            <TextBox x:Name="Expected" Header="Expected text" Visibility="Collapsed"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="PreviewButton" Content="Preview" Click="Preview" Style="{StaticResource AccentButtonStyle}" Background="#1266B7" Foreground="White"/>
+                                <Button x:Name="ApplyButton" Content="Run in background" IsEnabled="False" Click="Apply"/>
+                            </StackPanel>
+                            <TextBlock Text="Preview checks the selector and expected state. Run sends one action and verifies the result." TextWrapping="Wrap" Foreground="#45607A"/>
+                        </StackPanel>
+                        <StackPanel x:Name="CodePane" Visibility="Collapsed" Spacing="12">
+                            <ComboBox x:Name="CodeLanguage" AutomationProperties.Name="Language" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="Generate">
+                                <ComboBoxItem>PowerShell</ComboBoxItem><ComboBoxItem>CLI</ComboBoxItem><ComboBoxItem>C#</ComboBoxItem><ComboBoxItem>MCP</ComboBoxItem>
+                            </ComboBox>
+                            <TextBox x:Name="Snippet" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" AcceptsReturn="True" MinHeight="160"/>
+                        </StackPanel>
+                        <StackPanel x:Name="WorkflowPane" Visibility="Collapsed" Spacing="10">
+                            <CheckBox x:Name="Recording" Content="Record verified actions with automation IDs"/>
+                            <TextBlock TextWrapping="Wrap" Text="Recordings use parameter names. Supply values below before playback."/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Open" Click="OpenFlow"/>
+                                <Button Content="Save JSON" Click="SaveFlow"/>
+                                <Button Content="Clear" Click="ClearFlow"/>
+                            </StackPanel>
+                            <TextBox x:Name="Flow" IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas" TextWrapping="Wrap" Height="155"/>
+                            <TextBox x:Name="Bindings" Header="Parameter values (JSON)" Text="{}{}" FontFamily="Consolas"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Preview steps" Click="PreviewSteps"/>
+                                <Button x:Name="RunSteps" Content="Run steps" Click="Play" IsEnabled="False"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="AssistantPane" Visibility="Collapsed" Spacing="10">
+                            <TextBlock Text="Voice commands" FontWeight="SemiBold" FontSize="16"/>
+                            <TextBlock TextWrapping="Wrap" Text="Windows Speech Recognition listens once. Say preview, highlight, show code or show history."/>
+                            <Button Content="Listen for 5 seconds" Click="Listen"/>
+                            <TextBlock Text="IntelligenceX" FontWeight="SemiBold" FontSize="16"/>
+                            <TextBlock TextWrapping="Wrap" Text="Send this instruction to OpenAI using IntelligenceX and your ChatGPT login. Only the four inspection commands above are accepted."/>
+                            <TextBox x:Name="Prompt" Header="Instruction" TextWrapping="Wrap" MaxLength="512"/>
+                            <Button Content="Ask ChatGPT via IntelligenceX" Click="Ask"/>
+                        </StackPanel>
+                        <ListView x:Name="History" Visibility="Collapsed" SelectionMode="None"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+        <Grid Grid.Row="3" ColumnSpacing="12">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            <Button Grid.Column="1" x:Name="StopButton" Content="Stop" IsEnabled="False" Click="Cancel"/>
+        </Grid>
+    </Grid>
+</UserControl>

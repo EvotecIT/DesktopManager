@@ -1,0 +1,200 @@
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Windows.Graphics;
+
+namespace DesktopManager.App;
+
+public sealed partial class MainWindow {
+    private Window? _flyout;
+
+    private void OpenQuickPanel(object sender, RoutedEventArgs args) => ShowQuickPanel();
+
+    private void ShowQuickPanel() {
+        try {
+            if (_flyout == null) {
+                _flyout = new Window { Title = "DesktopManager quick actions" };
+                var presenter = OverlappedPresenter.Create();
+                presenter.SetBorderAndTitleBar(false, false);
+                presenter.IsAlwaysOnTop = true;
+                presenter.IsResizable = false;
+                presenter.IsMaximizable = false;
+                presenter.IsMinimizable = false;
+                _flyout.AppWindow.SetPresenter(presenter);
+                // Tool windows stay out of Alt+Tab even on desktops without Explorer.
+                var handle = WinRT.Interop.WindowNative.GetWindowHandle(_flyout);
+                var style = MonitorNativeMethods.GetWindowLongPtr(handle, -20).ToInt64();
+                MonitorNativeMethods.SetWindowLongPtr(handle, -20, new IntPtr((style & ~0x40000L) | 0x80));
+                _flyout.Activated += (sender, e) => {
+                    if (e.WindowActivationState == WindowActivationState.Deactivated && !_exitRequested) {
+                        _flyout?.AppWindow.Hide();
+                    }
+                };
+                _flyout.Closed += (_, _) => _flyout = null;
+            }
+            CaptureTarget();
+            GetCursorPos(out var point);
+            var area = DisplayArea.GetFromPoint(new PointInt32(point.X, point.Y), DisplayAreaFallback.Primary);
+            var work = area.WorkArea;
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(_flyout);
+            _flyout.AppWindow.Move(new PointInt32(work.X, work.Y));
+            double scale = GetDpiForWindow(hwnd) / 96d;
+            int width = Math.Min((int)(450 * scale), work.Width - 16);
+            int height = Math.Min((int)(803 * scale), work.Height - 16);
+            int x = Math.Clamp(point.X - width / 2, work.X + 8, work.X + work.Width - width - 8);
+            int y = point.Y < work.Y + work.Height / 2 ? work.Y + 8 : work.Y + work.Height - height - 8;
+            _flyout.AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
+            PopulateQuickPanel();
+            _flyout.Activate();
+            SetForegroundWindow(hwnd);
+        } catch (Exception ex) {
+            AddLog($"Quick actions unavailable. {ex.Message}");
+            _flyout?.AppWindow.Hide();
+            ShowFromTray();
+        }
+    }
+
+    private void PopulateQuickPanel() {
+        if (_flyout == null) {
+            return;
+        }
+        var body = new StackPanel { Spacing = 10, Padding = new Thickness(16, 14, 16, 10) };
+        var outer = new Border { Background = DisplayMap.Brush(0x1C1F23), BorderBrush = DisplayMap.Brush(0x41464C),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), RequestedTheme = ElementTheme.Dark,
+            Child = new ScrollViewer { Content = body } };
+        outer.KeyDown += (_, e) => {
+            if (e.Key == Windows.System.VirtualKey.Escape) {
+                _flyout?.AppWindow.Hide();
+                e.Handled = true;
+            }
+        };
+        _flyout.Content = outer;
+        void Open(string page) {
+            _flyout?.AppWindow.Hide();
+            ShowFromTray();
+            Navigate(page);
+        }
+        var header = new Grid();
+        var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        heading.Children.Add(new FontIcon { Glyph = "\uE7F4", FontSize = 21, Foreground = DisplayMap.Brush(0x75B8FF) });
+        heading.Children.Add(new TextBlock { Text = "DesktopManager", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        header.Children.Add(heading);
+        var settings = QuickButton("", "\uE713", () => Open("Settings"), 0xE2E5EC);
+        settings.HorizontalAlignment = HorizontalAlignment.Right;
+        settings.Height = 32;
+        settings.Background = DisplayMap.Brush(0, 0);
+        AutomationProperties.SetName(settings, "Settings");
+        header.Children.Add(settings);
+        body.Children.Add(header);
+        var status = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        status.Children.Add(new Ellipse { Width = 12, Height = 12, Fill = DisplayMap.Brush(0x78C554) });
+        status.Children.Add(new TextBlock { Text = "Running    |", FontSize = 13 });
+        status.Children.Add(new FontIcon { Glyph = "\uE765", FontSize = 16, Foreground = DisplayMap.Brush(0x61B6FF) });
+        status.Children.Add(new TextBlock { Text = HotkeyStatus.Text, FontSize = 13 });
+        body.Children.Add(status);
+
+        var tiles = DisplayTile.Read(_monitors);
+        var target = tiles.FirstOrDefault(d => d.Item.Monitor.Index == _external?.MonitorIndex)
+            ?? tiles.FirstOrDefault(d => d.Item.Monitor.IsPrimary) ?? tiles.FirstOrDefault();
+        var map = new DisplayMap { Height = 204, Background = DisplayMap.Brush(0x191C20),
+            BorderBrush = DisplayMap.Brush(0x39404A), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
+        map.Show(tiles, target, true);
+        body.Children.Add(map);
+        var label = new TextBlock { Text = $"Move Active Window   •   {target?.Label}", FontSize = 13, Foreground = DisplayMap.Brush(0xD4DAE4) };
+        body.Children.Add(label);
+        map.Selected += tile => {
+            target = tile;
+            label.Text = $"Move Active Window   •   {tile.Label}";
+            map.Show(tiles, tile, true);
+        };
+
+        void Move(string position) {
+            Place(position, target);
+            PopulateQuickPanel();
+        }
+        var move = new Grid { RowSpacing = 6, ColumnSpacing = 6 };
+        for (int i = 0; i < 3; i++) {
+            move.ColumnDefinitions.Add(new ColumnDefinition());
+        }
+        move.RowDefinitions.Add(new RowDefinition());
+        move.RowDefinitions.Add(new RowDefinition());
+        string[] names = ["Top Left", "Top Right", "Bottom Left", "Bottom Right", "Center", "Maximize"];
+        string[] glyphs = ["↖", "↗", "↙", "↘", "◎", "\uE740"];
+        uint[] colors = [0x58B2FF, 0x91D468, 0xCA93FF, 0xFFAD4C, 0xDEE7F1, 0xDEE7F1];
+        for (int i = 0; i < names.Length; i++) {
+            string name = names[i];
+            var button = QuickButton(name, glyphs[i], () => Move(name), colors[i]);
+            button.Height = 42;
+            Grid.SetRow(button, i / 3);
+            Grid.SetColumn(button, i % 3);
+            move.Children.Add(button);
+        }
+        body.Children.Add(move);
+        var actions = new Grid { ColumnSpacing = 8, RowSpacing = 8, Margin = new Thickness(0, 4, 0, 0) };
+        actions.ColumnDefinitions.Add(new ColumnDefinition());
+        actions.ColumnDefinitions.Add(new ColumnDefinition());
+        void Add(Button button, int row, int column) {
+            if (row >= actions.RowDefinitions.Count) {
+                actions.RowDefinitions.Add(new RowDefinition());
+            }
+            Grid.SetRow(button, row);
+            Grid.SetColumn(button, column);
+            actions.Children.Add(button);
+        }
+        Add(QuickButton("Apply Rules", "\uE768", () => { ApplyLayoutRules(true); PopulateQuickPanel(); }), 0, 0);
+        Add(QuickButton(_profile.Enabled ? "Pause Hotkeys" : "Resume Hotkeys", _profile.Enabled ? "\uE769" : "\uE768",
+            () => { ToggleHotkeysFromTray(); PopulateQuickPanel(); }, 0xFFC64F), 0, 1);
+        Add(QuickButton("Open DesktopManager", "\uE7F4", () => Open("Monitors")), 1, 0);
+        Add(QuickButton("Diagnostics", "\uE9D9", () => Open("Diagnostics")), 1, 1);
+        Add(QuickButton($"Rules  •  {_ruleOptions.Count(r => r.LayoutEnabled && r.IsEnabled)} active", "\uE73E", () => Open("Layout Rules"), 0x91D468), 2, 0);
+        Add(QuickButton("Automation", "\uE943", () => { _flyout?.AppWindow.Hide(); ShowFromTray(); InspectActive(this, new RoutedEventArgs()); }), 2, 1);
+        body.Children.Add(actions);
+        var recent = new Grid { Children = { new TextBlock { Text = "Recent", VerticalAlignment = VerticalAlignment.Center, FontSize = 13 } } };
+        var clear = new Button { Content = "Clear", Foreground = DisplayMap.Brush(0x71BFFF), Background = DisplayMap.Brush(0, 0),
+            BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Right };
+        clear.Click += (_, _) => { _logEntries.Clear(); PopulateQuickPanel(); };
+        recent.Children.Add(clear);
+        body.Children.Add(recent);
+        var history = new StackPanel { BorderBrush = DisplayMap.Brush(0x3D434B), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
+        foreach (var item in _logEntries.Take(4)) {
+            var line = new Grid { Padding = new Thickness(10, 7, 10, 7), ColumnSpacing = 9 };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.ColumnDefinitions.Add(new ColumnDefinition());
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.Children.Add(new FontIcon { Glyph = "\uE823", FontSize = 15, Foreground = DisplayMap.Brush(0x78BDFE) });
+            var detail = new TextBlock { Text = item.Message, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+            ToolTipService.SetToolTip(detail, item.Message);
+            var time = new TextBlock { Text = item.TimeText, FontSize = 12, Foreground = DisplayMap.Brush(0xBCC5D0) };
+            Grid.SetColumn(detail, 1);
+            Grid.SetColumn(time, 2);
+            line.Children.Add(detail);
+            line.Children.Add(time);
+            history.Children.Add(line);
+        }
+        if (_logEntries.Count == 0) {
+            history.Children.Add(new TextBlock { Text = "No recent activity", Margin = new Thickness(12) });
+        }
+        body.Children.Add(history);
+        var exit = new Button { Content = "Exit DesktopManager", HorizontalAlignment = HorizontalAlignment.Stretch, Foreground = DisplayMap.Brush(0x76BEFF),
+            Background = DisplayMap.Brush(0, 0), BorderThickness = new Thickness(0) };
+        exit.Click += (_, _) => ExitFromTray();
+        body.Children.Add(exit);
+    }
+
+    private static Button QuickButton(string label, string glyph, Action action, uint color = 0x62B6FF) {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        row.Children.Add(new FontIcon { Glyph = glyph, FontFamily = new FontFamily(glyph[0] < 0xE000 ? "Segoe UI Symbol" : "Segoe Fluent Icons"),
+            FontSize = 17, Foreground = DisplayMap.Brush(color) });
+        if (label.Length > 0) {
+            row.Children.Add(new TextBlock { Text = label, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        }
+        var button = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, Height = 46,
+            HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(9, 0, 4, 0), CornerRadius = new CornerRadius(6) };
+        AutomationProperties.SetName(button, label);
+        button.Click += (_, _) => action();
+        return button;
+    }
+}

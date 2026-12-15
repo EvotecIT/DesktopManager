@@ -8,6 +8,8 @@ public sealed partial class MainWindow {
     private const int SW_SHOW = 5;
     private const int GWLP_WNDPROC = -4;
     private const int WM_APP = 0x8000;
+    private bool _skipTrayRelease;
+    private const int WM_LBUTTONUP = 0x0202;
     private const int WM_LBUTTONDBLCLK = 0x0203;
     private const int WM_RBUTTONUP = 0x0205;
     private const int TrayCallbackMessage = WM_APP + 42;
@@ -59,6 +61,7 @@ public sealed partial class MainWindow {
     }
 
     private void HideToTray() {
+        AutomationPage.Disarm();
         ShowWindow(_windowHandle, SW_HIDE);
         AddLog("Window hidden to tray.");
     }
@@ -69,6 +72,12 @@ public sealed partial class MainWindow {
     }
 
     private void ExitFromTray() {
+        if (!AutomationPage.CanClose()) {
+            _flyout?.AppWindow.Hide();
+            ShowFromTray();
+            Navigate("Automation");
+            return;
+        }
         _exitRequested = true;
         Close();
     }
@@ -76,7 +85,16 @@ public sealed partial class MainWindow {
     private IntPtr TrayWindowProc(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam) {
         if (message == TrayCallbackMessage) {
             int eventId = lParam.ToInt32();
+            if (eventId == WM_LBUTTONUP) {
+                if (!_skipTrayRelease) {
+                    DispatcherQueue.TryEnqueue(ShowQuickPanel);
+                }
+                _skipTrayRelease = false;
+                return IntPtr.Zero;
+            }
             if (eventId == WM_LBUTTONDBLCLK) {
+                _skipTrayRelease = true;
+                _flyout?.AppWindow.Hide();
                 ShowFromTray();
                 return IntPtr.Zero;
             }

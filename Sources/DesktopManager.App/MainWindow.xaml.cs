@@ -49,6 +49,8 @@ public sealed partial class MainWindow : Window {
         LoadProfileRecoverably();
         LoadProfileIntoView();
         StartRuntime();
+        _targetTimer = DispatcherQueue.CreateTimer();
+        InitializeShell();
         WorkspacePanel.StartRuntime();
     }
 
@@ -221,14 +223,14 @@ public sealed partial class MainWindow : Window {
             return;
         }
 
-        if (!TryGetSelectedRule(out WindowRuleDefinition? rule, out _) || rule == null) {
+        if (!TryGetSelectedRule(out WindowRuleDefinition? rule, out var layout) || rule == null || layout == null) {
             AddLog("No layout rule selected.");
             return;
         }
 
         rule.Enabled = !rule.Enabled;
         SaveProfile();
-        RefreshRuleOptions(rule.Id);
+        RefreshRuleOptions(layout.Id, rule.Id);
         AddLog(rule.Enabled ? $"Enabled rule '{rule.Name}'." : $"Disabled rule '{rule.Name}'.");
     }
 
@@ -448,6 +450,7 @@ public sealed partial class MainWindow : Window {
     }
 
     private void MainWindow_Closed(object sender, WindowEventArgs args) {
+        DisposeShell();
         WorkspacePanel.Dispose();
         _runtime.Dispose();
         DisposeTray();
@@ -497,6 +500,7 @@ public sealed partial class MainWindow : Window {
     }
 
     private void UpdateTrayTooltip() {
+        RefreshStatus();
         UpdateTrayTooltip(RuntimeStatusSummary.FormatTrayTooltip(
             _profile.Enabled,
             _runtime.RegisteredCount,
@@ -512,6 +516,7 @@ public sealed partial class MainWindow : Window {
     }
 
     private void AddLog(string message) {
+        DashboardStatus.Text = message;
         _logEntries.Insert(0, new RuntimeLogEntry(DateTimeOffset.Now, message));
         while (_logEntries.Count > 100) {
             _logEntries.RemoveAt(_logEntries.Count - 1);
@@ -534,7 +539,7 @@ public sealed partial class MainWindow : Window {
         MonitorIndexComboBox.SelectedIndex = 0;
     }
 
-    private void RefreshRuleOptions(string? selectedRuleId = null) {
+    private void RefreshRuleOptions(string? layoutId = null, string? selectedRuleId = null) {
         _ruleOptions.Clear();
         if (_profile.Layouts != null) {
             foreach (WindowLayoutProfileDefinition layout in _profile.Layouts) {
@@ -543,15 +548,17 @@ public sealed partial class MainWindow : Window {
                 }
 
                 foreach (WindowRuleDefinition rule in layout.Rules) {
-                    _ruleOptions.Add(new WindowRuleOption(layout, rule));
+                    _ruleOptions.Add(new WindowRuleOption(layout, rule, _displays));
                 }
             }
         }
 
         RulesList.SelectedItem = selectedRuleId == null
             ? null
-            : _ruleOptions.FirstOrDefault(rule => string.Equals(rule.RuleId, selectedRuleId, StringComparison.OrdinalIgnoreCase));
+            : _ruleOptions.FirstOrDefault(rule => string.Equals(rule.LayoutId, layoutId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(rule.RuleId, selectedRuleId, StringComparison.OrdinalIgnoreCase));
         bool hasRules = _ruleOptions.Count > 0;
+        NoRules.Visibility = hasRules ? Visibility.Collapsed : Visibility.Visible;
         ToggleRuleButton.IsEnabled = hasRules;
         DeleteRuleButton.IsEnabled = hasRules;
     }

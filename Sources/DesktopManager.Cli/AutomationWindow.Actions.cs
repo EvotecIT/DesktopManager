@@ -24,22 +24,8 @@ internal partial class AutomationWindow {
         }
         var target = Selected;
         var result = Result.SelectedItem as AppElement ?? throw new CommandLineException("Select a result control.");
-        var request = new DesktopControlActionRequest {
-            WindowHandle = Handle,
-            Mode = execute ? DesktopInteractionMode.Background : DesktopInteractionMode.Preview,
-            Action = Operation.SelectedIndex == 1 ? DesktopControlAction.SetText : DesktopControlAction.Invoke,
-            Text = Operation.SelectedIndex == 1 ? Replacement.Text : null,
-            ExpectedEnabled = Expectation.SelectedIndex switch { 0 => true, 1 => false, _ => null },
-            ExpectedChecked = Expectation.SelectedIndex switch { 2 => true, 3 => false, _ => null },
-            ExpectedText = Expectation.SelectedIndex == 4 ? Expected.Text : null,
-            AutomationId = target.AutomationId,
-            ControlHandle = target.AutomationId == null ? target.Select(Handle).ControlHandle : IntPtr.Zero
-        };
-        if (target != result) {
-            request.ResultAutomationId = result.AutomationId;
-            request.ResultHandle = result.AutomationId == null ? result.Select(Handle).ControlHandle : IntPtr.Zero;
-        }
-        return request;
+        return InspectorPlan.Create(Handle, target, result, execute, Operation.SelectedIndex, Replacement.Text,
+            Expectation.SelectedIndex, Expected.Text);
     }
 
     private void Highlight(object sender, RoutedEventArgs args) => Work(Outline);
@@ -71,12 +57,7 @@ internal partial class AutomationWindow {
         if (record && result.Verified) {
             _unsaved = true;
             _recordedWindow = owner;
-            string suffix = (_steps.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            string? text = request.Text == null ? null : "input" + suffix;
-            string? expected = request.ExpectedText == null ? null :
-                request.Text == request.ExpectedText ? text : "expected" + suffix;
-            _steps.Add(new ControlStep(request.AutomationId!, text == null ? "invoke" : "set-text", text,
-                request.ResultAutomationId, expected, request.ExpectedChecked, request.ExpectedEnabled));
+            _steps.Add(InspectorPlan.Record(request, _steps.Count + 1));
             Flow.Text = JsonSerializer.Serialize(CurrentFlow, ControlWorkflow.Format);
         }
         string message = result.Outcome == "preview"
