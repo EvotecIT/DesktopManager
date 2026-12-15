@@ -16,12 +16,12 @@ public sealed partial class MainWindow {
     };
 
     private static Grid BenchmarkTable(IEnumerable<(string Name, CommandMeasurements Report)> rows, bool online) {
-        var grid = new Grid { ColumnSpacing = 10, RowSpacing = 5, MinWidth = 316 };
-        string[] columns = online ? ["First", "Median", "Slowest"] : ["First", "Plan", "Median", "Slowest"];
+        var grid = new Grid { ColumnSpacing = 10, RowSpacing = 5, MinWidth = 434 };
+        string[] columns = online ? ["Test", "First", "Median", "Slowest"] : ["Test", "First", "Median", "Slowest", "Plan"];
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         void Cell(int index, string text, string? heading = null) {
-            var cell = new TextBlock { Text = text, HorizontalAlignment = HorizontalAlignment.Stretch,
-                TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+            var cell = new TextBlock { Text = text, Padding = new Thickness(0, 0, 3, 0), HorizontalAlignment = HorizontalAlignment.Stretch,
+                TextAlignment = index == 0 ? TextAlignment.Left : TextAlignment.Right, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             if (heading == null) {
                 cell.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             } else {
@@ -32,7 +32,7 @@ public sealed partial class MainWindow {
             grid.Children.Add(cell);
         }
         for (int i = 0; i < columns.Length; i++) {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 0 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
             Cell(i, columns[i]);
         }
 
@@ -40,20 +40,19 @@ public sealed partial class MainWindow {
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             string counts = $"{result.Correct}/{result.Samples} correct · {result.WrongTargets} wrong targets";
             if (online) { counts += $" · {result.UnexpectedAccepts} unexpected accepts"; }
-            var caption = new StackPanel { Margin = new Thickness(0, 5, 0, 0), Children = {
-                new TextBlock { Text = name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
-                new TextBlock { Text = $"{counts} · {result.WarmSamples} warm", TextWrapping = TextWrapping.Wrap }
-            } };
+            Cell(0, name);
+            string Value(double? ms) => ms.HasValue ? $"{ms:F1}" : "—";
+            Cell(1, result.First.Correct ? Value(result.First.Total) : "Miss", name);
+            Cell(2, Value(result.MedianTotal), name);
+            // With at most twelve warm trials the nearest-rank 95th percentile is the maximum.
+            Cell(3, Value(result.P95Total), name);
+            if (!online) { Cell(4, Value(result.MedianPlan), name); }
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var caption = new TextBlock { Text = $"{counts} · {result.WarmSamples} warm", TextWrapping = TextWrapping.Wrap,
+                Padding = new Thickness(0, 0, 5, 2), Margin = new Thickness(0, 0, 0, 7), Opacity = 0.85 };
             Grid.SetColumnSpan(caption, columns.Length);
             Grid.SetRow(caption, grid.RowDefinitions.Count - 1);
             grid.Children.Add(caption);
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            string Value(double? ms) => ms.HasValue ? $"{ms:F1}" : "—";
-            Cell(0, result.First.Correct ? Value(result.First.Total) : "Miss", name);
-            if (!online) { Cell(1, Value(result.MedianPlan), name); }
-            Cell(columns.Length - 2, Value(result.MedianTotal), name);
-            // With at most twelve warm trials the nearest-rank 95th percentile is the maximum.
-            Cell(columns.Length - 1, Value(result.P95Total), name);
         }
         return grid;
     }
@@ -67,9 +66,10 @@ public sealed partial class MainWindow {
             var local = new Button { Content = "Run local benchmark", Style = (Style)Shell.Resources["ConfirmAction"],
                 HorizontalAlignment = HorizontalAlignment.Left, Background = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["AccentFillColorDefaultBrush"],
                 Foreground = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["TextOnAccentFillColorPrimaryBrush"] };
+            var crossApp = new Button { Content = "Run cross-app benchmark" };
             var online = new Button { Content = "Test IntelligenceX" };
             var stop = new Button { Content = "Stop", Visibility = Visibility.Collapsed };
-            const string choose = "Choose a test. Neither test changes your windows.";
+            const string choose = "Choose a test. Your windows stay untouched.";
             var status = Label(choose);
             var report = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };
             var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
@@ -79,11 +79,14 @@ public sealed partial class MainWindow {
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
             var choices = new StackPanel { Spacing = 10, Children = {
-                new TextBlock { Text = "On this PC", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
-                Label("Move a sample window and edit text on a private desktop. Each action includes verification."),
+                new TextBlock { Text = "In one app", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                Label("Move a sample window and edit text on a private desktop. Verify each action."),
                 local,
+                new TextBlock { Text = "Between two apps", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                Label("Transfer text between two sample apps on a private desktop. Repeat with window placement. Verify both editors."),
+                crossApp,
                 new TextBlock { Text = "IntelligenceX (online)", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
-                Label("Send six English and Polish examples and a fixed command list to ChatGPT. No window titles, layouts or monitor details are sent. Suggestions never run. Account limits may apply."),
+                Label("IntelligenceX sends six English and Polish examples and a fixed command list to ChatGPT. No window titles, layouts or monitor details are sent. Suggestions never run. Account limits may apply."),
                 samples, warning, online
             } };
             var back = new Button { Content = "Back to tests", Visibility = Visibility.Collapsed };
@@ -108,7 +111,7 @@ public sealed partial class MainWindow {
                 status.Text = "Stopping…";
                 _benchmarkRun.Cancel();
             };
-            async Task Measure(bool useAssistant) {
+            async Task Measure(bool useAssistant, bool cross = false) {
                 if (closed || _benchmarkRun != null) { return; }
                 using var run = new CancellationTokenSource();
                 _benchmarkRun = run;
@@ -119,7 +122,7 @@ public sealed partial class MainWindow {
                 stop.IsEnabled = true;
                 stopped.Reset();
                 report.Content = null;
-                status.Text = useAssistant ? "Starting IntelligenceX…" : "Measuring local actions…";
+                status.Text = useAssistant ? "Starting IntelligenceX…" : cross ? "Starting two sample apps…" : "Measuring local actions…";
                 try {
                     if (useAssistant) {
                         using var host = new DesktopCommandAssistant();
@@ -132,16 +135,18 @@ public sealed partial class MainWindow {
                         var result = await AssistantBenchmark.Run(host, progress, run.Token);
                         run.Token.ThrowIfCancellationRequested();
                         report.Content = BenchmarkTable(new[] { (Name: "IntelligenceX", Report: result) }, true);
-                        status.Text = "Time from request to parsed reply in milliseconds. First includes PowerShell startup. Warm times count correct replies only.";
+                        status.Text = "Reply times in milliseconds. First includes PowerShell startup. Warm times include only correct replies.";
                     } else {
                         var progress = new Progress<string>(value => {
                             if (!closed && _benchmarkRun == run && !run.IsCancellationRequested) {
                                 status.Text = $"Completed {value.ToLowerInvariant()}…";
                             }
                         });
-                        var reports = await LocalActionBenchmark.Run(progress, run.Token);
+                        var reports = cross ? await CrossAppBenchmark.Run(progress, run.Token) : await LocalActionBenchmark.Run(progress, run.Token);
                         run.Token.ThrowIfCancellationRequested();
-                        status.Text = "Times in milliseconds include verification. First may include startup. Warm times count correct runs only. Plan is the median time spent preparing the action.";
+                        status.Text = cross
+                            ? "Times in milliseconds include discovery and verification, excluding startup. Plan is median preparation time. Warm times use correct runs only."
+                            : "Times in milliseconds include verification. First may include startup. Plan is median preparation time. Warm times use correct runs only.";
                         report.Content = BenchmarkTable(reports, false);
                     }
                 } catch (OperationCanceledException) when (run.IsCancellationRequested) {
@@ -172,6 +177,7 @@ public sealed partial class MainWindow {
                 }
             }
             local.Click += async (_, _) => await Measure(false);
+            crossApp.Click += async (_, _) => await Measure(false, true);
             online.Click += async (_, _) => await Measure(true);
             void End() {
                 closed = true;

@@ -86,6 +86,7 @@ public sealed partial class MainWindow {
     private void DisposeShell() {
         _targetTimer.Stop();
         _benchmarkRun?.Cancel();
+        _listening?.Cancel();
         _assistant?.Dispose();
         AutomationPage.Stop();
         _flyout?.Close();

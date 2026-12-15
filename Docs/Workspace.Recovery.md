@@ -65,7 +65,7 @@ identify a running window.
 ## Local desktop commands
 
 Open **Commands** from the tray or press **Ctrl+K** in the app. Preview one command, then choose
-**Run**. Use **Identify displays** to check DesktopManager's display numbers. Placement
+**Run** or **Review moves** for restore and undo. Use **Identify displays** to check DesktopManager's display numbers. Placement
 uses the last eligible external window. The preview shows its title and destination.
 
 - `move this window to monitor 3 top right` places it in the top-right quarter.
@@ -78,6 +78,28 @@ uses the last eligible external window. The preview shows its title and destinat
 
 The parser runs locally. Unsupported input stays in the dialog unless you explicitly
 choose **Ask IntelligenceX**.
+
+### Save a command and use voice
+
+Open **My commands** and type a phrase. Type a built-in command or select one with **Choose**. For example, save
+`Back to work` for `restore displays` or `Signing desk` for `monitor five center`.
+Select the saved phrase to preview it, or type the phrase in **Commands**. A restore
+still shows the proposed moves for confirmation. Use **Remove** to forget a phrase.
+
+The app stores up to 64 phrases in `commands.json` in the workspace directory.
+Names ignore case and extra spaces. Use up to 60 letters, numbers and spaces
+with at least one letter. A name cannot replace a built-in command or call another
+saved phrase. This vocabulary does not change the commands IntelligenceX can suggest.
+
+**Listen once** uses Windows PowerShell and the installed local Windows speech
+recognizer. Check microphone access and the recognizer language first. Speak a
+saved phrase or try `monitor three top right`, `center`, `identify displays`,
+`check taskbar` or `preview layout`. Say numbers one through five for placement.
+For other displays, save a phrase for a numbered placement.
+
+The recognizer waits up to five seconds for speech. Choose **Stop listening** or
+close the dialog to cancel. Check the recognized words and the target, then choose
+**Run**. For restore and undo, **Review moves** opens the plan for a separate confirmation. Speech never starts an action or an online request on its own.
 
 ### Preview a suggestion with IntelligenceX
 
@@ -119,6 +141,16 @@ service as the app. Typed placement includes local parsing. The edit test sets a
 reads back the text of the exact control. The two-step test verifies placement
 before editing. These tests run inside the app and exclude UI navigation, user
 confirmation, real application startup, speech and cross-process delays.
+
+Choose **Run cross-app benchmark** to test two separate sample processes on a
+private desktop. Each trial finds both windows by title and process ID, locates
+their editors and checks their identities against handles reported by the samples.
+It reads a city name from the source, adds the trial number and writes the result
+to the destination. It reads both editors again to verify the transfer. The second
+series also places the receiving window before writing and verifies its bounds.
+Times include discovery and cross-process calls. They exclude sample startup,
+speech and model time. These are native sample editors. Browser, Office and other
+application workloads can have different costs.
 
 Choose **Test IntelligenceX** separately to try six fixed English and Polish requests.
 Expand the examples to see the text before sending. The test uses the same optional

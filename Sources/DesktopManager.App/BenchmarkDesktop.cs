@@ -4,30 +4,34 @@ using System.Runtime.InteropServices;
 namespace DesktopManager.App;
 
 // A separate Win32 desktop, never switched to or shared with the user's windows.
-// The thread that owns the test controls performs every action synchronously.
+// All discovery and actions run on the same thread attached to the isolated desktop.
 internal static class BenchmarkDesktop {
     private const uint DesktopReadWriteCreate = 0x0001 | 0x0080 | 0x0002 | 0x0040;
     private const uint Popup = 0x80000000, Child = 0x40000000, Visible = 0x10000000;
 
-    internal static Task Run(Action<nint, nint> measure, CancellationToken token) => Task.Run(() => {
+    internal static Task Run(Action<nint, nint> measure, CancellationToken token) =>
+        Run(_ => {
+            var window = Create("STATIC", Popup | Visible, 0);
+            try {
+                var edit = Create("EDIT", Child | Visible, window);
+                measure(window, edit);
+            } finally {
+                DestroyWindow(window);
+            }
+        }, token);
+
+    internal static Task Run(Action<Guid> measure, CancellationToken token) => Task.Run(() => {
         nint desktop = 0;
         try {
             Exception? failure = null;
             var thread = new Thread(() => {
                 try {
-                    desktop = CreateDesktopW($"DesktopManager-{Guid.NewGuid():N}", 0, 0, 0, DesktopReadWriteCreate, 0);
+                    var id = Guid.NewGuid();
+                    desktop = CreateDesktopW($"DesktopManager-{id:N}", 0, 0, 0, DesktopReadWriteCreate, 0);
                     if (desktop == 0) { throw new Win32Exception(); }
                     if (!SetThreadDesktop(desktop)) { throw new Win32Exception(); }
                     token.ThrowIfCancellationRequested();
-                    WindowDpiContext.Execute(() => {
-                        var window = Create("STATIC", Popup | Visible, 0);
-                        try {
-                            var edit = Create("EDIT", Child | Visible, window);
-                            measure(window, edit);
-                        } finally {
-                            DestroyWindow(window);
-                        }
-                    });
+                    WindowDpiContext.Execute(() => measure(id));
                 } catch (Exception ex) {
                     failure = ex;
                 }

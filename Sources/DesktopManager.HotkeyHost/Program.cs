@@ -7,8 +7,13 @@ internal static class Program {
     private static readonly object OutputSync = new();
     private static readonly Dictionary<int, int> Registrations = new();
 
-    public static int Main() {
+    public static int Main(string[] args) {
         try {
+            if (args is ["--benchmark-window", var id, var role] && Guid.TryParseExact(id, "N", out var desktop)
+                && role is "Source" or "Destination") {
+                return BenchmarkWindow.Serve(desktop, role);
+            }
+            if (args is ["--benchmark-window", ..]) { return 1; }
             _ = LowLevelKeyboardHotkeyService.Instance;
             WriteEvent(new ExternalHotkeyHostEvent { Type = ExternalHotkeyHostEventTypes.Ready });
             RunCommandLoop();

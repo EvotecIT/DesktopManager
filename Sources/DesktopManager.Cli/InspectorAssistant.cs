@@ -8,11 +8,15 @@ internal static class InspectorAssistant {
     // The host receives a constant program. User input travels over stdin only.
     internal const string Speech = """
         $ErrorActionPreference = 'Stop'
+        [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+        $phrases = [Console]::In.ReadToEnd().Split([char]10)
         Add-Type -AssemblyName System.Speech
         $engine = New-Object -TypeName System.Speech.Recognition.SpeechRecognitionEngine
         try {
-            $commands = [System.Speech.Recognition.Choices]::new([string[]]@('preview','highlight','show code','show history'))
+            $commands = [System.Speech.Recognition.Choices]::new([string[]]$phrases)
             $builder = [System.Speech.Recognition.GrammarBuilder]::new($commands)
+            $builder.Culture = $engine.RecognizerInfo.Culture
             $engine.LoadGrammar([System.Speech.Recognition.Grammar]::new($builder))
             $engine.SetInputToDefaultAudioDevice()
             $match = $engine.Recognize([TimeSpan]::FromSeconds(5))
@@ -40,7 +44,19 @@ internal static class InspectorAssistant {
     }
 
     internal static async Task<string> Request(string? instruction, CancellationToken token) {
-        bool voice = instruction == null;
+        return instruction == null
+            ? await Listen(["preview", "highlight", "show code", "show history"], token)
+            : Parse(await Run(instruction, false, token));
+    }
+
+    internal static async Task<string> Listen(string[] phrases, CancellationToken token) {
+        string reply = await Run(string.Join("\n", phrases), true, token);
+        return Array.Find(phrases, phrase => phrase.Equals(reply.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? throw new CommandLineException("No clear match. Try a saved phrase or a listed command.");
+    }
+
+    private static async Task<string> Run(string input, bool voice, CancellationToken token) {
+        token.ThrowIfCancellationRequested();
         string host = voice ? Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe") :
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"PowerShell\7\pwsh.exe");
         string unavailable = voice ? "Windows Speech Recognition unavailable. Check the recognizer and microphone." :
@@ -54,26 +70,35 @@ internal static class InspectorAssistant {
             WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             ArgumentList = { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", voice ? Speech : Agent }
         };
+        if (voice) { start.StandardOutputEncoding = Encoding.UTF8; }
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(voice ? 10 : 60));
         using var child = Process.Start(start) ?? throw new CommandLineException(unavailable);
+        void StopHost() {
+            try {
+                if (!child.HasExited) { child.Kill(entireProcessTree: true); }
+            } catch (Exception) when (limit.IsCancellationRequested) {
+                // A descendant can exit or refuse termination. Keep cancellation callbacks nonthrowing.
+                try { if (!child.HasExited) { child.Kill(); } } catch (Exception) { }
+            }
+        }
+        using var cancel = limit.Token.Register(StopHost);
         try {
             var output = child.StandardOutput.ReadToEndAsync(limit.Token);
             var errors = child.StandardError.BaseStream.CopyToAsync(Stream.Null, limit.Token);
-            if (instruction != null) {
-                await child.StandardInput.WriteAsync(instruction.AsMemory(), limit.Token);
-            }
+            await child.StandardInput.WriteAsync(input.AsMemory(), limit.Token);
             child.StandardInput.Close();
             await child.WaitForExitAsync(limit.Token);
             await errors;
+            limit.Token.ThrowIfCancellationRequested();
             if (child.ExitCode != 0) {
                 throw new CommandLineException(unavailable);
             }
-            return Parse(await output);
+            return await output;
+        } catch (Exception) when (limit.IsCancellationRequested) {
+            throw new OperationCanceledException(limit.Token);
         } finally {
-            if (!child.HasExited) {
-                child.Kill(entireProcessTree: true);
-            }
+            StopHost();
         }
     }
 }
