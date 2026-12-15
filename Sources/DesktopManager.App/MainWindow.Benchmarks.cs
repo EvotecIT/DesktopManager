@@ -168,6 +168,10 @@ public sealed partial class MainWindow {
                     }
                 } catch (OperationCanceledException) when (run.IsCancellationRequested) {
                     if (!closed && !_exitRequested) { status.Text = $"Stopped in {stopped.ElapsedMilliseconds} ms."; }
+                } catch (OperationCanceledException) when (utilities) {
+                    if (!closed && !_exitRequested) {
+                        status.Text = "Windows apps test timed out after 60 seconds. Try again when the PC is less busy.";
+                    }
                 } catch (Exception ex) {
                     if (ex is BenchmarkCleanupException) { AddLog(ex.Message, true); }
                     if (!closed && !_exitRequested) {

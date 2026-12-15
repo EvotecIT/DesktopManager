@@ -49,10 +49,10 @@ internal static class InstalledAppBenchmark {
 
     internal static async Task<List<(string Name, CommandMeasurements Report)>> Run(IProgress<string> progress, CancellationToken token) {
         var results = new List<(string, CommandMeasurements)>();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        var limit = timeout.Token;
         await BenchmarkDesktop.Run(desktop => {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(60));
-            var limit = timeout.Token;
             using var about = new BenchmarkUtility(desktop, false, limit);
             using var map = new BenchmarkUtility(desktop, true, limit);
             var windows = new WindowManager();
@@ -69,7 +69,7 @@ internal static class InstalledAppBenchmark {
                 progress.Report(name);
             }
             limit.ThrowIfCancellationRequested();
-        }, token);
+        }, limit);
         return results;
     }
 
