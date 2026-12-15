@@ -79,13 +79,7 @@ public sealed partial class MainWindow : Window {
             return;
         }
 
-        if (TryBlockRecoveryProfileEdit()) {
-            return;
-        }
-
-        _profile.Enabled = EnabledSwitch.IsOn;
-        SaveProfile();
-        StartRuntime();
+        TrySetHotkeysEnabled(EnabledSwitch.IsOn);
     }
 
     private void StartWithWindowsSwitch_Toggled(object sender, RoutedEventArgs e) {
@@ -486,22 +480,42 @@ public sealed partial class MainWindow : Window {
         }
     }
 
-    private void ToggleHotkeysFromTray() {
-        if (TryBlockRecoveryProfileEdit()) {
-            return;
+    private bool ToggleHotkeysFromTray() {
+        if (!TrySetHotkeysEnabled(!_profile.Enabled)) {
+            return false;
         }
-
-        _profile.Enabled = !_profile.Enabled;
-        _loadingProfile = true;
-        try {
-            EnabledSwitch.IsOn = _profile.Enabled;
-        } finally {
-            _loadingProfile = false;
-        }
-
-        SaveProfile();
-        StartRuntime();
         AddLog(_profile.Enabled ? "Hotkeys enabled from tray." : "Hotkeys disabled from tray.");
+        return true;
+    }
+
+    private bool TrySetHotkeysEnabled(bool enabled) {
+        if (TryBlockRecoveryProfileEdit()) {
+            return false;
+        }
+
+        bool previous = _profile.Enabled;
+        _profile.Enabled = enabled;
+        try {
+            SaveProfile();
+        } catch (Exception ex) {
+            _profile.Enabled = previous;
+            AddLog($"Could not save the hotkey setting. {ex.Message}", true);
+            ValidationInfo.Title = "Hotkey setting was not saved";
+            ValidationInfo.Message = ex.Message;
+            ValidationInfo.IsOpen = true;
+            return false;
+        } finally {
+            _loadingProfile = true;
+            try {
+                EnabledSwitch.IsOn = _profile.Enabled;
+            } finally {
+                _loadingProfile = false;
+            }
+        }
+
+        RefreshProfileWarnings();
+        StartRuntime();
+        return true;
     }
 
     private void ReloadProfileFromTray() {

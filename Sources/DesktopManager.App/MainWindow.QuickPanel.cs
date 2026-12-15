@@ -201,7 +201,13 @@ public sealed partial class MainWindow {
         }
         Add(QuickButton("Apply Rules", "\uE768", () => { ApplyLayoutRules(true); RefreshHistory(); }), 0, 0);
         Add(QuickButton(_profile.Enabled ? "Pause Hotkeys" : "Resume Hotkeys", _profile.Enabled ? "\uE769" : "\uE768",
-            () => { ToggleHotkeysFromTray(); PopulateQuickPanel(); }, 0xFFC64F), 0, 1);
+            () => {
+                if (ToggleHotkeysFromTray()) {
+                    PopulateQuickPanel();
+                } else {
+                    RefreshHistory();
+                }
+            }, 0xFFC64F), 0, 1);
         Add(QuickButton("Open DesktopManager", "\uE7F4", () => Open("Monitors")), 1, 0);
         Add(QuickButton("Diagnostics", "\uE9D9", () => Open("Diagnostics")), 1, 1);
         var rules = QuickButton($"Window Rules    •    {_ruleOptions.Count(r => r.LayoutEnabled && r.IsEnabled)} active",
