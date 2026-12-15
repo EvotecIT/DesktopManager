@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace DesktopManager.Cli;
 
 internal static partial class McpCatalog {
-    public static bool TryCallTool(string name, JsonElement arguments, out object result, out string? error) {
+    public static bool TryCallTool(string name, JsonElement arguments, out object result, out string? error, DesktopClickSession? clickSession = null) {
         try {
             if (TryCallWorkspaceTool(name, arguments, out result)) {
                 error = null;
@@ -124,7 +124,7 @@ internal static partial class McpCatalog {
                     ReadInt(arguments, "width"),
                     ReadInt(arguments, "height"),
                     ReadMutationArtifactOptions(arguments)),
-                "click_window_point" => CallClickWindowPoint(arguments),
+                "click_window_point" => CallClickWindowPoint(arguments, clickSession),
                 "drag_window_points" => CallDragWindowPoints(arguments),
                 "scroll_window_point" => CallScrollWindowPoint(arguments),
                 "focus_window" => DesktopOperations.FocusWindow(ReadWindowCriteria(arguments, true), ReadMutationArtifactOptions(arguments)),
@@ -233,7 +233,7 @@ internal static partial class McpCatalog {
                     ReadOptionalString(arguments, "outputPath")),
                 "screenshot_window" when ReadBool(arguments, "observe") => !string.IsNullOrWhiteSpace(ReadOptionalString(arguments, "targetName"))
                     ? throw new CommandLineException("Observations require a full window without targetName.")
-                    : DesktopOperations.ObserveWindow(ReadWindowCriteria(arguments, true), ReadOptionalString(arguments, "outputPath")),
+                    : DesktopOperations.ObserveWindow(ReadWindowCriteria(arguments, true), ReadOptionalString(arguments, "outputPath"), session: clickSession),
                 "screenshot_window" => string.IsNullOrWhiteSpace(ReadOptionalString(arguments, "targetName"))
                     ? DesktopOperations.CaptureWindowScreenshot(ReadWindowCriteria(arguments, true), ReadOptionalString(arguments, "outputPath"))
                     : DesktopOperations.CaptureWindowTargetScreenshot(ReadWindowCriteria(arguments, true), ReadRequiredString(arguments, "targetName"), ReadOptionalString(arguments, "outputPath")),

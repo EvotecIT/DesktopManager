@@ -5,18 +5,16 @@ using System.Text.Json;
 namespace DesktopManager.Cli;
 
 internal static partial class DesktopOperations {
-    private static readonly DesktopClickSession ClickSession = new();
-
-    internal static ScreenshotResult ObserveWindow(WindowSelectionCriteria criteria, string? outputPath, string? observationFile = null) {
+    internal static ScreenshotResult ObserveWindow(WindowSelectionCriteria criteria, string? outputPath,
+        string? observationFile = null, DesktopClickSession? session = null) {
         return ExecuteCore(() => {
             if (criteria.All) {
                 throw new CommandLineException("An observation requires a single window.");
             }
-            WindowClickObservation observation = ClickSession.Observe(CreateWindowQuery(criteria));
-            ScreenshotResult result = SaveScreenshot(observation.Capture, "observed-window", outputPath);
-            if (observationFile != null) {
-                WriteObservation(observationFile, observation.Baseline);
-            }
+            WindowClickObservation observation = (session ?? new DesktopClickSession()).Observe(CreateWindowQuery(criteria));
+            ScreenshotResult result = observationFile == null
+                ? SaveScreenshot(observation.Capture, "observed-window", outputPath)
+                : WriteObservation(observationFile, observation, outputPath);
             result.ObservationId = observation.ObservationId;
             result.CapturedAtUtc = observation.CapturedAtUtc;
             result.Dpi = observation.Dpi;
@@ -24,9 +22,25 @@ internal static partial class DesktopOperations {
         });
     }
 
-    internal static void WriteObservation(string path, ClickBaseline baseline) {
-        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        JsonSerializer.Serialize(stream, baseline);
+    internal static ScreenshotResult WriteObservation(string path, WindowClickObservation observation, string? outputPath) {
+        string image = DesktopStateStore.ResolveCapturePath("observed-window", outputPath);
+        path = Path.GetFullPath(path);
+        if (string.Equals(image, path, StringComparison.OrdinalIgnoreCase)) {
+            throw new CommandLineException("Use separate paths for the observation file and the PNG.");
+        }
+
+        // Reserve the reference before touching the PNG. An existing reference owns its original image.
+        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try {
+            using (stream) {
+                JsonSerializer.Serialize(stream, observation.Baseline);
+                stream.Flush();
+                return SaveScreenshot(observation.Capture, "observed-window", image);
+            }
+        } catch {
+            File.Delete(path);
+            throw;
+        }
     }
 
     internal static ClickBaseline ReadObservation(string path) {
@@ -42,7 +56,7 @@ internal static partial class DesktopOperations {
     }
 
     internal static WindowClickResult ClickObservedPoint(WindowSelectionCriteria criteria, string? id, string? file,
-        int? x, int? y, string? button, string? mode, bool conflictingOptions) {
+        int? x, int? y, string? button, string? mode, bool conflictingOptions, DesktopClickSession? session = null) {
         if (criteria.All || conflictingOptions || !x.HasValue || !y.HasValue || string.IsNullOrWhiteSpace(id)) {
             throw new CommandLineException("Guarded clicks require an observation ID and integer x/y in the full window screenshot. Do not combine with other targets, activation, client coordinates, verification or artifacts.");
         }
@@ -52,9 +66,8 @@ internal static partial class DesktopOperations {
             "background" => WindowClickMode.Background,
             _ => throw new CommandLineException("Use preview, foreground or background for the click mode.")
         };
-        DesktopClickSession session = ClickSession;
+        session ??= new DesktopClickSession();
         if (file != null) {
-            session = new DesktopClickSession();
             session.Remember(ReadObservation(file));
         }
         return ExecuteCore(() => session.Click(CreateWindowQuery(criteria), id, x.Value, y.Value, policy, ParseMouseButton(button)));

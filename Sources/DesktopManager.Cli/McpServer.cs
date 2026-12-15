@@ -14,9 +14,11 @@ internal sealed class McpServer {
         WriteIndented = false
     };
     private readonly McpSafetyPolicy _safetyPolicy;
+    private readonly DesktopClickSession _clickSession;
 
     public McpServer(McpSafetyPolicy? safetyPolicy = null) {
         _safetyPolicy = safetyPolicy ?? new McpSafetyPolicy(allowMutations: false, allowForegroundInput: false, dryRun: false);
+        _clickSession = new DesktopClickSession(_safetyPolicy.AllowsObservedProcess);
     }
 
     public int Run() {
@@ -202,7 +204,7 @@ internal sealed class McpServer {
             return;
         }
 
-        bool success = McpCatalog.TryCallTool(name, arguments, out object result, out string? error);
+        bool success = McpCatalog.TryCallTool(name, arguments, out object result, out string? error, _clickSession);
         WriteSuccess(output, id, new {
             content = new[] {
                 new {

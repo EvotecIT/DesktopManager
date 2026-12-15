@@ -30,6 +30,9 @@ internal static class ScreenshotCommands {
     private static int Window(CommandLineArguments arguments) {
         string? targetName = arguments.GetOption("target");
         if (arguments.HasFlag("observation-file")) {
+            if (arguments.GetOptions("observation-file").Count != 1 || arguments.GetOption("observation-file") == "true") {
+                throw new CommandLineException("Supply one new path for --observation-file.");
+            }
             if (!string.IsNullOrWhiteSpace(targetName) || arguments.HasFlag("all")) {
                 throw new CommandLineException("Observe a full window without --target or --all.");
             }

@@ -61,6 +61,9 @@ public class ObservedWindowClickTests {
         Assert.AreEqual("observation-unknown", session.Click(query, first.Id, 0, 0).Reason);
         var recent = Record(frame);
         session.Remember(recent);
+        var interrupted = session.Click(query, recent.Id, 0, 0, WindowClickMode.Foreground);
+        Assert.AreEqual("user-input", interrupted.Reason);
+        Assert.IsFalse(interrupted.PointerPositioned);
         Assert.AreEqual("outside-window", session.Click(query, recent.Id, 2, 0).Reason);
         WindowClickResult refused = session.Click(query, recent.Id, 0, 0, WindowClickMode.Background);
         Assert.AreEqual("foreground-required", refused.Reason);
@@ -75,19 +78,50 @@ public class ObservedWindowClickTests {
         try {
             var frame = new DesktopFrame(7, 5, new byte[140]);
             ClickBaseline baseline = Record(frame);
-            DesktopOperations.WriteObservation(path, baseline);
+            baseline.LastInputTick = 123;
+            var observation = new WindowClickObservation(new DesktopCapture { Frame = frame }, baseline);
+            DesktopOperations.WriteObservation(path, observation, path + ".png");
             ClickBaseline restored = DesktopOperations.ReadObservation(path);
             Assert.AreEqual(baseline.Id, restored.Id);
+            Assert.AreEqual(123u, restored.LastInputTick);
             Assert.IsNull(restored.CompareWindow(baseline));
             Assert.IsTrue(restored.Matches(frame, 0, 0));
-            Assert.ThrowsExactly<IOException>(() => DesktopOperations.WriteObservation(path, baseline));
+            File.WriteAllText(path + ".png", "original");
+            Assert.ThrowsExactly<IOException>(() => DesktopOperations.WriteObservation(path, observation, path + ".png"));
+            Assert.AreEqual("original", File.ReadAllText(path + ".png"));
+            Assert.ThrowsExactly<CommandLineException>(() => DesktopOperations.WriteObservation(path + ".png", observation, path + ".jpg"));
             var click = DesktopOperations.ClickObservedPoint(new WindowSelectionCriteria(), "different", path, 0, 0, null, null, false);
             Assert.AreEqual("observation-unknown", click.Reason);
             File.WriteAllText(path, "{}");
             Assert.ThrowsExactly<CommandLineException>(() => DesktopOperations.ReadObservation(path));
         } finally {
             File.Delete(path);
+            File.Delete(path + ".png");
         }
+    }
+
+    [TestMethod]
+    public void CliClickRefusesMisplacedPreviewBeforeLegacyResolution() {
+        var args = CommandLineArguments.Parse(new[] { "window", "click", "--handle", "invalid", "--x", "1", "--y", "2", "-mode", "preview" });
+        var error = Assert.ThrowsExactly<CommandLineException>(() => WindowCommands.Run("click", args));
+        StringAssert.Contains(error.Message, "positional");
+    }
+
+    [TestMethod]
+    public void McpChecksActualProcessInAdditionToTheSelectors() {
+        var policy = new McpSafetyPolicy(true, true, false, new[] { "editor" }, new[] { "*-blocked" });
+        var session = new DesktopClickSession(policy.AllowsObservedProcess);
+        var baseline = Record(new DesktopFrame(1, 1, new byte[4]));
+        baseline.ProcessName = "editor-helper";
+        session.Remember(baseline);
+        var arguments = JsonSerializer.SerializeToElement(new {
+            observationId = baseline.Id, mode = "foreground", processName = "editor", x = 0, y = 0
+        });
+        Assert.AreEqual(McpToolSafetyDecisionKind.Allow, policy.EvaluateToolCall("click_window_point", arguments).Kind);
+        Assert.IsFalse(McpCatalog.TryCallTool("click_window_point", arguments, out _, out string? reason, session));
+        Assert.AreEqual("process-blocked", reason);
+        Assert.IsTrue(policy.AllowsObservedProcess("Editor"));
+        Assert.IsFalse(new McpSafetyPolicy(true, true, false, new[] { "editor*" }, new[] { "*-blocked" }).AllowsObservedProcess("editor-blocked"));
     }
 
     [TestMethod]

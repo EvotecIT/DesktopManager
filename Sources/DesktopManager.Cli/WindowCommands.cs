@@ -211,20 +211,31 @@ internal static class WindowCommands {
         return WriteWindowMutationResult(arguments, DesktopOperations.FocusWindow(CreateCriteria(arguments, includeEmptyDefault: true), CreateArtifactOptions(arguments)));
     }
 
+    private static readonly HashSet<string> ClickFlags = new(StringComparer.OrdinalIgnoreCase) {
+        "active", "include-hidden", "exclude-cloaked", "exclude-owned", "include-empty", "all",
+        "ocr-contains", "activate", "client-area", "json", "capture-before", "capture-after", "verify",
+        "wait-visual-change", "visual-client-area"
+    };
+
     private static readonly HashSet<string> ClickOptions = new(StringComparer.OrdinalIgnoreCase) {
-        "title", "process", "class", "pid", "handle", "active", "include-hidden", "exclude-cloaked", "exclude-owned", "include-empty", "all",
-        "target", "visual-baseline", "ocr-text", "ocr-contains", "ocr-target", "ocr-language",
+        "title", "process", "class", "pid", "handle",
+        "target", "visual-baseline", "ocr-text", "ocr-target", "ocr-language",
         "baseline-max-average-difference", "baseline-difference-threshold", "baseline-scan-step",
-        "x", "y", "x-ratio", "y-ratio", "button", "activate", "client-area", "json",
-        "capture-before", "capture-after", "artifact-directory", "verify", "verify-tolerance-px",
-        "wait-visual-change", "visual-target", "visual-client-area", "visual-timeout-ms", "visual-interval-ms",
+        "x", "y", "x-ratio", "y-ratio", "button", "artifact-directory", "verify-tolerance-px",
+        "visual-target", "visual-timeout-ms", "visual-interval-ms",
         "minimum-changed-ratio", "difference-threshold", "observation-file", "observation-id", "mode"
     };
 
     private static int Click(CommandLineArguments arguments) {
         // A misspelled guard must never turn a preview into an ordinary physical click.
+        if (arguments.GetCommandPart(2) != null) {
+            throw new CommandLineException("Unexpected positional argument for window click. Use --mode preview with both observation options.");
+        }
         foreach (string option in arguments.OptionNames) {
-            if (!ClickOptions.Contains(option) || arguments.GetOptions(option).Count != 1) {
+            bool valid = ClickFlags.Contains(option)
+                ? string.Equals(arguments.GetOption(option), "true", StringComparison.OrdinalIgnoreCase)
+                : ClickOptions.Contains(option);
+            if (!valid || arguments.GetOptions(option).Count != 1) {
                 throw new CommandLineException($"Unknown or repeated click option '--{option}'. Separate options and values with spaces.");
             }
         }

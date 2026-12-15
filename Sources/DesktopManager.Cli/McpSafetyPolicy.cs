@@ -177,6 +177,11 @@ internal sealed class McpSafetyPolicy {
         return McpToolSafetyDecision.Allow();
     }
 
+    internal bool AllowsObservedProcess(string name) =>
+        !HasProcessFilters || (!string.IsNullOrWhiteSpace(name) &&
+            !MatchesAnyPattern(name, DeniedProcessPatterns) &&
+            (AllowedProcessPatterns.Count == 0 || MatchesAnyPattern(name, AllowedProcessPatterns)));
+
     private string BuildProcessScopeInstructions() {
         if (!HasProcessFilters) {
             return "No process allow/deny filters are active for this session.";

@@ -288,7 +288,7 @@ if ($LASTEXITCODE -eq 0) {
 
 Choose integer coordinates in the original full-window PNG. Both the file and ID are required. The CLI refuses an existing observation file. Remove the files after use. Expiry prevents reuse after 30 seconds and does not delete the files.
 
-Only `--mode foreground` sends physical input for an observed point. It requires the observed window to already be foreground. `--mode background` refuses physical input. For session lifetime, outcome meanings, checks and limitations see [Guard a click with a screenshot](DesktopManager.Mcp.md#guard-a-click-with-a-screenshot).
+Only `--mode foreground` sends physical input for an observed point. It requires the observed window to already be foreground and no new input since capture. Run both commands from one script for a physical click. Typing a second command changes the Windows input timestamp. `--mode background` refuses physical input. For session lifetime, outcome meanings, checks and limitations see [Guard a click with a screenshot](DesktopManager.Mcp.md#guard-a-click-with-a-screenshot).
 
 ## Screenshot-Assisted Target Flow
 

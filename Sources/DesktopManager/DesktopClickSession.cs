@@ -13,6 +13,15 @@ public sealed class DesktopClickSession {
     private readonly Queue<ClickBaseline> _history = new();
     private readonly DesktopAutomationService _automation = new();
 
+    private readonly Func<string, bool>? _allowProcess;
+
+    /// <summary>Creates an isolated observation history.</summary>
+    public DesktopClickSession() { }
+
+    internal DesktopClickSession(Func<string, bool> allowProcess) {
+        _allowProcess = allowProcess;
+    }
+
     /// <summary>Captures exactly one window without desktop fallback. Observations expire after 30 seconds.</summary>
     public WindowClickObservation Observe(WindowQueryOptions query) {
         return WindowDpiContext.Execute(() => {
@@ -22,6 +31,9 @@ public sealed class DesktopClickSession {
             }
             IntPtr handle = windows[0].Handle;
             ClickBaseline baseline = GuardedPointer.Describe(handle);
+            if (_allowProcess != null && !_allowProcess(baseline.ProcessName)) {
+                throw new InvalidOperationException("The selected process is outside the observation policy.");
+            }
             DesktopCapture capture = _automation.CaptureWindow(handle, new WindowCaptureOptions());
             if (capture.IsDarkCapture != false || capture.CapturedScreenBounds != baseline.Bounds ||
                 baseline.CompareWindow(GuardedPointer.Describe(handle)) != null) {
@@ -68,6 +80,9 @@ public sealed class DesktopClickSession {
             if (baseline.IsExpired(DateTime.UtcNow)) {
                 return result.Reject("observation-expired");
             }
+            if (_allowProcess != null && !_allowProcess(baseline.ProcessName)) {
+                return result.Reject("process-blocked");
+            }
             if (x < 0 || y < 0 || x >= baseline.Bounds.Width || y >= baseline.Bounds.Height) {
                 return result.Reject("outside-window");
             }
@@ -85,6 +100,9 @@ public sealed class DesktopClickSession {
     private WindowClickResult Execute(WindowQueryOptions query, ClickBaseline baseline, int x, int y,
         WindowClickMode mode, MouseButton button, WindowClickResult result, Stopwatch timer) {
         uint input = DesktopSessionService.GetLastInputTick();
+        if (mode == WindowClickMode.Foreground && baseline.LastInputTick != input) {
+            return result.Reject("user-input", "interrupted");
+        }
         IntPtr handle = new(baseline.Handle);
         if (query.Handle.HasValue && query.Handle.Value != handle) {
             return result.Reject("window-changed");

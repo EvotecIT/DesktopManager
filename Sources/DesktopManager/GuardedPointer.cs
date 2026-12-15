@@ -13,6 +13,7 @@ internal static class GuardedPointer {
 
     internal static ClickBaseline Describe(IntPtr handle) {
         DateTime capturedAt = DateTime.UtcNow;
+        uint input = DesktopSessionService.GetLastInputTick();
         uint thread = MonitorNativeMethods.GetWindowThreadProcessId(handle, out uint pid);
         if (thread == 0 || pid == 0 || !MonitorNativeMethods.IsWindowVisible(handle) ||
             MonitorNativeMethods.IsIconic(handle) || !MonitorNativeMethods.IsWindowEnabled(handle) ||
@@ -23,8 +24,10 @@ internal static class GuardedPointer {
         using var process = Process.GetProcessById(checked((int)pid));
         return new ClickBaseline {
             CapturedAtUtc = capturedAt,
+            LastInputTick = input,
             Handle = handle.ToInt64(),
             ProcessId = pid,
+            ProcessName = process.ProcessName,
             ThreadId = thread,
             ProcessStartUtcTicks = process.StartTime.ToUniversalTime().Ticks,
             Bounds = Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom),
@@ -37,11 +40,24 @@ internal static class GuardedPointer {
         return hit != IntPtr.Zero && MonitorNativeMethods.GetAncestor(hit, MonitorNativeMethods.GA_ROOT) == handle;
     }
 
+    private static bool IsIdle(IntPtr handle, uint input) {
+        var info = new MonitorNativeMethods.GUITHREADINFO { cbSize = Marshal.SizeOf<MonitorNativeMethods.GUITHREADINFO>() };
+        if (!MonitorNativeMethods.GetGUIThreadInfo(0, ref info) || info.hwndActive != handle ||
+            info.hwndCapture != IntPtr.Zero || info.hwndMenuOwner != IntPtr.Zero || info.hwndMoveSize != IntPtr.Zero) {
+            return false;
+        }
+        const int middleButton = 4, extraButton1 = 5, extraButton2 = 6;
+        foreach (int key in new[] { MonitorNativeMethods.VK_LBUTTON, MonitorNativeMethods.VK_RBUTTON, middleButton, extraButton1, extraButton2 }) {
+            if ((MonitorNativeMethods.GetAsyncKeyState(key) & 0x8000) != 0) {
+                return false;
+            }
+        }
+        return NativeSessionTypingEnvironment.Instance.GetHeldModifiers().Count == 0 &&
+            DesktopSessionService.GetLastInputTick() == input;
+    }
+
     internal static WindowClickResult Dispatch(IntPtr handle, int x, int y, MouseButton button, uint input, WindowClickResult result) {
-        if ((MonitorNativeMethods.GetAsyncKeyState(MonitorNativeMethods.VK_LBUTTON) & 0x8000) != 0 ||
-            (MonitorNativeMethods.GetAsyncKeyState(MonitorNativeMethods.VK_RBUTTON) & 0x8000) != 0 ||
-            NativeSessionTypingEnvironment.Instance.GetHeldModifiers().Count != 0 ||
-            DesktopSessionService.GetLastInputTick() != input) {
+        if (!IsIdle(handle, input)) {
             return result.Reject("user-input", "interrupted");
         }
         if (!MonitorNativeMethods.SetCursorPos(x, y)) {
@@ -50,7 +66,7 @@ internal static class GuardedPointer {
         result.PointerPositioned = true;
         if (MonitorNativeMethods.GetForegroundWindow() != handle || !HitsWindow(handle, x, y) ||
             !MonitorNativeMethods.GetCursorPos(out var cursor) || cursor.x != x || cursor.y != y ||
-            DesktopSessionService.GetLastInputTick() != input) {
+            !IsIdle(handle, input)) {
             return result.Reject("input-changed", "interrupted");
         }
 

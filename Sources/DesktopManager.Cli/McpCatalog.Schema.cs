@@ -182,7 +182,7 @@ internal static partial class McpCatalog {
     internal static bool IsNonPhysicalObservedClick(JsonElement arguments) =>
         ReadOptionalString(arguments, "mode")?.ToLowerInvariant() is null or "preview" or "background";
 
-    private static object CallClickWindowPoint(JsonElement arguments) {
+    private static object CallClickWindowPoint(JsonElement arguments, DesktopClickSession? clickSession) {
         WindowSelectionCriteria criteria = ReadWindowCriteria(arguments, true);
         // Reject unknown/duplicate keys before choosing between guarded and legacy input.
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -201,7 +201,7 @@ internal static partial class McpCatalog {
                 TryReadProperty(arguments, "targetName", out _) || TryReadProperty(arguments, "visualBaselineName", out _) ||
                 TryReadProperty(arguments, "ocrText", out _) || TryReadProperty(arguments, "xRatio", out _) ||
                 TryReadProperty(arguments, "yRatio", out _) || ReadBool(arguments, "activate") ||
-                ReadBool(arguments, "clientArea") || ReadMutationArtifactOptions(arguments) != null);
+                ReadBool(arguments, "clientArea") || ReadMutationArtifactOptions(arguments) != null, clickSession);
         }
         string? visualBaselineName = ReadOptionalString(arguments, "visualBaselineName");
         if (!string.IsNullOrWhiteSpace(visualBaselineName)) {

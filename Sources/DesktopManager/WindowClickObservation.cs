@@ -31,7 +31,9 @@ internal sealed class ClickBaseline {
     public DateTime CapturedAtUtc { get; set; }
     public long Handle { get; set; }
     public uint ProcessId { get; set; }
+    internal string ProcessName { get; set; } = string.Empty;
     public uint ThreadId { get; set; }
+    public uint? LastInputTick { get; set; }
     public long ProcessStartUtcTicks { get; set; }
     public Rectangle Bounds { get; set; }
     public uint Dpi { get; set; }
