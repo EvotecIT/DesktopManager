@@ -39,7 +39,7 @@ public sealed partial class MainWindow {
         if (_commandOpen) { return; }
         _commandOpen = true;
         try {
-            using var assistant = _assistant = new DesktopCommandAssistant();
+            var assistant = new DesktopCommandAssistant();
             using var lifetime = new CancellationTokenSource();
             var token = lifetime.Token;
             var target = LiveTarget();
@@ -59,7 +59,7 @@ public sealed partial class MainWindow {
                 Child = new StackPanel { Spacing = 4, Children = { heading, preview } }
             };
             var content = new StackPanel { Spacing = 12, Children = { input, card, busy, examples, note, ask } };
-            var dialog = _commandsDialog = new ContentDialog {
+            var dialog = new ContentDialog {
                 XamlRoot = Shell.XamlRoot, Title = "Desktop commands", Content = content,
                 RequestedTheme = Shell.ActualTheme, DefaultButton = ContentDialogButton.Primary,
                 PrimaryButtonText = "Run", CloseButtonText = "Cancel", IsPrimaryButtonEnabled = false
@@ -152,7 +152,16 @@ public sealed partial class MainWindow {
             dialog.Closing += (_, _) => lifetime.Cancel();
             dialog.Opened += (_, _) => input.Focus(FocusState.Programmatic);
             UpdatePreview();
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || command == null || _exitRequested) { return; }
+            ContentDialogResult choice;
+            // A restore or undo can open another confirmation. End the host before that wait.
+            using (assistant) {
+                _assistant = assistant;
+                _commandsDialog = dialog;
+                choice = await dialog.ShowAsync();
+            }
+            _commandsDialog = null;
+            _assistant = null;
+            if (choice != ContentDialogResult.Primary || command == null || _exitRequested) { return; }
             DisplayRecoverySession.RequireUnlocked();
             switch (command.Kind) {
                 case DesktopCommandKind.CheckTaskbar:
