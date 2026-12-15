@@ -16,6 +16,8 @@ public sealed class DesktopControlActionResult {
     public string? Reason { get; internal set; }
     /// <summary>Specific foreground or input condition that stopped delivery, when available.</summary>
     public string? InterruptionReason { get; internal set; }
+    /// <summary>One or more modifier releases could not be confirmed after a key sequence was interrupted.</summary>
+    public bool ModifierReleaseFailed { get; internal set; }
     /// <summary>Whether direct control interaction is supported.</summary>
     public bool SupportsBackground { get; internal set; }
     /// <summary>Time taken to resolve and validate the request.</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using System.Windows.Forms;
@@ -111,6 +112,18 @@ public class ControlWatchTests {
         Assert.IsTrue(stopped.MoveNext());
         Assert.AreEqual("cancelled", stopped.Current.Kind);
 
+        // Simulate Windows reusing the numeric handle between samples. Deliver
+        // the real destruction notification while all metadata still matches.
+        using var reused = service.WatchControl(selector, 5000, 1000).GetEnumerator();
+        Assert.IsTrue(reused.MoveNext());
+        Assert.AreEqual("resolved", reused.Current.Kind);
+        NotifyWinEvent(MonitorNativeMethods.EVENT_OBJECT_DESTROY, editor.Handle, 0, 0);
+        editor.Text = "replacement";
+        Assert.IsTrue(reused.MoveNext());
+        Assert.AreEqual("target-lost", reused.Current.Reason);
+        Assert.IsNull(reused.Current.State);
+        Assert.IsFalse(reused.MoveNext());
+
         using var lost = service.WatchControl(selector, 2000, 25).GetEnumerator();
         Assert.IsTrue(lost.MoveNext());
         editor.Dispose();
@@ -118,6 +131,69 @@ public class ControlWatchTests {
         Assert.AreEqual("target-lost", lost.Current.Reason);
         Assert.IsFalse(lost.MoveNext());
     }
+
+    [TestMethod]
+    [TestCategory("UITest")]
+    public void DelayedConsumerDistinguishesLossDuringAndAfterTheWatch() {
+        TestHelper.RequireOwnedWindowMutationTests();
+        var editor = new TextBox();
+        using var harness = WinFormsWindowHarness.Create("Delayed watch", form => form.Controls.Add(editor));
+        var service = new DesktopAutomationService();
+        var selector = new DesktopControlSelector(harness.Window.Handle, editor.Handle);
+        using var early = service.WatchControl(selector, 500, 25).GetEnumerator();
+        using var late = service.WatchControl(selector, 50, 25).GetEnumerator();
+        Assert.IsTrue(late.MoveNext());
+        Assert.AreEqual("resolved", late.Current.Kind);
+        Thread.Sleep(100);
+        Assert.IsTrue(early.MoveNext());
+        Assert.AreEqual("resolved", early.Current.Kind);
+        NotifyWinEvent(MonitorNativeMethods.EVENT_OBJECT_DESTROY, editor.Handle, 0, 0);
+        // Model a pipeline that holds the initial result past both deadlines.
+        Thread.Sleep(600);
+        Assert.IsTrue(early.MoveNext());
+        Assert.AreEqual("target-lost", early.Current.Reason);
+        Assert.IsTrue(late.MoveNext());
+        Assert.AreEqual("duration", late.Current.Reason);
+    }
+
+    [TestMethod]
+    [TestCategory("UITest")]
+    public void QueuedWindowEventsCannotBeAcknowledgedWhileTheHandlerIsBlocked() {
+        TestHelper.RequireOwnedWindowMutationTests();
+        using var harness = WinFormsWindowHarness.Create("Delayed event");
+        using var entered = new ManualResetEvent(false);
+        using var release = new ManualResetEvent(false);
+        using var received = new ManualResetEvent(false);
+        uint queuedTick = 0;
+        var editor = new TextBox();
+        harness.Form.Controls.Add(editor);
+        IntPtr child = editor.Handle;
+        using var watcher = new WindowEventWatcher(WindowEventKinds.Destroyed, false, harness.Window.ProcessId, (_, change) => {
+            if (change.Handle == harness.Window.Handle) {
+                entered.Set();
+                release.WaitOne(3000);
+            } else if (change.Handle == child) {
+                queuedTick = change.EventTick;
+                received.Set();
+            }
+        });
+        Assert.IsTrue(watcher.Synchronize(1000));
+        uint deadline;
+        try {
+            NotifyWinEvent(MonitorNativeMethods.EVENT_OBJECT_DESTROY, harness.Window.Handle, 0, 0);
+            Assert.IsTrue(entered.WaitOne(1000));
+            NotifyWinEvent(MonitorNativeMethods.EVENT_OBJECT_DESTROY, child, 0, 0);
+            deadline = unchecked((uint)Environment.TickCount + 50u);
+            Assert.IsFalse(watcher.Synchronize(150));
+        } finally {
+            release.Set();
+        }
+        Assert.IsTrue(received.WaitOne(1000));
+        Assert.IsTrue(unchecked((int)(queuedTick - deadline)) < 0, "Use generation time even when delivery is late.");
+    }
+
+    [DllImport("user32.dll")]
+    private static extern void NotifyWinEvent(uint eventType, IntPtr window, int objectId, int childId);
 
 #if NET10_0_OR_GREATER
     [TestMethod]

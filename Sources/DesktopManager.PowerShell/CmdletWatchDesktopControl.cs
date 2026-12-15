@@ -20,16 +20,19 @@ public sealed class CmdletWatchDesktopControl : DesktopControlSelectorCommand {
 
     /// <para type="description">Observation time after resolution in milliseconds, from 1 to 60000.</para>
     [Parameter]
+    [PSDefaultValue(Value = 5000)]
     [ValidateRange(1, 60000)]
     public int DurationMilliseconds { get; set; } = 5000;
 
     /// <para type="description">Polling interval in milliseconds, from 25 to 5000.</para>
     [Parameter]
+    [PSDefaultValue(Value = 100)]
     [ValidateRange(25, 5000)]
     public int IntervalMilliseconds { get; set; } = 100;
 
     /// <para type="description">Maximum change records to emit, from 1 to 64. Excludes initial and terminal records.</para>
     [Parameter]
+    [PSDefaultValue(Value = 16)]
     [ValidateRange(1, 64)]
     public int MaxChanges { get; set; } = 16;
 

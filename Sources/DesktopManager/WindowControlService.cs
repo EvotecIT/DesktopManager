@@ -354,7 +354,8 @@ public static partial class WindowControlService {
     public static void SendKeys(WindowControlInfo control, params VirtualKey[] keys) =>
         SendKeysCore(control, keys, null);
 
-    internal static void SendKeysCore(WindowControlInfo control, VirtualKey[] keys, Action? beforeMessage) {
+    internal static void SendKeysCore(WindowControlInfo control, VirtualKey[] keys, Action? beforeMessage,
+        Action? onModifierReleaseFailure = null) {
         if (control == null) {
             throw new ArgumentNullException(nameof(control));
         }
@@ -373,8 +374,10 @@ public static partial class WindowControlService {
             try {
                 beforeMessage?.Invoke();
             } catch {
-                // A refused chord still needs the matching key-up messages.
-                ReleaseHeldModifiers(control.Handle, heldModifiers);
+                // Try every remaining key-up without replacing the original interruption.
+                if (!TryReleaseHeldModifiers(control.Handle, heldModifiers)) {
+                    onModifierReleaseFailure?.Invoke();
+                }
                 throw;
             }
         }
@@ -497,11 +500,19 @@ public static partial class WindowControlService {
     }
 
     private static void ReleaseHeldModifiers(IntPtr handle, List<VirtualKey> heldModifiers) {
+        if (!TryReleaseHeldModifiers(handle, heldModifiers)) {
+            throw new NativeOperationOutcomeUnknownException("Modifier key-up", MessageTimeoutMilliseconds);
+        }
+    }
+
+    private static bool TryReleaseHeldModifiers(IntPtr handle, List<VirtualKey> heldModifiers) {
+        bool released = true;
         for (int index = heldModifiers.Count - 1; index >= 0; index--) {
-            SendMessageWithTimeout(handle, MonitorNativeMethods.WM_KEYUP, (uint)heldModifiers[index], 0);
+            released &= TrySendMessageWithTimeout(handle, MonitorNativeMethods.WM_KEYUP, (uint)heldModifiers[index], 0);
         }
 
         heldModifiers.Clear();
+        return released;
     }
 
     private static void FlushPrintableBuffer(IntPtr handle, StringBuilder printableBuffer, Action? beforeMessage) {

@@ -195,7 +195,7 @@ public sealed partial class DesktopAutomationService {
                             }
                             checkForeground();
                             started = true;
-                        });
+                        }, onModifierReleaseFailure: () => result.ModifierReleaseFailed = true);
                     } catch (ControlActionRefusal refusal) when (started) {
                         result.InterruptionReason = refusal.InterruptionReason ?? refusal.Message;
                         result.Finish("outcome-unknown", "key-sequence-interrupted");

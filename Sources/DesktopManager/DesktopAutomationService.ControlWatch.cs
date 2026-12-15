@@ -12,7 +12,7 @@ public sealed partial class DesktopAutomationService {
     public DesktopControlUpdate ResolveControl(DesktopControlSelector selector) => ResolveControl(selector, null);
 
     internal DesktopControlUpdate ResolveControl(DesktopControlSelector selector, Func<string, bool>? allowProcess) =>
-        WatchControl(selector, 5000, 100, 1, default, allowProcess).First();
+        WatchControl(selector, 5000, 100, 1, default, allowProcess, trackLifetime: false).First();
 
     /// <summary>Yields the initial state, changed fields and one terminal record for a pinned control.</summary>
     /// <remarks>The observation period starts after resolution. Stop enumerating or cancel to end the watch early.
@@ -22,7 +22,8 @@ public sealed partial class DesktopAutomationService {
         WatchControl(selector, durationMilliseconds, intervalMilliseconds, maxChanges, cancellationToken, null);
 
     internal IEnumerable<DesktopControlUpdate> WatchControl(DesktopControlSelector selector, int durationMilliseconds,
-        int intervalMilliseconds, int maxChanges, CancellationToken cancellationToken, Func<string, bool>? allowProcess) {
+        int intervalMilliseconds, int maxChanges, CancellationToken cancellationToken, Func<string, bool>? allowProcess,
+        bool trackLifetime = true) {
         if (selector == null) {
             throw new ArgumentNullException(nameof(selector));
         }
@@ -35,11 +36,11 @@ public sealed partial class DesktopAutomationService {
         if (maxChanges is < 1 or > 64) {
             throw new ArgumentOutOfRangeException(nameof(maxChanges));
         }
-        return ObserveExactControl(selector, durationMilliseconds, intervalMilliseconds, maxChanges, cancellationToken, allowProcess);
+        return ObserveExactControl(selector, durationMilliseconds, intervalMilliseconds, maxChanges, cancellationToken, allowProcess, trackLifetime);
     }
 
     private IEnumerable<DesktopControlUpdate> ObserveExactControl(DesktopControlSelector selector, int duration,
-        int interval, int limit, CancellationToken token, Func<string, bool>? allowProcess) {
+        int interval, int limit, CancellationToken token, Func<string, bool>? allowProcess, bool trackLifetime) {
         var clock = Stopwatch.StartNew();
         DesktopControlUpdate End(string kind, string reason) => new(kind, clock.ElapsedMilliseconds, reason: reason);
         if (!selector.IsValid || token.IsCancellationRequested) {
@@ -47,6 +48,8 @@ public sealed partial class DesktopAutomationService {
             yield break;
         }
 
+        using var signal = new AutoResetEvent(false);
+        NativeControlLifetime? lifetime = null;
         Process? owner = null;
         WindowInfo? window = null;
         WindowControlInfo? control = null;
@@ -62,7 +65,15 @@ public sealed partial class DesktopAutomationService {
                     if (allowProcess != null && !allowProcess(owner.ProcessName)) {
                         failure = "process-blocked";
                     } else {
+                        // Start before reading native metadata. A reused HWND may have the
+                        // same class, dialog ID and owner as its predecessor.
+                        if (trackLifetime && selector.ControlHandle != IntPtr.Zero) {
+                            lifetime = new NativeControlLifetime(window, selector.ControlHandle, signal);
+                        }
                         control = ResolveExactControl(window, selector, InitialBudget);
+                        if (trackLifetime && lifetime == null && control != null && control.Handle != IntPtr.Zero) {
+                            lifetime = new NativeControlLifetime(window, control.Handle, signal);
+                        }
                     }
                 }
             } catch (Exception ex) when (IsObservationFailure(ex)) {
@@ -78,14 +89,19 @@ public sealed partial class DesktopAutomationService {
             }
 
             var previous = SamplePinnedControl(window, control, owner, InitialBudget, out string? fingerprint);
-            if (token.IsCancellationRequested || previous == null) {
+            bool synchronized = lifetime == null || lifetime.Synchronize(InitialBudget());
+            if (lifetime?.Destroyed == true && !token.IsCancellationRequested) {
+                yield return End("unavailable", "target-lost");
+                yield break;
+            }
+            if (token.IsCancellationRequested || previous == null || !synchronized) {
                 yield return token.IsCancellationRequested ? End("cancelled", "cancelled") : End("unavailable", "observation-unavailable");
                 yield break;
             }
+            uint deadline = unchecked((uint)Environment.TickCount + (uint)duration);
             var watch = Stopwatch.StartNew();
             yield return new DesktopControlUpdate("resolved", clock.ElapsedMilliseconds, previous);
 
-            using var signal = new AutoResetEvent(false);
             using var registration = token.Register(() => signal.Set());
             int Remaining() => token.IsCancellationRequested ? 0 : GetRemainingProviderTimeout(watch, duration);
             IDisposable? subscription = null;
@@ -103,16 +119,32 @@ public sealed partial class DesktopAutomationService {
                     if (Remaining() <= 0) {
                         break;
                     }
+                    if (lifetime?.Destroyed == true) {
+                        break;
+                    }
                     var current = SamplePinnedControl(window, control, owner, Remaining, out string? nextFingerprint);
                     if (Remaining() <= 0) {
                         break;
                     }
-                    if (current == null) {
+                    if (current == null || lifetime?.Destroyed == true) {
                         yield return End("unavailable", "target-lost");
                         yield break;
                     }
                     var changes = current.ChangesSince(previous, nextFingerprint != fingerprint);
                     if (changes.Count > 0) {
+                        if (lifetime != null) {
+                            bool caughtUp = lifetime.Synchronize(Remaining());
+                            if (token.IsCancellationRequested || lifetime.Destroyed) {
+                                break;
+                            }
+                            if (!caughtUp) {
+                                yield return End("unavailable", "observation-unavailable");
+                                yield break;
+                            }
+                            if (Remaining() <= 0) {
+                                break;
+                            }
+                        }
                         previous = current;
                         fingerprint = nextFingerprint;
                         limit--;
@@ -122,11 +154,22 @@ public sealed partial class DesktopAutomationService {
             } finally {
                 DisposeAutomationChangeSubscription(subscription, Remaining);
             }
-            yield return token.IsCancellationRequested
-                ? End("cancelled", "cancelled")
-                : End("completed", limit == 0 ? "change-limit" : "duration");
+            // A slow consumer, provider or hook thread may run past the deadline.
+            // Drain queued notifications before declaring a normal duration expiry.
+            bool drained = token.IsCancellationRequested || limit == 0 || lifetime == null ||
+                lifetime.Destroyed || lifetime.Synchronize();
+            if (token.IsCancellationRequested) {
+                yield return End("cancelled", "cancelled");
+            } else if (limit > 0 && lifetime?.DestroyedBefore(deadline) == true) {
+                yield return End("unavailable", "target-lost");
+            } else if (!drained) {
+                yield return End("unavailable", "observation-unavailable");
+            } else {
+                yield return End("completed", limit == 0 ? "change-limit" : "duration");
+            }
         } finally {
             owner?.Dispose();
+            lifetime?.Dispose();
         }
     }
 

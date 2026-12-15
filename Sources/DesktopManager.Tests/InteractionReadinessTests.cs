@@ -85,6 +85,21 @@ public class InteractionReadinessTests {
                 }
             }));
         Assert.AreEqual("intact", editor.Text);
+
+        // Losing the recipient makes both cleanup key-ups fail. The caller
+        // still needs the original reason the chord was interrupted.
+        var interruption = new OperationCanceledException("focus lost");
+        bool releaseFailed = false;
+        int previousDowns = editor.KeyDownCount;
+        var thrown = Assert.ThrowsExactly<OperationCanceledException>(() => WindowControlService.SendKeysCore(
+            target, new[] { VirtualKey.VK_CONTROL, VirtualKey.VK_SHIFT, VirtualKey.VK_A }, () => {
+                if (editor.KeyDownCount == previousDowns + 2) {
+                    editor.Dispose();
+                    throw interruption;
+                }
+            }, onModifierReleaseFailure: () => releaseFailed = true));
+        Assert.AreSame(interruption, thrown);
+        Assert.IsTrue(releaseFailed);
     }
 
     private sealed class MessageEditor : TextBox {

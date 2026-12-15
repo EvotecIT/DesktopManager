@@ -287,7 +287,7 @@ The report contains `Ready`, the first blocking `Reason` and a `Recommendation`.
 
 For example, `menu-active` means the user has a menu open. Wait for it to close and take a fresh observation. A held Escape key, pressed mouse button, held modifier, move or resize, pointer capture, or new input during the check can also interrupt delivery. Guarded clicks and verified foreground actions expose the specific blocker in `InterruptionReason` alongside the existing `Reason`.
 
-The diagnostic samples current state without changing focus, moving the pointer or sending input. It cannot certify a click point, a control or an earlier screenshot. Each action checks again before delivery. If a foreground key sequence stops after sending a message, the outcome is `outcome-unknown` with reason `key-sequence-interrupted`. Inspect the control before retrying because some keys may have taken effect. Background control actions still require direct provider support and never acquire focus as a fallback.
+The diagnostic samples current state without changing focus, moving the pointer or sending input. It cannot certify a click point, a control or an earlier screenshot. Each action checks again before delivery. If a foreground key sequence stops after sending a message, the outcome is `outcome-unknown` with reason `key-sequence-interrupted`. If a modifier release could not be confirmed, `ModifierReleaseFailed` is true and `InterruptionReason` still reports the original blocker. Inspect the control before retrying because some keys may have taken effect. Background control actions still require direct provider support and never acquire focus as a fallback.
 
 ## Resolve a control and watch it change
 
@@ -303,7 +303,7 @@ The first `resolved` record contains the control identity, current state and dir
 
 A watch emits `changed` records only for different samples. `ChangedProperties` lists the fields and `State` provides the new values. A `Text` change means two consecutive complete, unrestricted values differed. No text or fingerprint is returned. If text becomes unavailable or truncated, look for a change to `CanCompareText` instead. A watch samples state and may miss transitions between reads.
 
-The watch ends with `completed` and a reason of `duration` or `change-limit`. A lost or ambiguous target ends the watch with `unavailable` and a nonzero exit code. The watch stays on the original control. Resolve again to follow a replacement.
+The watch ends with `completed` and a reason of `duration` or `change-limit`. A lost or ambiguous target ends the watch with `unavailable` and a nonzero exit code. For a native control, the watch listens for destruction of the control and its parent window. A destruction notification ends the watch with `target-lost` even if the same handle is still present. Resolve again to follow a replacement.
 
 - The duration starts after initial resolution. It defaults to 5000 ms and accepts 1–60000.
 - The polling interval defaults to 100 ms and accepts 25–5000. UI Automation events can trigger earlier samples for controls without native handles.

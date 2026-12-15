@@ -61,7 +61,7 @@ Possible values:
 
 Required: False
 Position: named
-Default value: None
+Default value: 5000
 Accept pipeline input: False
 Accept wildcard characters: False
 ```
@@ -93,7 +93,7 @@ Possible values:
 
 Required: False
 Position: named
-Default value: None
+Default value: 100
 Accept pipeline input: False
 Accept wildcard characters: False
 ```
@@ -109,7 +109,7 @@ Possible values:
 
 Required: False
 Position: named
-Default value: None
+Default value: 16
 Accept pipeline input: False
 Accept wildcard characters: False
 ```
