@@ -51,6 +51,10 @@ public sealed partial class MainWindow : Window {
         StartRuntime();
         _targetTimer = DispatcherQueue.CreateTimer();
         InitializeShell();
+        WorkspacePanel.PreferenceSaveFailed += error => {
+            LastSettingsError.Text = $"Last automatic restore settings error   {error.Message}";
+            LastSettingsError.Visibility = Visibility.Visible;
+        };
         WorkspacePanel.StartRuntime();
     }
 

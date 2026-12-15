@@ -70,6 +70,11 @@ public sealed partial class MainWindow {
             }
         };
         AppWindow.Closing += (_, e) => {
+            if (!e.Cancel && DeferTaskbarExit()) {
+                e.Cancel = true;
+                _exitRequested = false;
+                return;
+            }
             if (!e.Cancel && !AutomationPage.CanClose()) {
                 e.Cancel = true;
                 _exitRequested = false;
@@ -80,6 +85,7 @@ public sealed partial class MainWindow {
 
     private void DisposeShell() {
         _targetTimer.Stop();
+        _assistant?.Dispose();
         AutomationPage.Stop();
         _flyout?.Close();
     }

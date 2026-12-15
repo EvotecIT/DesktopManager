@@ -232,8 +232,7 @@ Expected behavior:
 ## Display disconnect recovery
 
 [Display recovery and local commands](Workspace.Recovery.md#when-you-turn-some-monitors-off)
-cover the current tray workflow and its limits. The following scenarios guide hardware
-qualification and further work on taskbar diagnostics.
+cover the current tray workflow and its limits. The [taskbar check](Workspace.Recovery.md#when-the-window-is-on-the-right-display-but-the-button-is-elsewhere) compares the reported thumbnail with Windows settings. Physical disconnect and Explorer behavior still need hardware qualification.
 
 A workstation starts with five displays. Four are powered off while the session stays active. When the displays return, Windows may have moved every window to the remaining screen. A window may also return to the correct screen while its running app button stays on another taskbar.
 
@@ -261,7 +260,7 @@ Exercise five to one to five displays, staggered reconnects, unchanged logical t
 **Diagnostics** includes a repeatable local command parser benchmark. Placement records elapsed
 time through verification. End-to-end voice, model and cross-app timing remain open.
 
-Keep common placement and recovery commands local. Use the same typed operations and verification for buttons, shortcuts and approved plans. For unfamiliar language, evaluate a persistent, optional IntelligenceX connection that produces a constrained plan. Resolve targets locally, show a preview and require explicit permission before changing the desktop. Keep sensitive prompts and unrelated screen content out of the model input.
+Keep common placement and recovery commands local. Use the same typed operations and verification for buttons, shortcuts and approved plans. For unfamiliar wording, [Ask IntelligenceX](Workspace.Recovery.md#preview-a-suggestion-with-intelligencex) keeps an optional host open for the command dialog and suggests one action at a time. Resolve targets locally, show a preview and require explicit permission before changing the desktop. Keep sensitive prompts and unrelated screen content out of the model input.
 
 Measure cold and warm runs separately. Record end of speech or text submission to first feedback, plan readiness, verified completion and stop latency. Report median, 95th percentile, success rate and wrong-target count. Compare the same task from the tray, a local command and the assistant. Test single-window placement, multi-window recovery after displays settle and a novel cross-app request separately. A placement timing alone does not measure voice or general computer use.
 

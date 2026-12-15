@@ -8,6 +8,9 @@
         <Grid.Resources>
             <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#1266B7"/>
             <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#0E579F"/>
+            <Style x:Key="ConfirmAction" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            </Style>
             <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#1266B7"/>
             <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#0E579F"/>
             <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="White"/>
@@ -57,7 +60,7 @@
                     <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="9">
                         <Ellipse Width="9" Height="9" Fill="#3BB45B"/>
                         <TextBlock VerticalAlignment="Center" Text="Running"/>
-                        <Button Click="OpenCommands" Content="Commands" ToolTipService.ToolTip="Run a local desktop command (Ctrl+K)">
+                        <Button Click="OpenCommands" Content="Commands" ToolTipService.ToolTip="Preview a desktop command (Ctrl+K)">
                             <Button.KeyboardAccelerators>
                                 <KeyboardAccelerator Key="K" Modifiers="Control"/>
                             </Button.KeyboardAccelerators>
@@ -184,6 +187,7 @@
                                     <Button HorizontalAlignment="Stretch" Content="Maximize" Click="PlaceActive" Tag="Maximize"/>
                                     <Button Grid.Column="1" HorizontalAlignment="Stretch" Content="Restore" Click="PlaceActive" Tag="Restore"/>
                                 </Grid>
+                                <Button HorizontalAlignment="Stretch" Content="Check taskbar" Click="CheckTaskbar"/>
                                 <Button HorizontalAlignment="Stretch" Content="Inspect controls" Click="InspectActive"/>
                                 <TextBlock x:Name="DashboardStatus" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             </StackPanel>
@@ -539,6 +543,8 @@
                             <TextBlock Text="Local commands" FontSize="16" FontWeight="SemiBold"/>
                             <TextBlock Text="Check command recognition and timing without moving windows." TextWrapping="Wrap"/>
                             <Button Content="Measure local parsing" Click="MeasureParsing"/>
+                            <TextBlock x:Name="AssistantTiming" TextWrapping="Wrap" Visibility="Collapsed"/>
+                            <TextBlock x:Name="LastSettingsError" TextWrapping="Wrap" Visibility="Collapsed" IsTextSelectionEnabled="True"/>
                             <TextBlock x:Name="ParsingResults" TextWrapping="Wrap" Visibility="Collapsed" IsTextSelectionEnabled="True"/>
                         </StackPanel>
                     <Grid Grid.Row="1" RowSpacing="8">

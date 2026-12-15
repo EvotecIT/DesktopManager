@@ -139,7 +139,7 @@ internal sealed partial class DisplayMap : Grid {
         };
         bool small = strip || height < 38 || width < 50;
         if (strip) {
-            var title = new TextBlock { Text = width >= 155 ? $"{tile.Label} · {tile.Resolution}" : tile.Label,
+            var title = new TextBlock { Text = _compact ? tile.Resolution : width >= 155 ? $"{tile.Label} · {tile.Resolution}" : tile.Label,
                 Foreground = text, FontSize = width < 110 ? 10 : 11, Margin = new Thickness(height >= 28 ? 30 : 24, 0, 2, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             layout.Children.Add(title);
