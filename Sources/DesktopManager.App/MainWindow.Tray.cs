@@ -95,6 +95,10 @@ public sealed partial class MainWindow {
     }
 
     private IntPtr TrayWindowProc(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam) {
+        // WM_DISPLAYCHANGE and changes to the work area are hints. Ignore unrelated peripheral changes.
+        if (message == 0x007E || (message == 0x001A && wParam == (IntPtr)0x002F)) {
+            WorkspacePanel.DisplayChanged();
+        }
         if (message == TrayCallbackMessage) {
             int eventId = lParam.ToInt32();
             if (eventId == WM_LBUTTONUP) {

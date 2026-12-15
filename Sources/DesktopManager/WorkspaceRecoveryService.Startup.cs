@@ -48,10 +48,14 @@ public sealed partial class WorkspaceRecoveryService {
     /// Returns false without replacing the previous file when the snapshot is incomplete.
     /// </summary>
     public bool TrySaveAutomatic(string path, WorkspaceCaptureOptions? options = null) {
-        WindowLayout layout = Capture(options);
+        return TryWriteAutomatic(path, Capture(options));
+    }
+
+    internal static bool TryWriteAutomatic(string path, WindowLayout layout) {
         if (layout.Windows.Count == 0 || layout.CaptureWarnings.Count != 0) { return false; }
         if (File.Exists(path)) {
             WindowLayout previous = Read(path);
+            if (layout.DisplayLayoutKey != previous.DisplayLayoutKey) { return false; }
             if (layout.Windows.Count < previous.Windows.Count) { return false; }
             if (previous.Desktops.Count > 0 && layout.Desktops.Count == 0) { return false; }
         }

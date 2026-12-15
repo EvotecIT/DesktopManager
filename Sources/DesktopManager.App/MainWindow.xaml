@@ -57,6 +57,11 @@
                     <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="9">
                         <Ellipse Width="9" Height="9" Fill="#3BB45B"/>
                         <TextBlock VerticalAlignment="Center" Text="Running"/>
+                        <Button Click="OpenCommands" Content="Commands" ToolTipService.ToolTip="Run a local desktop command (Ctrl+K)">
+                            <Button.KeyboardAccelerators>
+                                <KeyboardAccelerator Key="K" Modifiers="Control"/>
+                            </Button.KeyboardAccelerators>
+                        </Button>
                         <Button Background="Transparent" BorderThickness="0" AutomationProperties.Name="More actions">
                             <FontIcon Glyph="&#xE712;" FontSize="16"/>
                             <Button.Flyout>

@@ -9,6 +9,8 @@ public sealed class WorkspaceRecoverySettings {
     public bool RestoreOnStartup { get; set; }
     /// <summary>Gets or sets whether a running app should capture periodically after successful startup recovery or explicit capture.</summary>
     public bool AutoCapture { get; set; }
+    /// <summary>Gets or sets whether to recover verified displaced windows when the remembered displays return.</summary>
+    public bool RestoreOnReconnect { get; set; }
     /// <summary>Gets or sets whether capture includes the experimental virtual desktop state.</summary>
     public bool IncludeVirtualDesktops { get; set; }
     /// <summary>Gets or sets whether capture includes Explorer filesystem folders.</summary>

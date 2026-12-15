@@ -217,6 +217,9 @@ public class Monitor {
         return _monitorService.GetMonitorDisplayMode(DeviceId);
     }
 
+    // Call only on a fresh enumeration. Looking up the same device ID again enumerates every display.
+    internal MonitorDisplayMode ReadSnapshotMode() => _monitorService.GetMonitorDisplayMode(this);
+
     /// <summary>Applies resolution, refresh rate, and orientation as one display-mode request.</summary>
     /// <param name="mode">The explicit display mode to apply.</param>
     public void SetDisplayMode(MonitorDisplayMode mode) {

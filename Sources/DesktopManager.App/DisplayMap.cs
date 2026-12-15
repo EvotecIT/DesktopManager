@@ -24,7 +24,7 @@ internal sealed record DisplayTile(MonitorTopologyItem Item, MonitorPosition Bou
             var dpi = snapshots.FirstOrDefault(s => s.DeviceName == monitor.DeviceName)?.DpiX;
             int? hz = null;
             try {
-                hz = monitor.GetDisplayMode().RefreshRate;
+                hz = monitor.ReadSnapshotMode().RefreshRate;
             } catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception) {
                 // A virtual display may have no reported mode.
             }
