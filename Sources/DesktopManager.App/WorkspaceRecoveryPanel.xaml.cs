@@ -23,15 +23,17 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
     public WorkspaceRecoveryPanel() {
         InitializeComponent();
         try {
+            // Commands can use approved aliases even when the active workspace cannot load.
+            _catalog = WorkspaceCatalog.Load(Root);
+        } catch (Exception ex) {
+            _catalog = WorkspaceCatalog.Empty;
+            _catalogFailed = true;
+            CatalogButton.IsEnabled = false;
+            ShowStatus("The app catalog could not be loaded. Custom launches are unavailable. " + ex.Message, InfoBarSeverity.Warning);
+        }
+
+        try {
             ApplyProfiles(WorkspaceProfiles.Load(Root), persist: false);
-            try {
-                _catalog = WorkspaceCatalog.Load(Root);
-            } catch (Exception ex) {
-                _catalog = WorkspaceCatalog.Empty;
-                _catalogFailed = true;
-                CatalogButton.IsEnabled = false;
-                ShowStatus("The app catalog could not be loaded. Custom launches are unavailable. " + ex.Message, InfoBarSeverity.Warning);
-            }
         } catch (Exception ex) {
             _settingsFailed = true;
             IsEnabled = false;

@@ -187,12 +187,7 @@ public sealed class WindowPlacementService {
             return ResolveCurrentMonitor(window);
         }
 
-        List<Monitor> monitors = connectedMonitors
-            .OrderBy(monitor => monitor.PositionTop)
-            .ThenBy(monitor => monitor.PositionLeft)
-            .ToList();
-
-        if (monitors.Count == 0) {
+        if (connectedMonitors.Count == 0) {
             throw new InvalidOperationException("No connected monitors were found.");
         }
 
@@ -200,7 +195,7 @@ public sealed class WindowPlacementService {
             WindowMonitorTargetKind.TopLeft or
                 WindowMonitorTargetKind.TopRight or
                 WindowMonitorTargetKind.BottomLeft or
-                WindowMonitorTargetKind.BottomRight => ResolveCornerMonitor(monitors, request.MonitorTarget),
+                WindowMonitorTargetKind.BottomRight => ResolveCornerMonitor(connectedMonitors, request.MonitorTarget),
             _ => ResolveCurrentMonitor(window)
         };
     }
@@ -210,23 +205,19 @@ public sealed class WindowPlacementService {
             throw new InvalidOperationException("No connected monitors were found.");
         }
 
+        var rows = GroupMonitorRows(monitors);
+        bool top = target is WindowMonitorTargetKind.TopLeft or WindowMonitorTargetKind.TopRight;
+        var row = top ? rows[0] : rows[rows.Count - 1];
+
+        // A tall display can bridge two stacked rows. At the top, use the display
+        // that ends first as the reference. At the bottom, use the one starting last.
+        var reference = top ? row.OrderBy(m => m.PositionBottom).First() : row.OrderByDescending(m => m.PositionTop).First();
+        var edge = row.Where(m => m == reference || MonitorTopologySnapshot.VerticallyOverlaps(m, reference));
         return target switch {
-            WindowMonitorTargetKind.TopLeft => monitors
-                .OrderBy(monitor => monitor.PositionTop)
-                .ThenBy(monitor => monitor.PositionLeft)
-                .First(),
-            WindowMonitorTargetKind.TopRight => monitors
-                .OrderBy(monitor => monitor.PositionTop)
-                .ThenByDescending(monitor => monitor.PositionRight)
-                .First(),
-            WindowMonitorTargetKind.BottomLeft => monitors
-                .OrderByDescending(monitor => monitor.PositionBottom)
-                .ThenBy(monitor => monitor.PositionLeft)
-                .First(),
-            WindowMonitorTargetKind.BottomRight => monitors
-                .OrderByDescending(monitor => monitor.PositionBottom)
-                .ThenByDescending(monitor => monitor.PositionRight)
-                .First(),
+            WindowMonitorTargetKind.TopLeft or WindowMonitorTargetKind.BottomLeft =>
+                edge.First(),
+            WindowMonitorTargetKind.TopRight or WindowMonitorTargetKind.BottomRight =>
+                edge.OrderByDescending(monitor => monitor.PositionRight).First(),
             _ => throw new ArgumentOutOfRangeException(nameof(target), target, "Unsupported corner monitor target.")
         };
     }
