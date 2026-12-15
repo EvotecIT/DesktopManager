@@ -131,7 +131,7 @@ public sealed partial class MainWindow {
                         });
                         var result = await AssistantBenchmark.Run(host, progress, run.Token);
                         run.Token.ThrowIfCancellationRequested();
-                        report.Content = BenchmarkTable([("IntelligenceX", result)], true);
+                        report.Content = BenchmarkTable(new[] { (Name: "IntelligenceX", Report: result) }, true);
                         status.Text = "Time from request to parsed reply in milliseconds. First includes PowerShell startup. Warm times count correct replies only.";
                     } else {
                         var progress = new Progress<string>(value => {
