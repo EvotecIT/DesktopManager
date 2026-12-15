@@ -106,9 +106,11 @@ internal sealed partial class DisplayMap : Grid {
         var text = _compact ? Brush(0xF5F7FC) : Brush(0x203144);
         var layout = new Grid();
         bool inset = _compact || (height < 110 && width < 220);
-        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 3,
+        // Reserve the same space below every title for the optional Primary line.
+        bool full = !_compact && height >= 130;
+        var info = new StackPanel { VerticalAlignment = full ? VerticalAlignment.Top : VerticalAlignment.Center, Spacing = 3,
             HorizontalAlignment = _compact ? HorizontalAlignment.Left : HorizontalAlignment.Center,
-            Margin = inset ? new Thickness(32, 0, 2, 0) : new Thickness(2) };
+            Margin = inset ? new Thickness(32, 0, 2, 0) : new Thickness(2, full ? (height - 100) / 2 : 2, 2, 2) };
         void Line(string value, double size, SolidColorBrush ink, bool bold = false) {
             info.Children.Add(new TextBlock { Text = value, FontSize = size, Foreground = ink,
                 TextAlignment = _compact ? TextAlignment.Left : TextAlignment.Center,
@@ -124,7 +126,7 @@ internal sealed partial class DisplayMap : Grid {
             if (height >= (_compact ? 70 : 100)) {
                 Line(_compact ? tile.Position + (tile.Item.Monitor.IsPrimary ? " • Primary" : "") : "Scale " + tile.ScaleText, _compact ? 11 : 13, text);
             }
-            if (!_compact && height >= 130 && tile.Item.Monitor.IsPrimary) {
+            if (full && tile.Item.Monitor.IsPrimary) {
                 Line("☆  Primary", 12, text, true);
             }
             layout.Children.Add(info);
@@ -137,15 +139,18 @@ internal sealed partial class DisplayMap : Grid {
         };
         bool small = strip || height < 38 || width < 50;
         if (strip) {
-            var title = new TextBlock { Text = width >= 155 ? $"{tile.Label} · {tile.Resolution}" : tile.Resolution,
-                Foreground = text, FontSize = width < 110 ? 10 : 11, Margin = new Thickness(height >= 28 ? 26 : 22, 0, 1, 0),
+            var title = new TextBlock { Text = width >= 155 ? $"{tile.Label} · {tile.Resolution}" : tile.Label,
+                Foreground = text, FontSize = width < 110 ? 10 : 11, Margin = new Thickness(height >= 28 ? 30 : 24, 0, 2, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             layout.Children.Add(title);
         }
         double badge = Math.Clamp(Math.Min(width, height) - 6, 12, 22);
-        var button = new Button { Content = tile.Number.ToString(), Foreground = _compact ? Brush(0x102032) : Brush(0xFFFFFF),
-            Background = accent, BorderThickness = new Thickness(0), Padding = new Thickness(0), Width = badge, Height = badge, MinWidth = 0, MinHeight = 0,
-            FontSize = badge < 16 ? 10 : 12, Margin = new Thickness(small ? 0 : inset ? 5 : 9),
+        // On very short strips a filled badge would touch the selection border.
+        bool inline = strip && height < 26;
+        var button = new Button { Content = tile.Number.ToString(), Foreground = inline ? accent : _compact ? Brush(0x102032) : Brush(0xFFFFFF),
+            Background = inline ? Brush(0, 0) : accent, BorderThickness = new Thickness(0), Padding = new Thickness(0), Width = badge, Height = badge, MinWidth = 0, MinHeight = 0,
+            FontSize = badge < 16 ? 10 : 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Margin = strip ? new Thickness(3, 0, 0, 0) : new Thickness(small ? 0 : inset ? 5 : 9),
             HorizontalAlignment = small && !strip ? HorizontalAlignment.Center : HorizontalAlignment.Left,
             VerticalAlignment = small ? VerticalAlignment.Center : VerticalAlignment.Top };
         AutomationProperties.SetName(button, $"Select display {tile.Number}, {tile.Label}");

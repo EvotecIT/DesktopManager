@@ -25,9 +25,9 @@
             <Button x:Name="SampleSave" Grid.Column="2" AutomationProperties.AutomationId="SampleSave" Click="SaveSample" Content="Save" Style="{StaticResource AccentButtonStyle}" Background="#1266B7" Foreground="White"/>
             <Button x:Name="Reset" Grid.Column="3" Content="Reset" Click="ResetSample"/>
         </Grid>
-        <Grid Grid.Row="2" x:Name="Workspace" ColumnSpacing="14">
+        <Grid Grid.Row="2" ColumnSpacing="14">
             <Grid.ColumnDefinitions><ColumnDefinition Width="32*"/><ColumnDefinition Width="68*"/></Grid.ColumnDefinitions>
-            <Grid Padding="16" Background="White" CornerRadius="7" RowSpacing="12" BorderBrush="#D9DFE9" BorderThickness="1">
+            <Grid x:Name="TargetPanel" Padding="16" Background="White" CornerRadius="7" RowSpacing="12" BorderBrush="#D9DFE9" BorderThickness="1">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
@@ -58,7 +58,7 @@
                     <SelectorBarItem Text="Assistant"/>
                     <SelectorBarItem Text="History"/>
                 </SelectorBar>
-                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Visible">
+                <ScrollViewer x:Name="PaneContent" Grid.Row="3" VerticalScrollBarVisibility="Visible">
                     <StackPanel Margin="0,6,16,6">
                         <StackPanel x:Name="ActionPane" Spacing="12">
                             <ComboBox x:Name="Operation" Header="Operation" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="Configure">
@@ -74,7 +74,6 @@
                                 </ComboBox>
                             </Grid>
                             <TextBox x:Name="Expected" Header="Expected text" Visibility="Collapsed"/>
-                            <TextBlock Text="Preview checks the selector and expected state. Run sends one action and verifies the result." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         </StackPanel>
                         <StackPanel x:Name="CodePane" Visibility="Collapsed" Spacing="12">
                             <ComboBox x:Name="CodeLanguage" AutomationProperties.Name="Language" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="Generate">
@@ -109,20 +108,17 @@
                         <ListView x:Name="History" Visibility="Collapsed" SelectionMode="None"/>
                     </StackPanel>
                 </ScrollViewer>
-                <Grid Grid.Row="4" x:Name="ActionBar" ColumnSpacing="10">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="PreviewButton" Content="Preview" Click="Preview" Style="{StaticResource AccentButtonStyle}" Background="#1266B7" Foreground="White"/>
-                        <Button x:Name="ApplyButton" Content="Run in background" IsEnabled="False" Click="Apply"/>
+                <Grid Grid.Row="4" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel x:Name="ActionBar" Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="PreviewButton" Content="Preview" ToolTipService.ToolTip="Check the selector and expected state without sending an action." Click="Preview" Style="{StaticResource AccentButtonStyle}" Background="#1266B7" Foreground="White"/>
+                        <Button x:Name="ApplyButton" Content="Run in background" ToolTipService.ToolTip="Send one action and verify the result." IsEnabled="False" Click="Apply"/>
                     </StackPanel>
-                    <TextBlock Grid.Column="1" x:Name="RunHint" Text="Turn on Allow background actions to run." FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" x:Name="StopButton" Content="Stop" IsEnabled="False" Click="Cancel"/>
+                    <TextBlock Grid.Column="2" x:Name="RunHint" Text="Turn on Allow background actions to run." FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
                 </Grid>
             </Grid>
         </Grid>
-        <Grid Grid.Row="3" ColumnSpacing="12">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold"/>
-            <Button Grid.Column="1" x:Name="StopButton" Content="Stop" IsEnabled="False" Click="Cancel"/>
-        </Grid>
+        <TextBlock Grid.Row="3" x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold"/>
     </Grid>
 </UserControl>

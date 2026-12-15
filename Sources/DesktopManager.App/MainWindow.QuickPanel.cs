@@ -177,10 +177,9 @@ public sealed partial class MainWindow {
         move.RowDefinitions.Add(new RowDefinition());
         string[] names = ["Top Left", "Top Right", "Bottom Left", "Bottom Right", "Center", "Maximize"];
         string[] glyphs = ["↖", "↗", "↙", "↘", "◎", "\uE740"];
-        uint[] colors = [0x58B2FF, 0x91D468, 0xCA93FF, 0xFFAD4C, 0xDEE7F1, 0xDEE7F1];
         for (int i = 0; i < names.Length; i++) {
             string name = names[i];
-            var button = QuickButton(name, glyphs[i], () => Move(name), colors[i]);
+            var button = QuickButton(name, glyphs[i], () => Move(name), 0xDEE7F1);
             button.Height = 42;
             Grid.SetRow(button, i / 3);
             Grid.SetColumn(button, i % 3);

@@ -96,17 +96,24 @@ public sealed partial class AutomationPanel : UserControl {
     }
 
     private void ChangeMode(object sender, RoutedEventArgs args) {
-        if (ApplyButton != null && RunSteps != null) {
+        if (RunHint != null && RunSteps != null) {
             ApplyButton.IsEnabled = RunSteps.IsEnabled = AllowActions.IsOn;
-            RunHint.Visibility = AllowActions.IsOn ? Visibility.Collapsed : Visibility.Visible;
+            UpdateActionBar();
         }
     }
 
+    private void UpdateActionBar() {
+        ActionBar.Visibility = Pane == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RunHint.Visibility = Pane == 0 && !AllowActions.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        StopButton.Visibility = Pane == 0 || _active != null ? Visibility.Visible : Visibility.Collapsed;
+        StopButton.IsEnabled = _active != null;
+    }
+
     private void SelectPane(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) {
-        if (History == null || ActionBar == null) {
+        if (History == null || RunHint == null) {
             return;
         }
-        ActionBar.Visibility = Pane == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateActionBar();
         FrameworkElement[] panes = [ActionPane, CodePane, WorkflowPane, AssistantPane, History];
         for (int i = 0; i < panes.Length; i++) {
             panes[i].Visibility = i == Pane ? Visibility.Visible : Visibility.Collapsed;
@@ -115,15 +122,23 @@ public sealed partial class AutomationPanel : UserControl {
             Generate(null, new RoutedEventArgs());
         }
     }
+
+    private void UpdateWorkState() {
+        bool idle = _active == null;
+        InspectMode.IsEnabled = DemoMode.IsEnabled = AllowActions.IsEnabled = idle;
+        Elements.IsEnabled = Pages.IsEnabled = idle;
+        TargetPanel.IsHitTestVisible = PaneContent.IsHitTestVisible = ActionBar.IsHitTestVisible = idle;
+        WindowList.IsEnabled = idle && !_demo;
+        UpdateActionBar();
+    }
+
     private async void Work(Func<Task> action) {
         if (_active != null) {
             return;
         }
         using var operation = new CancellationTokenSource();
         _active = operation;
-        InspectMode.IsEnabled = DemoMode.IsEnabled = AllowActions.IsEnabled = Elements.IsEnabled = Pages.IsEnabled = Workspace.IsHitTestVisible = false;
-        WindowList.IsEnabled = false;
-        StopButton.IsEnabled = true;
+        UpdateWorkState();
         Status.Text = "Working…";
         try {
             await action();
@@ -133,9 +148,7 @@ public sealed partial class AutomationPanel : UserControl {
             Report(ex is CommandLineException ? ex.Message : "Operation unavailable. Refresh the target and check permissions.");
         } finally {
             _active = null;
-            StopButton.IsEnabled = false;
-            InspectMode.IsEnabled = DemoMode.IsEnabled = AllowActions.IsEnabled = Elements.IsEnabled = Pages.IsEnabled = Workspace.IsHitTestVisible = true;
-            WindowList.IsEnabled = !_demo;
+            UpdateWorkState();
             if (_pendingTarget is { } next) {
                 _pendingTarget = null;
                 ActivateInspector(next);
