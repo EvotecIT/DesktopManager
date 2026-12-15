@@ -7,6 +7,7 @@ namespace DesktopManager.App;
 public sealed partial class MainWindow {
     private bool _commandOpen;
     private ContentDialog? _commandsDialog;
+    private CancellationTokenSource? _listening;
     private DesktopCommandAssistant? _assistant;
 
     private static string DescribePlacement(string title, DisplayTile display, string position) {
@@ -46,6 +47,13 @@ public sealed partial class MainWindow {
             if (target != null && !DisplayRecoverySession.EligibleTarget(target)) { target = null; }
             var displays = DisplayTile.Read(_monitors);
             var input = new TextBox { Header = "Command", PlaceholderText = "Move this window to monitor 3 top right", MaxLength = 256 };
+            var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
+            var custom = LoadCommands(warning);
+            var manage = new Button { Content = "My commands", IsEnabled = !warning.IsOpen };
+            var listen = new Button { Content = "Listen once" };
+            const string guidance = "Listen once uses your microphone locally. Start within 5 seconds. Try “monitor three top right” or a saved phrase.";
+            var voiceHelp = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = guidance };
+            var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { listen, manage } };
             var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             var ask = new Button { Content = "Ask IntelligenceX", IsEnabled = false };
             var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
@@ -58,27 +66,33 @@ public sealed partial class MainWindow {
                 Background = DisplayMap.Brush(0x1266B7, 18),
                 Child = new StackPanel { Spacing = 4, Children = { heading, preview } }
             };
-            var content = new StackPanel { Spacing = 12, Children = { input, card, busy, examples, note, ask } };
+            var content = new StackPanel { Spacing = 12, Children = { input, toolbar, voiceHelp, warning, card, busy, examples, note, ask } };
             var dialog = new ContentDialog {
-                XamlRoot = Shell.XamlRoot, Title = "Desktop commands", Content = content,
+                XamlRoot = Shell.XamlRoot, Title = "Desktop commands", Content = new ScrollViewer { Content = content, MaxHeight = 460 },
                 RequestedTheme = Shell.ActualTheme, DefaultButton = ContentDialogButton.Primary,
                 PrimaryButtonText = "Run", CloseButtonText = "Cancel", IsPrimaryButtonEnabled = false
             };
             StyleConfirmation(dialog);
             LocalDesktopCommand? command = null;
             DisplayTile? destination = null;
+            var main = dialog.Content;
+            string? transcript = null;
             void UpdatePreview(LocalDesktopCommand? suggestion = null) {
-                command = suggestion ?? LocalDesktopCommand.Parse(input.Text);
+                bool spoken = transcript != null && transcript == input.Text;
+                var mapped = custom.Lookup(input.Text);
+                command = suggestion ?? LocalDesktopCommand.Parse(mapped ?? input.Text);
                 ask.IsEnabled = command == null && !string.IsNullOrWhiteSpace(input.Text) && !input.Text.Any(char.IsControl);
                 bool suggested = suggestion != null;
-                // Keep model suggestions out of the default Enter path.
-                dialog.DefaultButton = suggested ? ContentDialogButton.None : ContentDialogButton.Primary;
+                // Keep voice and model suggestions out of the default Enter path.
+                dialog.DefaultButton = suggested || spoken ? ContentDialogButton.None : ContentDialogButton.Primary;
                 dialog.PrimaryButtonText = suggested ? "Apply suggestion" : "Run";
-                heading.Text = suggested ? "IntelligenceX suggestion" : command != null ? "Local preview" :
+                heading.Text = suggested ? "IntelligenceX suggestion" : spoken ? "Voice preview" : mapped != null ? "Saved command" : command != null ? "Local preview" :
                     string.IsNullOrWhiteSpace(input.Text) ? "Getting started" : "No local match";
-                ask.Visibility = suggested ? Visibility.Collapsed : Visibility.Visible;
+                ask.Visibility = suggested || spoken || mapped != null ? Visibility.Collapsed : Visibility.Visible;
                 examples.Visibility = command == null ? Visibility.Visible : Visibility.Collapsed;
-                note.Text = suggested ? "Edit the command to discard this suggestion and start again."
+                note.Text = mapped != null ? $"Runs “{mapped}” locally. Check the preview and choose Run."
+                    : spoken ? "Check what Windows heard before choosing Run."
+                    : suggested ? "Edit the command to discard this suggestion and start again."
                     : command != null ? "This command runs locally. No need to ask IntelligenceX."
                     : ask.IsEnabled ? "Ask IntelligenceX sends your command to ChatGPT. Leave out private information."
                     : "Enter a command to check it locally before asking IntelligenceX.";
@@ -109,11 +123,86 @@ public sealed partial class MainWindow {
             }
             bool waiting = false;
             input.TextChanged += (_, _) => {
-                if (!waiting) { UpdatePreview(); }
+                if (!waiting) {
+                    if (input.Text != transcript) { transcript = null; }
+                    voiceHelp.Text = guidance;
+                    UpdatePreview();
+                }
+            };
+            manage.Click += (_, _) => {
+                if (waiting || token.IsCancellationRequested) { return; }
+                dialog.Title = "My commands";
+                dialog.IsPrimaryButtonEnabled = false;
+                dialog.PrimaryButtonText = "";
+                dialog.DefaultButton = ContentDialogButton.None;
+                dialog.CloseButtonText = "Close commands";
+                command = null;
+                dialog.Content = CommandEditor(custom, input.Text, (saved, selection) => {
+                    custom = saved;
+                    dialog.Title = "Desktop commands";
+                    dialog.Content = main;
+                    dialog.CloseButtonText = "Cancel";
+                    if (selection != null) {
+                        input.Text = selection;
+                        transcript = null;
+                    }
+                    UpdatePreview();
+                    input.Focus(FocusState.Programmatic);
+                });
+            };
+            listen.Click += async (_, _) => {
+                if (_listening != null) {
+                    _listening.Cancel();
+                    return;
+                }
+                if (waiting || token.IsCancellationRequested) { return; }
+                using var capture = CancellationTokenSource.CreateLinkedTokenSource(token);
+                _listening = capture;
+                waiting = true;
+                command = null;
+                dialog.DefaultButton = ContentDialogButton.None;
+                dialog.IsPrimaryButtonEnabled = false;
+                ask.IsEnabled = manage.IsEnabled = false;
+                input.IsReadOnly = true;
+                listen.Content = "Stop listening";
+                heading.Text = "Listening locally";
+                preview.Text = "Say one command. You can review it before running.";
+                note.Text = "Audio stays on this PC.";
+                busy.Visibility = Visibility.Visible;
+                busy.IsIndeterminate = true;
+                voiceHelp.Text = "Speak now or choose Stop listening.";
+                ask.Visibility = Visibility.Collapsed;
+                string? error = null;
+                try {
+                    string heard = await Cli.InspectorAssistant.Listen(custom.VoicePhrases(), capture.Token);
+                    capture.Token.ThrowIfCancellationRequested();
+                    if (token.IsCancellationRequested || _exitRequested) { return; }
+                    input.Text = heard;
+                    transcript = heard;
+                } catch (OperationCanceledException) when (capture.IsCancellationRequested) {
+                    error = "Listening stopped.";
+                } catch (Cli.CommandLineException ex) {
+                    error = ex.Message;
+                } catch (Exception) {
+                    error = "Could not listen. Check Windows speech recognition and microphone access.";
+                } finally {
+                    _listening = null;
+                    if (!token.IsCancellationRequested && !_exitRequested) {
+                        waiting = false;
+                        input.IsReadOnly = false;
+                        listen.Content = "Listen once";
+                        manage.IsEnabled = !warning.IsOpen;
+                        busy.IsIndeterminate = false;
+                        busy.Visibility = Visibility.Collapsed;
+                        UpdatePreview();
+                        voiceHelp.Text = error ?? guidance;
+                    }
+                }
             };
             ask.Click += async (_, _) => {
                 if (waiting || !ask.IsEnabled || token.IsCancellationRequested) { return; }
                 waiting = true;
+                listen.IsEnabled = manage.IsEnabled = false;
                 string instruction = input.Text;
                 input.IsReadOnly = true;
                 ask.IsEnabled = false;
@@ -142,6 +231,8 @@ public sealed partial class MainWindow {
                 } finally {
                     if (!token.IsCancellationRequested && !_exitRequested) {
                         waiting = false;
+                        listen.IsEnabled = true;
+                        manage.IsEnabled = !warning.IsOpen;
                         input.IsReadOnly = false;
                         busy.IsIndeterminate = false;
                         busy.Visibility = Visibility.Collapsed;

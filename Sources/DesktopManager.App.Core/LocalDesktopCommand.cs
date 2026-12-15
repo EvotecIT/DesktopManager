@@ -9,7 +9,7 @@ public enum DesktopCommandKind {
 
 /// <summary>A complete command. Display numbers refer to the current DesktopManager map.</summary>
 public sealed record LocalDesktopCommand(DesktopCommandKind Kind, int? Display = null, string? Position = null) {
-    private static readonly string[] Placements = [
+    internal static readonly string[] Placements = [
         "Top Left", "Top", "Top Right", "Left", "Center", "Right", "Bottom Left", "Bottom", "Bottom Right", "Maximize"
     ];
 

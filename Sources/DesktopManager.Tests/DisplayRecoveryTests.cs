@@ -7,6 +7,35 @@ namespace DesktopManager.Tests;
 [TestClass]
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.10240.0")]
 public sealed class DisplayRecoveryTests {
+    [TestMethod]
+    public void SavedPhrasesRoundTripThroughTheLocalVoiceVocabularyOnly() {
+        var original = new CustomCommands();
+        var saved = CustomCommands.Parse(original.With("  Wracam   do pracy  ", "restore displays")
+            .With("Signing desk", "monitor 5 top right").Serialize());
+        Assert.IsNull(original.Lookup("wracam do pracy"));
+        Assert.AreEqual("restore displays", saved.Lookup("WRACAM DO PRACY"));
+        Assert.IsNull(LocalDesktopCommand.ParseSuggestion("Signing desk"));
+        var words = saved.VoicePhrases();
+        CollectionAssert.Contains(words, "Wracam do pracy");
+        foreach (string text in words) {
+            Assert.IsNotNull(LocalDesktopCommand.Parse(saved.Lookup(text) ?? text), text);
+        }
+        var removed = saved.Without("signing desk");
+        CollectionAssert.DoesNotContain(removed.VoicePhrases(), "Signing desk");
+        Assert.AreEqual("monitor 5 top right", saved.Lookup("Signing desk"));
+    }
+
+    [TestMethod]
+    public void SavedPhrasesRejectAmbiguousOrIndirectCommandsEvenWhenLoadedFromDisk() {
+        var saved = new CustomCommands().With("Work time", "preview layout");
+        Assert.ThrowsExactly<ArgumentException>(() => saved.With("work   TIME", "restore displays"));
+        Assert.ThrowsExactly<ArgumentException>(() => saved.With("Center", "restore displays"));
+        Assert.ThrowsExactly<ArgumentException>(() => saved.With("Go back", "work time"));
+        Assert.ThrowsExactly<ArgumentException>(() => CustomCommands.Parse("""{"My command":"center and pause hotkeys"}"""));
+        Assert.ThrowsExactly<ArgumentException>(() => CustomCommands.Parse("""{"Test":"center","TEST":"restore displays"}"""));
+        Assert.ThrowsExactly<System.Text.Json.JsonException>(() => CustomCommands.Parse("""{"Test":"center","Test":"restore displays"}"""));
+    }
+
     private static DisplayAreaSnapshot Area(int number) {
         int left = (number - 2) * 1920;
         uint dpi = number == 4 ? 144u : 96u;

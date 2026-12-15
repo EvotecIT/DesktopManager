@@ -67,9 +67,10 @@ public sealed partial class MainWindow {
             var local = new Button { Content = "Run local benchmark", Style = (Style)Shell.Resources["ConfirmAction"],
                 HorizontalAlignment = HorizontalAlignment.Left, Background = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["AccentFillColorDefaultBrush"],
                 Foreground = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["TextOnAccentFillColorPrimaryBrush"] };
+            var crossApp = new Button { Content = "Run cross-app benchmark" };
             var online = new Button { Content = "Test IntelligenceX" };
             var stop = new Button { Content = "Stop", Visibility = Visibility.Collapsed };
-            const string choose = "Choose a test. Neither test changes your windows.";
+            const string choose = "Choose a test. Your windows stay untouched.";
             var status = Label(choose);
             var report = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };
             var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
@@ -82,6 +83,8 @@ public sealed partial class MainWindow {
                 new TextBlock { Text = "On this PC", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
                 Label("Move a sample window and edit text on a private desktop. Each action includes verification."),
                 local,
+                Label("Find two sample apps on a private desktop, transfer text and verify both editors. The second test also moves the receiving window."),
+                crossApp,
                 new TextBlock { Text = "IntelligenceX (online)", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
                 Label("Send six English and Polish examples and a fixed command list to ChatGPT. No window titles, layouts or monitor details are sent. Suggestions never run. Account limits may apply."),
                 samples, warning, online
@@ -108,7 +111,7 @@ public sealed partial class MainWindow {
                 status.Text = "Stopping…";
                 _benchmarkRun.Cancel();
             };
-            async Task Measure(bool useAssistant) {
+            async Task Measure(bool useAssistant, bool cross = false) {
                 if (closed || _benchmarkRun != null) { return; }
                 using var run = new CancellationTokenSource();
                 _benchmarkRun = run;
@@ -119,7 +122,7 @@ public sealed partial class MainWindow {
                 stop.IsEnabled = true;
                 stopped.Reset();
                 report.Content = null;
-                status.Text = useAssistant ? "Starting IntelligenceX…" : "Measuring local actions…";
+                status.Text = useAssistant ? "Starting IntelligenceX…" : cross ? "Starting two sample apps…" : "Measuring local actions…";
                 try {
                     if (useAssistant) {
                         using var host = new DesktopCommandAssistant();
@@ -139,9 +142,11 @@ public sealed partial class MainWindow {
                                 status.Text = $"Completed {value.ToLowerInvariant()}…";
                             }
                         });
-                        var reports = await LocalActionBenchmark.Run(progress, run.Token);
+                        var reports = cross ? await CrossAppBenchmark.Run(progress, run.Token) : await LocalActionBenchmark.Run(progress, run.Token);
                         run.Token.ThrowIfCancellationRequested();
-                        status.Text = "Times in milliseconds include verification. First may include startup. Warm times count correct runs only. Plan is the median time spent preparing the action.";
+                        status.Text = cross
+                            ? "Times in milliseconds include discovery and verification. Sample app startup is excluded. Plan shows median preparation time, including discovery. Warm times count correct runs only."
+                            : "Times in milliseconds include verification. First may include startup. Warm times count correct runs only. Plan is the median time spent preparing the action.";
                         report.Content = BenchmarkTable(reports, false);
                     }
                 } catch (OperationCanceledException) when (run.IsCancellationRequested) {
@@ -172,6 +177,7 @@ public sealed partial class MainWindow {
                 }
             }
             local.Click += async (_, _) => await Measure(false);
+            crossApp.Click += async (_, _) => await Measure(false, true);
             online.Click += async (_, _) => await Measure(true);
             void End() {
                 closed = true;
