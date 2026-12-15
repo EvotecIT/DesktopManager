@@ -25,12 +25,28 @@ public sealed partial class MainWindow {
         var phrase = new TextBox { Header = "Your phrase", PlaceholderText = "Name this shortcut", MaxLength = 60 };
         var steps = new StackPanel { Spacing = 8 };
         var inputs = new List<TextBox>();
+        var removeButtons = new List<Button>();
         var append = new Button { Content = "Add step" };
+        var add = new Button { Content = "Save phrase", Style = (Style)Shell.Resources["ConfirmAction"],
+            Background = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["AccentFillColorDefaultBrush"],
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["TextOnAccentFillColorPrimaryBrush"] };
+        var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         string? editing = null;
+
+        void ValidateEntry() {
+            int invalid = inputs.FindIndex(box => LocalDesktopCommand.Parse(box.Text) == null);
+            add.IsEnabled = !string.IsNullOrWhiteSpace(phrase.Text) && inputs.Count > 0 && invalid < 0;
+            hint.Visibility = invalid >= 0 && !string.IsNullOrWhiteSpace(inputs[invalid].Text)
+                ? Visibility.Visible : Visibility.Collapsed;
+            hint.Text = invalid >= 0 ? $"Choose a built-in command for step {invalid + 1}." : "";
+        }
+        phrase.TextChanged += (_, _) => ValidateEntry();
+
         Grid Step(int index, string value) {
-            var action = new TextBox { Header = index == 0 ? "Built-in command" : $"Step {index + 1}",
+            var action = new TextBox { Header = $"Step {index + 1}",
                 PlaceholderText = "Choose or type a command", MaxLength = 160, Text = value };
             inputs.Add(action);
+            action.TextChanged += (_, _) => ValidateEntry();
             var options = new MenuFlyout();
             var placements = new Dictionary<string, MenuFlyoutSubItem>();
             foreach (var instructionText in new CustomCommands().VoicePhrases()) {
@@ -49,42 +65,53 @@ public sealed partial class MainWindow {
             }
             foreach (var group in placements.Values) { options.Items.Add(group); }
             var pick = new Button { Content = "Choose", Flyout = options, VerticalAlignment = VerticalAlignment.Bottom };
-            AutomationProperties.SetName(pick, index == 0 ? "Choose built-in command" : $"Choose step {index + 1}");
+            AutomationProperties.SetName(pick, $"Choose step {index + 1}");
             var commandRow = new Grid { ColumnSpacing = 8, ColumnDefinitions = {
                 new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = GridLength.Auto }
             }, Children = { action, pick } };
             Grid.SetColumn(pick, 1);
-            if (index > 0) {
-                var remove = new Button { Content = new FontIcon { Glyph = "\uE711", FontSize = 12 }, VerticalAlignment = VerticalAlignment.Bottom };
-                AutomationProperties.SetName(remove, $"Remove step {index + 1}");
-                remove.Click += (_, _) => SetSteps(inputs.Where(box => box != action).Select(box => box.Text).ToArray());
-                Grid.SetColumn(remove, 2);
-                commandRow.Children.Add(remove);
-            }
+            var remove = new Button {
+                Content = new FontIcon { Glyph = "\uE711", FontSize = 12 },
+                Width = 36, Height = 32, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Bottom
+            };
+            AutomationProperties.SetName(remove, $"Remove step {index + 1}");
+            remove.Click += (_, _) => {
+                if (inputs.Count > 1 && inputs.Contains(action)) {
+                    SetSteps(inputs.Where(box => box != action).Select(box => box.Text).ToArray());
+                }
+            };
+            Grid.SetColumn(remove, 2);
+            commandRow.Children.Add(remove);
+            removeButtons.Add(remove);
             return commandRow;
+        }
+        void RefreshSteps() {
+            foreach (var remove in removeButtons) {
+                remove.IsEnabled = inputs.Count > 1;
+            }
+            append.IsEnabled = inputs.Count < CustomCommands.MaxSteps;
+            ValidateEntry();
         }
         void SetSteps(string[] values) {
             steps.Children.Clear();
             inputs.Clear();
+            removeButtons.Clear();
             foreach (string value in values) { steps.Children.Add(Step(inputs.Count, value)); }
-            append.IsEnabled = values.Length < CustomCommands.MaxSteps;
+            RefreshSteps();
         }
         SetSteps([LocalDesktopCommand.Parse(instruction) != null ? instruction : ""]);
         append.Click += (_, _) => {
             if (inputs.Count >= CustomCommands.MaxSteps) { return; }
             steps.Children.Add(Step(inputs.Count, ""));
-            append.IsEnabled = inputs.Count < CustomCommands.MaxSteps;
+            RefreshSteps();
             inputs[^1].Focus(FocusState.Programmatic);
         };
-        var add = new Button { Content = "Save phrase", Style = (Style)Shell.Resources["ConfirmAction"],
-            Background = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["AccentFillColorDefaultBrush"],
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["TextOnAccentFillColorPrimaryBrush"] };
         var back = new Button { Content = "Back" };
         var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
         var list = new StackPanel { Spacing = 8 };
         var body = new StackPanel { Spacing = 10, Children = {
             new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Choose up to eight steps in order. Select a saved phrase or say it with Listen once to preview it." },
-            warning, phrase, steps,
+            warning, phrase, steps, hint,
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, append, back } },
             list
         } };

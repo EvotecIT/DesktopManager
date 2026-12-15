@@ -36,6 +36,7 @@ public sealed partial class MainWindow {
             } else {
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cell, $"{heading}, {columns[index]}, {text}{(text is "—" or "Miss" ? "" : " milliseconds")}");
             }
+            if (!online && index == columns.Length - 1) { cell.Margin = new Thickness(12, 0, 0, 0); }
             Grid.SetColumn(cell, index);
             Grid.SetRow(cell, grid.RowDefinitions.Count - 1);
             grid.Children.Add(cell);

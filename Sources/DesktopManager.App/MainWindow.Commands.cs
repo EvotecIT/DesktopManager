@@ -99,6 +99,12 @@ public sealed partial class MainWindow {
             string? transcript = null;
             void UpdatePreview(LocalDesktopCommand? suggestion = null) {
                 bool spoken = transcript != null && transcript == input.Text;
+                voiceHelp.Visibility = spoken ? Visibility.Collapsed : Visibility.Visible;
+                if (spoken) {
+                    dialog.ClearValue(ContentDialog.PrimaryButtonStyleProperty);
+                } else {
+                    dialog.PrimaryButtonStyle = (Style)Shell.Resources["ConfirmAction"];
+                }
                 previewInput = input.Text;
                 destination = null;
                 labels = suggestion == null ? custom.Steps(input.Text) : [];
@@ -202,6 +208,7 @@ public sealed partial class MainWindow {
                 note.Text = "Audio stays on this PC.";
                 activity.Visibility = Visibility.Visible;
                 busy.IsActive = true;
+                voiceHelp.Visibility = Visibility.Visible;
                 voiceHelp.Text = "Speak now or choose Stop listening.";
                 examples.Visibility = Visibility.Collapsed;
                 ask.Visibility = Visibility.Collapsed;
@@ -229,6 +236,7 @@ public sealed partial class MainWindow {
                         busy.IsActive = false;
                         activity.Visibility = Visibility.Collapsed;
                         UpdatePreview();
+                        if (error != null) { voiceHelp.Visibility = Visibility.Visible; }
                         voiceHelp.Text = error ?? guidance;
                     }
                 }
