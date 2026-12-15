@@ -88,6 +88,8 @@ public class ObservedWindowClickTests {
             Assert.IsTrue(restored.Matches(frame, 0, 0));
             File.WriteAllText(path + ".png", "original");
             Assert.ThrowsExactly<IOException>(() => DesktopOperations.WriteObservation(path, observation, path + ".png"));
+            Assert.ThrowsExactly<IOException>(() => DesktopOperations.WriteObservation(path + ".second", observation, path + ".png"));
+            Assert.IsFalse(File.Exists(path + ".second"));
             Assert.AreEqual("original", File.ReadAllText(path + ".png"));
             Assert.ThrowsExactly<CommandLineException>(() => DesktopOperations.WriteObservation(path + ".png", observation, path + ".jpg"));
             var click = DesktopOperations.ClickObservedPoint(new WindowSelectionCriteria(), "different", path, 0, 0, null, null, false);
@@ -97,6 +99,7 @@ public class ObservedWindowClickTests {
         } finally {
             File.Delete(path);
             File.Delete(path + ".png");
+            File.Delete(path + ".second");
         }
     }
 

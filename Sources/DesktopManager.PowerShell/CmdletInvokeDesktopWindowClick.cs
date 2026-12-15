@@ -11,7 +11,10 @@ namespace DesktopManager.PowerShell;
 ///   <code>Invoke-DesktopWindowClick -Name "*Notepad*" -X 200 -Y 200</code>
 /// </example>
 /// <example>
-///   <code>$shot = Invoke-DesktopWindowScreenshot -Window $wnd -Observe
+///   <summary>Preview a click against a recent window screenshot</summary>
+///   <prefix>PS&gt; </prefix>
+///   <code>$wnd = Get-DesktopWindow -Name "*Notepad*" | Select-Object -First 1
+/// $shot = Invoke-DesktopWindowScreenshot -Window $wnd -Observe
 /// Invoke-DesktopWindowClick -Name $wnd.Title -ObservationId $shot.ObservationId -X 120 -Y 80 -Mode Preview</code>
 ///   <para>Check an outer-window screenshot point without sending input. Use Foreground only for an already active window.</para>
 /// </example>

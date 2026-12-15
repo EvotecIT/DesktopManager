@@ -276,7 +276,7 @@ desktopmanager mcp serve --dry-run
 
 ## Preview a click against a recent window screenshot
 
-The CLI uses a separate observation file because each invocation starts a new process. Specify a new file in a private directory. It contains window and process metadata and tile hashes. Keep it together with its matching PNG and treat both as private. This PowerShell example uses the test application and sends no input.
+The CLI uses a separate observation file because each invocation starts a new process. Choose unused paths for both the PNG and the observation file in a private directory. The observation file contains window and process metadata and tile hashes. Keep it together with its matching PNG and treat both as private. This PowerShell example uses the test application and sends no input.
 
 ```powershell
 $path = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))

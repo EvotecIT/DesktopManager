@@ -11,6 +11,9 @@ public sealed class WindowClickObservation {
         Baseline = baseline;
     }
 
+    /// <summary>Save the screenshot to a new PNG file without replacing an earlier observation.</summary>
+    public void SavePng(string path) => AtomicFileWriter.Write(path, Capture.Frame.WritePng, overwrite: false);
+
     internal ClickBaseline Baseline { get; }
     /// <summary>Screenshot with physical screen bounds and capture source.</summary>
     public DesktopCapture Capture { get; }

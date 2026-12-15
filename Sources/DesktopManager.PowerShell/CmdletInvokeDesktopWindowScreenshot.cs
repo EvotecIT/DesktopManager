@@ -11,7 +11,10 @@ namespace DesktopManager.PowerShell;
 /// Invoke-DesktopWindowScreenshot -Window $wnd -Path "window.png"</code>
 /// </example>
 /// <example>
-///   <code>$shot = Invoke-DesktopWindowScreenshot -Window $wnd -Path "review.png" -Observe</code>
+///   <summary>Save a window screenshot and keep its observation</summary>
+///   <prefix>PS&gt; </prefix>
+///   <code>$wnd = Get-DesktopWindow -Name "*Notepad*" | Select-Object -First 1
+/// $shot = Invoke-DesktopWindowScreenshot -Window $wnd -Path "review.png" -Observe</code>
 ///   <para>Record a short-lived observation of the specified window and save its image for inspection.</para>
 /// </example>
 [Cmdlet(VerbsLifecycle.Invoke, "DesktopWindowScreenshot")]
@@ -48,7 +51,7 @@ public sealed class CmdletInvokeDesktopWindowScreenshot : PSCmdlet {
                 Handle = Window.Handle, IncludeEmptyTitles = true, IncludeOwned = true
             });
             if (MyInvocation.BoundParameters.ContainsKey(nameof(Path))) {
-                observation.Capture.Frame.SavePng(Path);
+                observation.SavePng(Path);
             }
             WriteObject(observation);
             return;

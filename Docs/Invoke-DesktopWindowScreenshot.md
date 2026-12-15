@@ -35,6 +35,7 @@ Invoke-DesktopWindowScreenshot -Window $wnd -Path "window.png"
 
 ### EXAMPLE 2
 ```powershell
+PS> $wnd = Get-DesktopWindow -Name "*Notepad*" | Select-Object -First 1
 $shot = Invoke-DesktopWindowScreenshot -Window $wnd -Path "review.png" -Observe
 ```
 

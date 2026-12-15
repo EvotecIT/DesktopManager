@@ -32,6 +32,7 @@ Invoke-DesktopWindowClick -Name "*Notepad*" -X 200 -Y 200
 
 ### EXAMPLE 2
 ```powershell
+PS> $wnd = Get-DesktopWindow -Name "*Notepad*" | Select-Object -First 1
 $shot = Invoke-DesktopWindowScreenshot -Window $wnd -Observe
 Invoke-DesktopWindowClick -Name $wnd.Title -ObservationId $shot.ObservationId -X 120 -Y 80 -Mode Preview
 ```

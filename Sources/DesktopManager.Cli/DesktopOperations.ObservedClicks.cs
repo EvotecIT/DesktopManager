@@ -13,7 +13,7 @@ internal static partial class DesktopOperations {
             }
             WindowClickObservation observation = (session ?? new DesktopClickSession()).Observe(CreateWindowQuery(criteria));
             ScreenshotResult result = observationFile == null
-                ? SaveScreenshot(observation.Capture, "observed-window", outputPath)
+                ? SaveObservationImage(observation, DesktopStateStore.ResolveCapturePath("observed-window", outputPath))
                 : WriteObservation(observationFile, observation, outputPath);
             result.ObservationId = observation.ObservationId;
             result.CapturedAtUtc = observation.CapturedAtUtc;
@@ -35,12 +35,17 @@ internal static partial class DesktopOperations {
             using (stream) {
                 JsonSerializer.Serialize(stream, observation.Baseline);
                 stream.Flush();
-                return SaveScreenshot(observation.Capture, "observed-window", image);
+                return SaveObservationImage(observation, image);
             }
         } catch {
             File.Delete(path);
             throw;
         }
+    }
+
+    private static ScreenshotResult SaveObservationImage(WindowClickObservation observation, string path) {
+        observation.SavePng(path);
+        return DescribeScreenshot(observation.Capture, path);
     }
 
     internal static ClickBaseline ReadObservation(string path) {
