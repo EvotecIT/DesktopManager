@@ -43,6 +43,9 @@ internal sealed class WindowRuleOption {
             string.Equals(m.Item.Identity.StableKey, action.MonitorStableKey, StringComparison.OrdinalIgnoreCase));
         string destination = stable?.Label ?? (action.MonitorIndex is int index
             ? monitors.FirstOrDefault(m => m.Item.Monitor.Index == index)?.Label ?? $"Monitor index {index}" : action.Monitor);
+        if (string.IsNullOrWhiteSpace(destination)) {
+            return $"Missing monitor target • {placement}";
+        }
         static string Readable(string value) =>
             System.Text.RegularExpressions.Regex.Replace(value, "(?<=[a-z])(?=[A-Z])", " ");
         return string.Equals(destination, MonitorTargets.Current, StringComparison.OrdinalIgnoreCase)
