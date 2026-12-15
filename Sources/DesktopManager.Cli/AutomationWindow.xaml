@@ -1,0 +1,180 @@
+<Window x:Class="DesktopManager.Cli.AutomationWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="1000" Height="774" MinWidth="860" MinHeight="660"
+        WindowStartupLocation="CenterScreen" Background="#F3F6FA" FontFamily="Segoe UI" FontSize="14"
+        Foreground="#182F47" Title="DesktopManager • Element inspector">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#E7EFF6"/>
+            <Setter Property="Foreground" Value="#133954"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Frame" CornerRadius="6" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Opacity" Value="0.84"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value="0.68"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value="0.5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="7,6"/>
+            <Setter Property="BorderBrush" Value="#AEC1D2"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Padding" Value="13,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style TargetType="TextBlock" x:Key="Label">
+            <Setter Property="Foreground" Value="#425F79"/>
+            <Setter Property="Margin" Value="0,10,0,5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel Background="#F3F6FA">
+        <Border Background="#112941" DockPanel.Dock="Top" Padding="24,16">
+            <DockPanel>
+                <Border DockPanel.Dock="Right" VerticalAlignment="Center" Background="#234159" Padding="12,7" CornerRadius="14">
+                    <TextBlock Name="Mode" Foreground="#82E7C8" FontWeight="SemiBold"/>
+                </Border>
+                <Viewbox Width="36" Height="36" Margin="0,0,16,0">
+                    <Canvas Width="32" Height="32">
+                        <Path Stroke="#64E4C1" StrokeThickness="2.5" Data="M 2,12 L 2,2 12,2 M 20,2 L 30,2 30,12 M 2,20 L 2,30 12,30 M 30,20 L 30,30 20,30"/>
+                        <Rectangle Canvas.Top="10" Canvas.Left="10" Width="12" Height="12" Fill="#EAF3FF" RadiusX="3" RadiusY="3"/>
+                    </Canvas>
+                </Viewbox>
+                <StackPanel>
+                    <TextBlock Foreground="#98BBD6" FontWeight="SemiBold" FontSize="12">DESKTOPMANAGER   /   AUTOMATION</TextBlock>
+                    <TextBlock Foreground="White" Name="Heading" FontWeight="SemiBold" FontSize="23">Element inspector</TextBlock>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Background="#DFEBF4" Padding="24,12">
+            <DockPanel>
+                <Button Name="Stop" Content="Stop" DockPanel.Dock="Right" Click="Cancel" IsEnabled="False" Background="#FFFFFF"/>
+                <TextBlock Name="Status" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,16,0"/>
+            </DockPanel>
+        </Border>
+        <Border Name="Sample" DockPanel.Dock="Top" Background="#D7F4EC" Padding="24,15" Visibility="Collapsed">
+            <DockPanel>
+                <Button Name="Reset" Content="Reset" DockPanel.Dock="Right" Click="ResetSample" Background="White"/>
+                <Button Name="SampleSave" Content="Save" DockPanel.Dock="Right" Click="SaveSample" Margin="8,0" Background="#145E58" Foreground="White"/>
+                <TextBox Name="SampleName" DockPanel.Dock="Right" Width="160" Text="Northwind" AutomationProperties.Name="Project name"/>
+                <StackPanel>
+                    <TextBlock Name="SampleStatus" FontWeight="SemiBold" FontSize="16">Sample project  /  Unsaved</TextBlock>
+                    <TextBlock Name="Guide" TextWrapping="Wrap" Margin="0,3,14,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Grid Name="Workspace" Margin="22,16">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="36*"/><ColumnDefinition Width="64*"/></Grid.ColumnDefinitions>
+            <Border CornerRadius="10" Background="White" Padding="17" Margin="0,0,14,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" FontSize="19">Target window</TextBlock>
+                    <ComboBox Name="Windows" AutomationProperties.Name="Visible windows" DockPanel.Dock="Top" Margin="0,12,0,0" SelectionChanged="SelectWindow"/>
+                    <WrapPanel Name="Pickers" DockPanel.Dock="Top" Margin="0,10,0,0">
+                        <Button Content="Refresh" Click="Refresh"/>
+                        <Button Content="Pick in 3 s" Click="Pick" Margin="8,0,0,0"/>
+                    </WrapPanel>
+                    <TextBlock Name="Count" DockPanel.Dock="Top" Style="{StaticResource Label}"/>
+                    <Button DockPanel.Dock="Bottom" Content="Highlight selection" Click="Highlight" Margin="0,12,0,0"/>
+                    <ListBox Name="Elements" AutomationProperties.Name="Controls" BorderThickness="0" SelectionChanged="SelectElement" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem"><Setter Property="Padding" Value="9,9"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+                        </ListBox.ItemContainerStyle>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+            <Border Grid.Column="1" CornerRadius="10" Background="White" Padding="18,14">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Name="Target" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock DockPanel.Dock="Top" Name="Details" Foreground="#45617A" Margin="0,4,0,14" TextWrapping="Wrap" MaxHeight="54"/>
+                    <TabControl FontWeight="Normal" BorderBrush="#DBE4EF" Padding="0" Name="Pages">
+                        <TabItem Header="Action">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="16,6,16,16" TextElement.FontWeight="Normal">
+                                    <TextBlock Style="{StaticResource Label}">Operation</TextBlock>
+                                    <ComboBox Name="Operation" AutomationProperties.Name="Operation" SelectedIndex="0" SelectionChanged="Configure">
+                                        <ComboBoxItem>Invoke</ComboBoxItem><ComboBoxItem>Set text</ComboBoxItem>
+                                    </ComboBox>
+                                    <TextBox Name="Replacement" AutomationProperties.Name="Replacement text" Margin="0,7,0,0" Visibility="Collapsed"/>
+                                    <TextBlock Style="{StaticResource Label}">Verify a change on</TextBlock>
+                                    <ComboBox Name="Result" AutomationProperties.Name="Result control"/>
+                                    <TextBlock Style="{StaticResource Label}">Expected state</TextBlock>
+                                    <ComboBox Name="Expectation" AutomationProperties.Name="Expected state" SelectedIndex="1" SelectionChanged="Configure">
+                                        <ComboBoxItem>Enabled</ComboBoxItem><ComboBoxItem>Disabled</ComboBoxItem>
+                                        <ComboBoxItem>Checked</ComboBoxItem><ComboBoxItem>Unchecked</ComboBoxItem><ComboBoxItem>Text equals</ComboBoxItem>
+                                    </ComboBox>
+                                    <TextBox Name="Expected" AutomationProperties.Name="Expected text" Margin="0,7,0,0" Visibility="Collapsed"/>
+                                    <WrapPanel Margin="0,18,0,0">
+                                        <Button Content="Preview" Name="PreviewButton" Click="Preview" Background="#136961" Foreground="White"/>
+                                        <Button Content="Run in background" Name="ApplyButton" Click="Apply" Margin="8,0,0,0"/>
+                                    </WrapPanel>
+                                    <TextBlock TextWrapping="Wrap" Foreground="#486780" Margin="0,12,0,0">Preview checks the selector and expected state. Run sends one action and verifies the result.</TextBlock>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                        <TabItem Header="Code">
+                            <DockPanel Margin="14" TextElement.FontWeight="Normal">
+                                <ComboBox DockPanel.Dock="Top" Name="CodeLanguage" AutomationProperties.Name="CodeLanguage" SelectedIndex="0" SelectionChanged="Generate">
+                                    <ComboBoxItem>PowerShell</ComboBoxItem><ComboBoxItem>CLI</ComboBoxItem><ComboBoxItem>C#</ComboBoxItem><ComboBoxItem>MCP</ComboBoxItem>
+                                </ComboBox>
+                                <TextBox Name="Snippet" Margin="0,12,0,0" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"/>
+                            </DockPanel>
+                        </TabItem>
+                        <TabItem Header="Workflow">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="14" TextElement.FontWeight="Normal">
+                                    <CheckBox Name="Recording" Content="Record verified actions with automation IDs"/>
+                                    <TextBlock Margin="0,9,0,0" TextWrapping="Wrap">Recordings store names for text inputs and expectations. Supply the values below when replaying.</TextBlock>
+                                    <WrapPanel Margin="0,10,0,0">
+                                        <Button Content="Open" Click="OpenFlow"/>
+                                        <Button Content="Save JSON" Click="SaveFlow" Margin="7,0"/>
+                                        <Button Content="Clear" Click="ClearFlow"/>
+                                    </WrapPanel>
+                                    <TextBox Name="Flow" IsReadOnly="True" FontFamily="Consolas" Height="98" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                                    <TextBlock Style="{StaticResource Label}">Parameter values (JSON)</TextBlock>
+                                    <TextBox Name="Bindings" AutomationProperties.Name="Parameters" Text="{}{}" FontFamily="Consolas"/>
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button Content="Preview steps" Click="PreviewSteps"/>
+                                        <Button Name="RunSteps" Content="Run steps" Click="Play" Margin="8,0,0,0"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                        <TabItem Header="Assistant">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="15" TextElement.FontWeight="Normal">
+                                    <TextBlock FontWeight="SemiBold" FontSize="16">Voice commands</TextBlock>
+                                    <TextBlock TextWrapping="Wrap" Margin="0,7,0,12">Listen once with Windows Speech Recognition. Say “preview”, “highlight”, “show code” or “show history”.</TextBlock>
+                                    <Button Content="Listen for 5 seconds" Click="Listen" HorizontalAlignment="Left"/>
+                                    <TextBlock FontWeight="SemiBold" FontSize="16" Margin="0,20,0,0">IntelligenceX</TextBlock>
+                                    <TextBlock TextWrapping="Wrap" Margin="0,7,0,9">Send this instruction to OpenAI using IntelligenceX and your ChatGPT login. It can suggest one of the four commands. No action will be sent to a control.</TextBlock>
+                                    <TextBox Name="Prompt" AutomationProperties.Name="Instruction" TextWrapping="Wrap" MaxLength="512"/>
+                                    <Button Content="Ask ChatGPT via IntelligenceX" Click="Ask" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+                        <TabItem Header="History">
+                            <ListBox Name="History" BorderThickness="0" Margin="10" FontFamily="Consolas" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                        </TabItem>
+                    </TabControl>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

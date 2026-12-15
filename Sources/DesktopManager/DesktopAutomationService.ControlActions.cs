@@ -10,7 +10,9 @@ public sealed partial class DesktopAutomationService {
     public DesktopControlActionResult PerformControlAction(DesktopControlActionRequest request) =>
         PerformControlAction(request, null);
 
-    internal DesktopControlActionResult PerformControlAction(DesktopControlActionRequest request, Func<string, bool>? allowProcess) {
+    internal DesktopControlActionResult PerformControlAction(DesktopControlActionRequest request, Func<string, bool>? allowProcess,
+        uint? expectedProcessId = null, System.Threading.CancellationToken cancellation = default,
+        DesktopInteractionLease? workflowLease = null) {
         if (request == null) {
             throw new ArgumentNullException(nameof(request));
         }
@@ -25,13 +27,17 @@ public sealed partial class DesktopAutomationService {
         bool dispatching = false;
         bool dispatchStarted = false;
         try {
+            using var lease = workflowLease?.Retain() ?? DesktopInteractionLease.TryAcquire(request.WindowHandle, request.Mode);
+            if (lease == null) {
+                return result.Finish("rejected", "interaction-busy");
+            }
             uint input = 0;
             if (request.Mode == DesktopInteractionMode.Foreground && !ForegroundInteraction.TryStart(out input)) {
                 result.InterruptionReason = "input-unavailable";
                 return result.Finish("interrupted", "input-unavailable");
             }
             WindowInfo? window = GetWindow(request.WindowHandle, includeHidden: false, includeCloaked: false);
-            if (window == null || !MonitorNativeMethods.IsWindowEnabled(window.Handle)) {
+            if (window == null || (expectedProcessId.HasValue && expectedProcessId != window.ProcessId) || !MonitorNativeMethods.IsWindowEnabled(window.Handle)) {
                 return result.Finish("rejected", "window-unavailable");
             }
             using var process = Process.GetProcessById(checked((int)window.ProcessId));
@@ -83,6 +89,9 @@ public sealed partial class DesktopAutomationService {
                 return result.Finish("rejected", "target-changed");
             }
             void CheckForeground() {
+                if (cancellation.IsCancellationRequested) {
+                    throw new ControlActionRefusal("cancelled");
+                }
                 if (request.Mode == DesktopInteractionMode.Foreground &&
                     ForegroundInteraction.Check(window.Handle, input) is string blocker) {
                     throw new ControlActionRefusal(blocker == "foreground-required" ? blocker : "user-input", blocker);
@@ -94,7 +103,7 @@ public sealed partial class DesktopAutomationService {
             dispatchStarted = true;
             dispatching = true;
             try {
-                DispatchControlAction(window, target, request, result, () => {
+                DispatchControlAction(window, target, request, result, lease, () => {
                     // Providers can spend time resolving patterns or reading edit preconditions.
                     // Check the pinned result again after that preparation, before the first write.
                     var latest = ReadPinnedControl(window, expected, null);
@@ -152,12 +161,12 @@ public sealed partial class DesktopAutomationService {
     }
 
     private void DispatchControlAction(WindowInfo window, WindowControlInfo target,
-        DesktopControlActionRequest request, DesktopControlActionResult result, Action beforeDispatch, Action checkForeground) {
+        DesktopControlActionRequest request, DesktopControlActionResult result, DesktopInteractionLease lease, Action beforeDispatch, Action checkForeground) {
         switch (request.Action) {
             case DesktopControlAction.Invoke:
                 if (target.Handle == IntPtr.Zero) {
                     var provider = new UiAutomationControlService();
-                    if (!provider.TryInvoke(window, target, beforeDispatch)) {
+                    if (!provider.TryInvoke(window, target, beforeDispatch, lease)) {
                         result.Finish(provider.LastOperationTimedOut ? "outcome-unknown" : "rejected",
                             provider.LastOperationTimedOut ? "dispatch-uncertain" : "invoke-unavailable");
                         return;
@@ -178,7 +187,7 @@ public sealed partial class DesktopAutomationService {
                         IncludeNativeFallback = target.Handle != IntPtr.Zero,
                         MaxTextLength = DesktopTextObservationOptions.MaximumTextLength
                     }, edit.Text.Length), null, allowNativeReplacementFallback: false,
-                    writeGuard: new ControlWriteGuard(beforeDispatch, checkForeground));
+                    writeGuard: new ControlWriteGuard(beforeDispatch, checkForeground, lease));
                 if (!change.Success) {
                     result.Finish(change.FailureCode == "mutation-outcome-unknown" ? "outcome-unknown" : "rejected", change.FailureCode);
                     return;

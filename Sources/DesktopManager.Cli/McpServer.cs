@@ -16,12 +16,17 @@ internal sealed class McpServer {
     private readonly McpSafetyPolicy _safetyPolicy;
     private readonly DesktopClickSession _clickSession;
 
-    public McpServer(McpSafetyPolicy? safetyPolicy = null) {
+    private readonly AutomationSession _automation = new();
+    private readonly bool _compact;
+
+    public McpServer(McpSafetyPolicy? safetyPolicy = null, bool compact = false) {
+        _compact = compact;
         _safetyPolicy = safetyPolicy ?? new McpSafetyPolicy(allowMutations: false, allowForegroundInput: false, dryRun: false);
         _clickSession = new DesktopClickSession(_safetyPolicy.AllowsObservedProcess);
     }
 
     public int Run() {
+        using var session = _automation;
         using Stream input = Console.OpenStandardInput();
         using Stream output = Console.OpenStandardOutput();
 
@@ -95,6 +100,10 @@ internal sealed class McpServer {
             return;
         }
 
+        if (_compact && method is ("resources/read" or "prompts/get")) {
+            WriteError(output, idElement, -32602, "Unavailable in the automation profile.");
+            return;
+        }
         switch (method) {
             case "initialize":
                 WriteSuccess(output, idElement, new {
@@ -119,7 +128,7 @@ internal sealed class McpServer {
                 return;
             case "tools/list":
                 WriteSuccess(output, idElement, new {
-                    tools = McpCatalog.GetTools(_safetyPolicy.AllowExperimental)
+                    tools = _compact ? McpCatalog.AutomationTools.Value : McpCatalog.GetTools(_safetyPolicy.AllowExperimental)
                 });
                 return;
             case "tools/call":
@@ -127,7 +136,7 @@ internal sealed class McpServer {
                 return;
             case "resources/list":
                 WriteSuccess(output, idElement, new {
-                    resources = McpCatalog.GetResources()
+                    resources = _compact ? Array.Empty<object>() : McpCatalog.GetResources()
                 });
                 return;
             case "resources/templates/list":
@@ -140,7 +149,7 @@ internal sealed class McpServer {
                 return;
             case "prompts/list":
                 WriteSuccess(output, idElement, new {
-                    prompts = McpCatalog.GetPrompts()
+                    prompts = _compact ? Array.Empty<object>() : McpCatalog.GetPrompts()
                 });
                 return;
             case "prompts/get":
@@ -167,6 +176,10 @@ internal sealed class McpServer {
 
         string name = nameElement.GetString() ?? string.Empty;
         JsonElement arguments = parameters.TryGetProperty("arguments", out JsonElement argsElement) ? argsElement : default;
+        if (_compact && !McpCatalog.IsAutomationTool(name)) {
+            WriteError(output, id, -32602, "Tool unavailable in the automation profile.");
+            return;
+        }
         McpToolSafetyDecision safetyDecision = _safetyPolicy.EvaluateToolCall(name, arguments);
         if (safetyDecision.Kind == McpToolSafetyDecisionKind.Deny) {
             object deniedResult = new {
@@ -204,7 +217,7 @@ internal sealed class McpServer {
             return;
         }
 
-        bool success = McpCatalog.TryCallTool(name, arguments, out object result, out string? error, _clickSession, _safetyPolicy);
+        bool success = McpCatalog.TryCallTool(name, arguments, out object result, out string? error, _clickSession, _safetyPolicy, _automation);
         WriteSuccess(output, id, new {
             content = new[] {
                 new {

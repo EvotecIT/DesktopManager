@@ -1,5 +1,7 @@
 # DesktopManager MCP and Operator Notes
 
+For a focused set of 13 tools, use `desktopmanager mcp serve --profile automation`. The [automation workspace guide](DesktopManager.AutomationWorkspace.md) covers the tool sequence, process filters, workflow cancellation and receipts.
+
 DesktopManager exposes two automation surfaces:
 
 - CLI:

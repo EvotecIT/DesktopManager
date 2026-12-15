@@ -3,8 +3,11 @@ using System.Text.Json;
 namespace DesktopManager.Cli;
 
 internal static partial class McpCatalog {
-    public static bool TryCallTool(string name, JsonElement arguments, out object result, out string? error, DesktopClickSession? clickSession = null, McpSafetyPolicy? policy = null) {
+    public static bool TryCallTool(string name, JsonElement arguments, out object result, out string? error, DesktopClickSession? clickSession = null, McpSafetyPolicy? policy = null, AutomationSession? session = null) {
         try {
+            if (IsAutomationTool(name)) {
+                return CallAutomation(name, arguments, policy, session, out result, out error);
+            }
             if (name == "diagnose_interaction") {
                 var report = DiagnoseInteraction(arguments, policy);
                 result = report;

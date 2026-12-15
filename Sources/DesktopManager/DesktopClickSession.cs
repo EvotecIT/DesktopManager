@@ -115,6 +115,10 @@ public sealed class DesktopClickSession {
             return result.Reject("user-input", "interrupted");
         }
         IntPtr handle = new(baseline.Handle);
+        using var lease = DesktopInteractionLease.TryAcquire(handle, mode);
+        if (lease == null) {
+            return result.Reject("interaction-busy");
+        }
         if (query.Handle.HasValue && query.Handle.Value != handle) {
             return result.Reject("window-changed");
         }
