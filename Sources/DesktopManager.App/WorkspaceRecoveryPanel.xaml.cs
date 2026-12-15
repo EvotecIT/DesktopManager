@@ -161,9 +161,13 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
                 "Automatic restore is on. Choose Remember layout to start.";
         } catch (Exception ex) {
             RestoreOnReconnectCheck.IsChecked = _settings.RestoreOnReconnect;
-            DisplaySummary.Text = ex is IOException && (ex.HResult & 0xFFFF) is 32 or 33
-                ? "Could not save automatic restore. The settings file is in use. Try again."
-                : "Could not save automatic restore. Check folder access and try again. See Diagnostics for details.";
+            DisplaySummary.Text = ex switch {
+                IOException when (ex.HResult & 0xFFFF) is 32 or 33 =>
+                    "Could not save automatic restore. The settings file is in use. Try again.",
+                JsonException or InvalidDataException =>
+                    "Could not save automatic restore. The settings file is invalid. See Diagnostics for details.",
+                _ => "Could not save automatic restore. See Diagnostics for details and try again."
+            };
             PreferenceSaveFailed?.Invoke(ex);
         }
     }
