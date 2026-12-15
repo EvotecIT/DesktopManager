@@ -103,8 +103,8 @@ choices. **Preselect if there’s one saved position** selects that position for
 review. You still confirm before any app opens.
 
 Use **Choose app** or type a process name without its `.exe` extension. Choose
-**Add rule**, adjust the settings for that app, then **Save changes**. **Use profile
-defaults** removes the override. The existing-window setting also applies to
+**Add rule**, adjust the settings for that app, then **Save changes**. **Remove rule**
+returns the app to the profile defaults. The existing-window setting also applies to
 automatic display reconnect. The separate **Restore displays** command still
 reviews all matching windows.
 

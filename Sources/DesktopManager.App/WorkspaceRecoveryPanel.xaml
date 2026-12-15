@@ -15,8 +15,12 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ComboBox x:Name="ProfileChoice" Header="Workspace profile" HorizontalAlignment="Stretch"
-                                  HorizontalContentAlignment="Stretch" SelectionChanged="SelectProfile"/>
+                        <ComboBox x:Name="ProfileChoice" AutomationProperties.Name="Workspace profile" HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Stretch" SelectionChanged="SelectProfile">
+                            <ComboBox.Header>
+                                <TextBlock Text="Workspace profile" FontSize="16" FontWeight="SemiBold"/>
+                            </ComboBox.Header>
+                        </ComboBox>
                         <DropDownButton x:Name="ProfileMenu" Content="Manage" VerticalAlignment="Bottom" Grid.Column="1">
                             <DropDownButton.Flyout>
                                 <MenuFlyout>

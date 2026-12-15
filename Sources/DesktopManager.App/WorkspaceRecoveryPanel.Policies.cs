@@ -11,39 +11,51 @@ public sealed partial class WorkspaceRecoveryPanel {
             _ => "Ask about missing apps"
         });
 
-    private static Func<RecoveryPolicy> PolicyControls(StackPanel panel, RecoveryPolicy initial) {
+    private static Func<RecoveryPolicy> PolicyControls(StackPanel panel, RecoveryPolicy initial, Action<RecoveryPolicy>? changed = null) {
         var restore = new CheckBox { Content = "Restore existing windows", IsChecked = initial.RestoreWindows };
         var missing = new ComboBox { Header = "When the app is missing", HorizontalAlignment = HorizontalAlignment.Stretch };
         missing.Items.Add("Ask during review");
         missing.Items.Add("Leave closed");
         missing.Items.Add("Preselect if there’s one saved position");
         missing.SelectedIndex = (int)initial.Missing;
+        RecoveryPolicy Read() => new(restore.IsChecked == true, (MissingAppPolicy)missing.SelectedIndex);
+        if (changed != null) {
+            restore.Checked += (_, _) => changed(Read());
+            restore.Unchecked += (_, _) => changed(Read());
+            missing.SelectionChanged += (_, _) => changed(Read());
+        }
         panel.Children.Add(restore);
         panel.Children.Add(missing);
-        return () => new RecoveryPolicy(restore.IsChecked == true, (MissingAppPolicy)missing.SelectedIndex);
+        return Read;
     }
 
     private async void ConfigureRecovery(object sender, RoutedEventArgs args) => await EditWorkspace(async () => {
         var draft = Recipe;
         var body = new StackPanel { Spacing = 10 };
         var dialog = Editor("Configure recovery", body, "Save changes");
-        body.Children.Add(Hint($"Profile · {Recipe.Name}"));
+        var heading = Hint($"Profile defaults · {Recipe.Name}");
+        heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        body.Children.Add(heading);
         var label = new TextBox { Header = "Action label in Workspace and the tray", Text = draft.ActionName, MaxLength = 32 };
         body.Children.Add(label);
-        var defaults = PolicyControls(body, draft.Default);
+        var comparisons = new Dictionary<string, TextBlock>(StringComparer.OrdinalIgnoreCase);
+        var defaults = PolicyControls(body, draft.Default, policy => {
+            foreach (var hint in comparisons.Values) { hint.Text = $"Profile defaults · {DescribePolicy(policy)}"; }
+        });
         body.Children.Add(Hint("Reconnecting displays can restore existing windows. Opening apps always requires your confirmation."));
-        body.Children.Add(new TextBlock { Text = "App rules", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        var rows = new StackPanel { Spacing = 8 };
+        var ruleHeading = new TextBlock { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+        void CountRules() => ruleHeading.Text = $"App rules ({comparisons.Count})";
+        CountRules();
+        body.Children.Add(ruleHeading);
+        var rows = new StackPanel { Spacing = 8, Margin = new Thickness(0, 14, 0, 0) };
         var process = new TextBox { Header = "Process name without .exe", PlaceholderText = "Choose or type a process", MaxLength = 255 };
         var menu = new MenuFlyout();
         var choose = new Button { Content = "Choose app", Flyout = menu, VerticalAlignment = VerticalAlignment.Bottom };
-        var fields = new Grid { ColumnSpacing = 8 };
-        fields.ColumnDefinitions.Add(new ColumnDefinition());
+        var add = new Button { Content = "Add rule", IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
+        var fields = WithButton(process, choose);
         fields.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        fields.Children.Add(process);
-        Grid.SetColumn(choose, 1);
-        fields.Children.Add(choose);
-        body.Children.Add(fields);
+        Grid.SetColumn(add, 2);
+        fields.Children.Add(add);
         var names = _catalog.Apps.Select(app => app.Process).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var directory = Path.Combine(ProfileRoot, "Displays");
         if (Directory.Exists(directory)) {
@@ -61,7 +73,13 @@ public sealed partial class WorkspaceRecoveryPanel {
             menu.Items.Add(option);
         }
         choose.IsEnabled = menu.Items.Count != 0;
-        var add = new Button { Content = "Add rule", IsEnabled = false };
+        if (!choose.IsEnabled) {
+            body.Children.Add(Hint("Type a process name below. To enable Choose app, remember a layout or approve an app in App catalog."));
+            process.PlaceholderText = "Type a process name";
+        } else {
+            body.Children.Add(Hint("Choose an app from your remembered layouts or app catalog, or type a process name below."));
+        }
+        body.Children.Add(fields);
         var error = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error };
         var controls = new Dictionary<string, Func<RecoveryPolicy>>(StringComparer.OrdinalIgnoreCase);
         void AddRule(string key, RecoveryPolicy policy) {
@@ -69,15 +87,23 @@ public sealed partial class WorkspaceRecoveryPanel {
                 Background = DisplayMap.Brush(0x1266B7, 16) };
             var title = Hint(key);
             title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-            group.Children.Add(title);
+            title.VerticalAlignment = VerticalAlignment.Center;
+            var remove = new Button { Content = "Remove rule" };
+            ToolTipService.SetToolTip(remove, "Use profile defaults for this app");
+            group.Children.Add(WithButton(title, remove));
+            var comparison = Hint($"Profile defaults · {DescribePolicy(defaults())}");
+            comparison.FontSize = 13;
+            comparisons.Add(key, comparison);
+            CountRules();
+            group.Children.Add(comparison);
             controls.Add(key, PolicyControls(group, policy));
-            var remove = new Button { Content = "Use profile defaults" };
             remove.Click += (_, _) => {
                 controls.Remove(key);
+                comparisons.Remove(key);
+                CountRules();
                 rows.Children.Remove(group);
                 add.IsEnabled = process.Text.Trim().Length != 0 && !controls.ContainsKey(process.Text.Trim());
             };
-            group.Children.Add(remove);
             rows.Children.Add(group);
         }
         foreach (var rule in draft.Rules) { AddRule(rule.Process, rule.Policy); }
@@ -96,7 +122,6 @@ public sealed partial class WorkspaceRecoveryPanel {
                 rows.Children.Last().StartBringIntoView();
             } catch (Exception ex) { error.Message = ex.Message; error.IsOpen = true; }
         };
-        body.Children.Add(add);
         body.Children.Add(error);
         body.Children.Add(rows);
         dialog.PrimaryButtonClick += (_, e) => {

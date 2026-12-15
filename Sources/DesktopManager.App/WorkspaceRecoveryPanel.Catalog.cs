@@ -18,7 +18,8 @@ public sealed partial class WorkspaceRecoveryPanel {
         var alias = new TextBox { Header = "Command alias", MaxLength = 48 };
         var example = Hint("");
         var add = new Button { Content = "Approve app", IsEnabled = false };
-        var browse = new Button { Content = "Browse…" };
+        if (dialog.PrimaryButtonStyle != null) { add.Style = dialog.PrimaryButtonStyle; }
+        var browse = new Button { Content = "Browse…", VerticalAlignment = VerticalAlignment.Bottom };
         var discover = new ComboBox { Header = "Installed and running apps", PlaceholderText = "Finding apps…",
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var draft = _catalog;
@@ -85,10 +86,10 @@ public sealed partial class WorkspaceRecoveryPanel {
         Render();
         Update();
         body.Children.Add(discover);
-        body.Children.Add(path);
+        body.Children.Add(WithButton(path, browse));
         body.Children.Add(alias);
         body.Children.Add(example);
-        body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { browse, add } });
+        body.Children.Add(add);
         body.Children.Add(status);
         using var scan = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var token = scan.Token;

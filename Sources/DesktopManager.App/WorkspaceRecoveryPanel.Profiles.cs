@@ -79,13 +79,28 @@ public sealed partial class WorkspaceRecoveryPanel {
     }
 
     private static TextBlock Hint(string message) => new() { Text = message, TextWrapping = TextWrapping.Wrap };
-    private ContentDialog Editor(string title, StackPanel body, string save) => new() {
-        XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = title,
-        PrimaryButtonText = save, CloseButtonText = save.Length == 0 ? "Close" : "Cancel",
-        Content = new ScrollViewer { Content = body, MaxHeight = 420, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
-        DefaultButton = ContentDialogButton.None
-    };
+    internal Action<ContentDialog>? StyleEditor { get; set; }
+
+    private static Grid WithButton(FrameworkElement field, Button action) {
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(field);
+        Grid.SetColumn(action, 1);
+        grid.Children.Add(action);
+        return grid;
+    }
+
+    private ContentDialog Editor(string title, StackPanel body, string save) {
+        var dialog = new ContentDialog {
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = title,
+            PrimaryButtonText = save, CloseButtonText = save.Length == 0 ? "Close" : "Cancel",
+            Content = new ScrollViewer { Content = body, MaxHeight = 420, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
+            DefaultButton = ContentDialogButton.None
+        };
+        if (save != "Remove") { StyleEditor?.Invoke(dialog); }
+        return dialog;
+    }
 
     private async Task EditWorkspace(Func<Task> edit) {
         if (_busy || _settling || _settingsFailed) {
