@@ -229,7 +229,6 @@ public sealed partial class MainWindow {
     private bool TrySaveRuleChange(Action undo) {
         try {
             SaveProfile();
-            return true;
         } catch (Exception ex) {
             undo();
             AddLog($"Could not save the rule. {ex.Message}", true);
@@ -238,6 +237,8 @@ public sealed partial class MainWindow {
             ValidationInfo.IsOpen = true;
             return false;
         }
+        RefreshProfileWarnings();
+        return true;
     }
 
     private async void ConfirmDelete(object sender, RoutedEventArgs args) {

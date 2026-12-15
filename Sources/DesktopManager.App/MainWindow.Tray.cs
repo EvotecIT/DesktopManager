@@ -69,6 +69,9 @@ public sealed partial class MainWindow {
     private void ShowFromTray() {
         ShowWindow(_windowHandle, SW_SHOW);
         SetForegroundWindow(_windowHandle);
+        if (_current == "Automation") {
+            AutomationPage.ActivateInspector();
+        }
     }
 
     private void ExitFromTray() {

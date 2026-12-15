@@ -18,7 +18,7 @@ public sealed partial class AutomationPanel : UserControl {
     private AppWindow? _owner;
     private CancellationTokenSource? _active;
     private bool _changing;
-    private WindowInfo? _pendingTarget;
+    private Action? _pendingInspection;
     private IntPtr Handle => DesktopHandleParser.Parse(_owner?.WindowHandle ?? throw new CommandLineException("Select a window."));
     private AppElement Selected => Elements.SelectedItem as AppElement ?? throw new CommandLineException("Select an element.");
 
@@ -38,18 +38,20 @@ public sealed partial class AutomationPanel : UserControl {
         }
         if (_active != null) {
             if (initial != null) {
-                _pendingTarget = initial;
+                _pendingInspection = () => ActivateInspector(initial);
                 AllowActions.IsOn = false;
                 Stop();
+            } else if (_active.IsCancellationRequested) {
+                // A quick return can beat the cancelled inventory's continuation.
+                _pendingInspection ??= () => ActivateInspector();
             }
             return;
         }
-        _loaded = true;
         SetMode(false, initial?.Handle ?? IntPtr.Zero, initial?.ProcessId);
     }
 
     internal void Disarm() {
-        _pendingTarget = null;
+        _pendingInspection = null;
         AllowActions.IsOn = false;
         Stop();
     }
@@ -149,10 +151,9 @@ public sealed partial class AutomationPanel : UserControl {
         } finally {
             _active = null;
             UpdateWorkState();
-            if (_pendingTarget is { } next) {
-                _pendingTarget = null;
-                ActivateInspector(next);
-            }
+            var next = _pendingInspection;
+            _pendingInspection = null;
+            next?.Invoke();
         }
     }
 
@@ -171,6 +172,7 @@ public sealed partial class AutomationPanel : UserControl {
     }
 
     private void ClearTarget() {
+        _loaded = false;
         AllowActions.IsOn = false;
         _owner = null;
         _changing = true;
@@ -201,6 +203,7 @@ public sealed partial class AutomationPanel : UserControl {
         Elements.ItemsSource = Result.ItemsSource = items;
         Count.Text = "2 controls";
         Elements.SelectedItem = items[1];
+        _loaded = true;
         Report("Ready to preview. No action sent.");
     }
 
@@ -222,6 +225,7 @@ public sealed partial class AutomationPanel : UserControl {
         WindowList.SelectedIndex = available.Length == 1 ? 0 : -1;
         _changing = false;
         await LoadElements(point);
+        _loaded = true;
     }
 
     private async Task LoadElements(MonitorNativeMethods.POINT? point = null) {

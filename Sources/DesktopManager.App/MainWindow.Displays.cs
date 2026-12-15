@@ -76,13 +76,11 @@ public sealed partial class MainWindow {
                 y = other.Bounds.Top;
             }
         }
-        var bounds = new MonitorPosition(x, y, x + tile.Width, y + tile.Height);
-        if (_displays.Any(d => d != tile && d.Bounds.Left < bounds.Right && d.Bounds.Right > x &&
-            d.Bounds.Top < bounds.Bottom && d.Bounds.Bottom > y)) {
-            AddLog("Displays cannot overlap. Drag the display next to another one.", true);
+        if (OverlapsDisplay(_displays, tile, x, y)) {
+            AddLog(OverlapMessage, true);
             return;
         }
-        var preview = tile with { Bounds = bounds };
+        var preview = tile with { Bounds = new MonitorPosition(x, y, x + tile.Width, y + tile.Height) };
         DisplayCanvas.Show(_displays.Select(d => d == tile ? preview : d).ToArray(), preview);
         _proposal = (tile, x, y);
         CommitLayout.IsEnabled = true;
@@ -95,21 +93,35 @@ public sealed partial class MainWindow {
             return;
         }
         try {
-            DisplayTile current = CurrentDisplay(proposal.Tile);
-            if (current.Item.Monitor.IsPrimary) {
-                throw new InvalidOperationException("The selected display became primary.");
-            }
+            var current = ValidatePosition(DisplayTile.Read(_monitors), proposal.Tile, proposal.X, proposal.Y);
             current.Item.Monitor.SetMonitorPosition(proposal.X, proposal.Y);
             DetectDisplays(this, args);
             AddLog("Display position submitted. Check the detected layout.");
         } catch (Exception ex) {
-            AddLog(ex.Message);
+            AddLog(ex.Message, true);
         }
     }
 
-    private DisplayTile CurrentDisplay(DisplayTile? requested) {
+    private const string OverlapMessage = "Displays cannot overlap. Drag the display next to another one.";
+
+    private static bool OverlapsDisplay(IReadOnlyList<DisplayTile> displays, DisplayTile tile, int x, int y) =>
+        displays.Any(d => d != tile && d.Bounds.Left < (long)x + tile.Width && d.Bounds.Right > x &&
+            d.Bounds.Top < (long)y + tile.Height && d.Bounds.Bottom > y);
+
+    private static DisplayTile ValidatePosition(IReadOnlyList<DisplayTile> displays, DisplayTile requested, int x, int y) {
+        var current = CurrentDisplay(displays, requested);
+        if (current.Item.Monitor.IsPrimary) {
+            throw new InvalidOperationException("The selected display became primary.");
+        }
+        if (OverlapsDisplay(displays, current, x, y)) {
+            throw new InvalidOperationException(OverlapMessage);
+        }
+        return current;
+    }
+
+    private static DisplayTile CurrentDisplay(IReadOnlyList<DisplayTile> displays, DisplayTile? requested) {
         if (requested != null) {
-            var live = DisplayTile.Read(_monitors).SingleOrDefault(d =>
+            var live = displays.SingleOrDefault(d =>
                 d.Item.Monitor.DeviceName == requested.Item.Monitor.DeviceName &&
                 d.Item.Monitor.DeviceId == requested.Item.Monitor.DeviceId && d.Item.Monitor.Index == requested.Item.Monitor.Index);
             if (live != null && live.Position == requested.Position && live.Resolution == requested.Resolution) {
@@ -159,7 +171,7 @@ public sealed partial class MainWindow {
 
     private void Place(string position, DisplayTile? selection) {
         try {
-            var tile = CurrentDisplay(selection);
+            var tile = CurrentDisplay(DisplayTile.Read(_monitors), selection);
             var window = LiveTarget() ?? throw new InvalidOperationException("Activate another application before moving it.");
             var area = UseWorkArea.IsOn ? tile.Item.Monitor.WorkingArea : tile.Bounds;
             int width = area.Right - area.Left, height = area.Bottom - area.Top;

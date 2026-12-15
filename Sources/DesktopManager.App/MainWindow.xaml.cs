@@ -291,7 +291,6 @@ public sealed partial class MainWindow : Window {
     }
 
     private void LoadProfileIntoView() {
-        HotkeyProfileValidationResult validation = HotkeyProfileValidator.Validate(_profile);
         List<HotkeyFunctionDefinition> functions = _profile.Functions ?? new List<HotkeyFunctionDefinition>();
         _loadingProfile = true;
         try {
@@ -308,11 +307,17 @@ public sealed partial class MainWindow : Window {
             _loadingProfile = false;
         }
 
+        RefreshProfileWarnings();
+    }
+
+    private void RefreshProfileWarnings() {
+        var validation = HotkeyProfileValidator.Validate(_profile);
         List<string> validationMessages = validation.Errors.ToList();
         if (!string.IsNullOrWhiteSpace(_profileLoadError)) {
             validationMessages.Insert(0, _profileLoadError);
         }
 
+        ValidationInfo.Title = "Profile warning";
         ValidationInfo.IsOpen = validationMessages.Count > 0;
         ValidationInfo.Message = string.Join(" ", validationMessages);
     }
