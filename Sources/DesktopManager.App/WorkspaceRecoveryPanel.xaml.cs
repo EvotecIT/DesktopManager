@@ -124,7 +124,8 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
                 ReopenExplorerFolders = startup ? _settings.ReopenExplorerFolders : ReopenExplorerCheck.IsChecked == true,
                 RestoreWallpapers = !startup && WallpapersCheck.IsChecked == true
             }, maximumAttempts: 12, cancellationToken: restore.Token);
-            _automaticCaptureReady = result.IsComplete && layout.DisplayLayoutKey != null;
+            _automaticCaptureReady = result.IsComplete && layout.DisplayLayoutKey is { } savedKey &&
+                savedKey == DisplayArrangement.Read().Key;
             ResultsText.Text = JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true });
             ShowStatus(_automaticCaptureReady ? "Workspace restored." : result.IsComplete
                 ? "Workspace restored. Capture it again to enable periodic capture for these displays."

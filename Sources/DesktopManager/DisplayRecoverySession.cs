@@ -11,7 +11,7 @@ namespace DesktopManager;
 internal sealed class DisplayRecoverySession {
     private readonly string _root;
     private readonly WorkspaceWindowApi _windows = new();
-    private readonly Dictionary<string, (WindowLayout Layout, DisplayTransition Transition)> _remembered = new();
+    private readonly Dictionary<string, DisplayTransition> _remembered = new();
     private readonly List<WindowLayoutMatch> _undo = new();
     private string? _undoKey;
     private string? _restoreKey;
@@ -58,13 +58,13 @@ internal sealed class DisplayRecoverySession {
         }
         Verify(arrangement.Key);
         WorkspaceRecoveryService.Write(arrangement.PathIn(_root), layout);
-        _remembered[arrangement.Key] = (layout, new DisplayTransition(arrangement, remaining, layout));
+        _remembered[arrangement.Key] = new DisplayTransition(arrangement, remaining, layout);
         return layout.Windows.Count;
     }
 
     internal bool Observe(DisplayArrangement arrangement, uint? inputAtHint) {
         RequireUnlocked();
-        var transitions = _remembered.Values.Select(item => item.Transition).ToArray();
+        var transitions = _remembered.Values.ToArray();
         var pending = transitions.Where(t => t.NeedsBaseline(arrangement)).ToArray();
         Verify(arrangement.Key);
         if (pending.Length > 0) {
@@ -75,23 +75,23 @@ internal sealed class DisplayRecoverySession {
                 transition.Record(arrangement, windows, inputAtHint == input, input);
             }
         }
-        return _remembered.TryGetValue(arrangement.Key, out var entry) && entry.Transition.Return(arrangement) &&
-            entry.Transition.CanAutomate;
+        return _remembered.TryGetValue(arrangement.Key, out var entry) && entry.Return(arrangement) &&
+            entry.CanAutomate;
     }
 
     internal IReadOnlyList<DisplayRecoveryStep> Preview(DisplayArrangement arrangement, bool automatic) {
         RequireUnlocked();
-        bool tracked = _remembered.TryGetValue(arrangement.Key, out var entry);
-        var transition = entry.Transition;
+        _remembered.TryGetValue(arrangement.Key, out var transition);
         if (automatic && (transition == null || !transition.Returned || !transition.CanAutomate)) {
             return Array.Empty<DisplayRecoveryStep>();
         }
         string path = arrangement.PathIn(_root);
-        if (!tracked && !File.Exists(path)) {
+        if (transition == null && !File.Exists(path)) {
             throw new InvalidOperationException("No snapshot for this display configuration. Choose Remember layout first.");
         }
-        var layout = tracked ? entry.Layout : WorkspaceRecoveryService.Read(path);
-        var plan = DisplayRecoveryPlan.Create(layout, ReadWindows(), arrangement, transition?.Reduced, transition?.Displaced, automatic);
+        var plan = transition != null
+            ? transition.Plan(arrangement, ReadWindows(), automatic)
+            : DisplayRecoveryPlan.Create(WorkspaceRecoveryService.Read(path), ReadWindows(), arrangement, null, null, false);
         Verify(arrangement.Key);
         return plan;
     }

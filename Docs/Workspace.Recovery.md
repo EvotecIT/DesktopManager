@@ -32,7 +32,8 @@ snapshots, including window titles, under `Displays` in the workspace directory.
 separate from the general workspace snapshot below.
 
 Automatic recovery requires the original running window and an unchanged placement
-since observation on the reduced desktop. It skips uncertain matches, changed titles,
+since the first stable reduced desktop. When more displays disconnect in stages,
+review newly displaced windows manually. It skips uncertain matches, changed titles,
 maximized windows, ambiguous displays and windows already in place. Input while
 sampling or restoring can interrupt automatic recovery. Review uncertain cases
 manually. Locking, unlocking and monitor power are outside the recovery workflow.

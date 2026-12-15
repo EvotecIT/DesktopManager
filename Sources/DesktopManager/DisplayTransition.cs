@@ -9,9 +9,13 @@ namespace DesktopManager;
 internal sealed class DisplayTransition(DisplayArrangement original, string? remaining, WindowLayout saved) {
     private uint? _lastBaselineInput;
     internal DisplayArrangement? Reduced { get; private set; }
-    internal WindowPosition[]? Displaced { get; private set; }
+    private WindowPosition[]? _firstDisplacement;
+    private WindowPosition[]? _manualBaseline;
     internal bool Returned { get; private set; }
     internal bool CanAutomate { get; private set; }
+
+    internal IReadOnlyList<DisplayRecoveryStep> Plan(DisplayArrangement current, IReadOnlyList<WindowPosition> live, bool automatic) =>
+        DisplayRecoveryPlan.Create(saved, live, current, Reduced, automatic ? _firstDisplacement : _manualBaseline, automatic);
 
     internal bool NeedsBaseline(DisplayArrangement current) =>
         current.Displays.Count < original.Displays.Count &&
@@ -22,13 +26,13 @@ internal sealed class DisplayTransition(DisplayArrangement original, string? rem
         if (!NeedsBaseline(current)) { return; }
         if (Returned || Reduced == null) {
             CanAutomate = uninterrupted;
-            Displaced = windows;
+            _firstDisplacement = _manualBaseline = windows;
         } else {
-            // An intermediate arrangement was stable. Don't treat edits there as new displacement.
-            // Keep the first evidence for windows already displaced. Defer ambiguous multi-stage moves.
+            // An app can reposition a window without generating input. Only an explicit preview
+            // may use later observations. Automatic recovery always compares with the first sample.
             bool continuous = uninterrupted && _lastBaselineInput == input;
             CanAutomate &= continuous && Reduced.Reliable;
-            Displaced = Displaced!.Select(previous => {
+            _manualBaseline = _manualBaseline!.Select(previous => {
                 var next = windows.FirstOrDefault(w => DisplayRecoveryPlan.SameWindow(previous, w));
                 bool previouslyUnchanged = saved.Windows.Any(w => DisplayRecoveryPlan.SameWindow(previous, w) &&
                     DisplayRecoveryPlan.SamePlacement(previous, w));

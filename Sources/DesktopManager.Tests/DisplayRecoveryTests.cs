@@ -80,27 +80,33 @@ public sealed class DisplayRecoveryTests {
     public void StaggeredDisconnectDoesNotRelearnEditsOrReplayAnOldReturn() {
         var full = Full();
         var three = new DisplayArrangement([Area(1), Area(2), Area(3)]);
-        var saved = new WindowLayout { DisplayLayoutKey = full.Key, Windows = [Window(1, 6050), Window(2, 2200)] };
+        var saved = new WindowLayout { DisplayLayoutKey = full.Key, Windows = [Window(1, 6050), Window(2, 2200), Window(3, 4250)] };
         var transition = new DisplayTransition(full, Area(2).Identity, saved);
-        transition.Record(three, [Window(1, 150), Window(2, 2200)], true, 120);
-        transition.Record(Reduced(), [Window(1, 300), Window(2, 50)], true, 120);
+        transition.Record(three, [Window(1, 150), Window(2, 2200), Window(3, 430)], true, 120);
+        // Window 2 could have moved itself before display 3 disappeared, with no keyboard or mouse input.
+        WindowPosition[] live = [Window(1, 300), Window(2, 50), Window(3, 430)];
+        transition.Record(Reduced(), live, true, 120);
         Assert.IsFalse(transition.Return(three));
         Assert.IsTrue(transition.Return(full));
         Assert.IsTrue(transition.CanAutomate);
         Assert.IsFalse(transition.Return(full));
-        var plan = DisplayRecoveryPlan.Create(saved, [Window(1, 300), Window(2, 50)], full,
-            transition.Reduced, transition.Displaced, true);
-        Assert.AreEqual("Changed during disconnect", plan[0].Reason);
-        Assert.IsTrue(plan[1].Move);
+        var plan = transition.Plan(full, live, automatic: true);
+        Assert.IsFalse(plan[0].Move);
+        Assert.IsFalse(plan[1].Move);
+        Assert.IsTrue(plan[2].Move);
+        var manual = transition.Plan(full, live, automatic: false);
+        Assert.IsFalse(manual[0].Move);
+        Assert.IsTrue(manual[1].Move);
+        Assert.IsFalse(transition.Plan(full, [Window(2, 70)], automatic: false)[1].Move);
         transition.Record(three, [Window(2, 2200)], true, 140);
         transition.Record(Reduced(), [Window(2, 90)], true, 160);
         Assert.IsTrue(transition.Return(full));
         Assert.IsFalse(transition.CanAutomate);
-        Assert.AreEqual(2200, transition.Displaced!.Single().Left);
+        Assert.IsFalse(transition.Plan(full, [Window(2, 90)], automatic: false)[1].Move);
         transition.Record(Reduced(), [Window(1, 400)], false, 200);
         Assert.IsTrue(transition.Return(full));
         Assert.IsFalse(transition.CanAutomate);
-        Assert.AreEqual(400, transition.Displaced!.Single().Left);
+        Assert.IsTrue(transition.Plan(full, [Window(1, 400)], automatic: false)[0].Move);
     }
 
     [TestMethod]
