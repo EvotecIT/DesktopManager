@@ -36,6 +36,34 @@ public sealed class DisplayRecoveryTests {
         Assert.ThrowsExactly<System.Text.Json.JsonException>(() => CustomCommands.Parse("""{"Test":"center","Test":"restore displays"}"""));
     }
 
+    [TestMethod]
+    public void MixedWorkspaceRetainsOrderedLocalStepsWithoutExposingAnExecutableAlias() {
+        var existing = CustomCommands.Parse("""{"One action":"center"}""");
+        string[] steps = ["detect displays", "restore displays", "resume hotkeys"];
+        var saved = existing.WithSteps("Start work", steps);
+        var reloaded = CustomCommands.Parse(saved.Serialize());
+        CollectionAssert.AreEqual(steps, reloaded.Steps("Start   WORK"));
+        Assert.AreEqual("center", reloaded.Lookup("One action"));
+        CollectionAssert.Contains(reloaded.VoicePhrases(), "Start work");
+        Assert.IsNull(LocalDesktopCommand.ParseSuggestion("Start work"));
+        var edited = reloaded.Steps("Start work");
+        edited[1] = "undo restore";
+        CollectionAssert.AreEqual(steps, reloaded.Steps("Start work"));
+        Assert.AreEqual(0, existing.Steps("Start work").Length);
+    }
+
+    [TestMethod]
+    public void InvalidSequenceCannotRunAPartialPlanOrChainSavedPhrases() {
+        Assert.ThrowsExactly<ArgumentException>(() => CustomCommands.Parse("""{"A":"center","B":["detect displays","A"]}"""));
+        Assert.ThrowsExactly<ArgumentException>(() => CustomCommands.Parse("""{"A":["center","remember layout"]}"""));
+        Assert.ThrowsExactly<ArgumentException>(() => CustomCommands.Parse("""{"A":["restore displays","undo restore"]}"""));
+        Assert.ThrowsExactly<ArgumentException>(() => CustomCommands.Parse("""{"A":["monitor 1 center","top left"]}"""));
+        Assert.ThrowsExactly<ArgumentException>(() => CustomCommands.Parse("""{"A":["detect displays",null]}"""));
+        Assert.ThrowsExactly<ArgumentException>(() => CustomCommands.Parse("""{"A":[]}"""));
+        var many = Enumerable.Repeat("detect displays", 9).ToArray();
+        Assert.ThrowsExactly<ArgumentException>(() => new CustomCommands().WithSteps("A", many));
+    }
+
     private static DisplayAreaSnapshot Area(int number) {
         int left = (number - 2) * 1920;
         uint dpi = number == 4 ? 144u : 96u;

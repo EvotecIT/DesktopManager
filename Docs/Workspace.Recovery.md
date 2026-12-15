@@ -64,7 +64,7 @@ identify a running window.
 
 ## Local desktop commands
 
-Open **Commands** from the tray or press **Ctrl+K** in the app. Preview one command, then choose
+Open **Commands** from the tray or press **Ctrl+K** in the app. Preview the command, then choose
 **Run** or **Review moves** for restore and undo. Use **Identify displays** to check DesktopManager's display numbers. Placement
 uses the last eligible external window. The preview shows its title and destination.
 
@@ -83,8 +83,24 @@ choose **Ask IntelligenceX**.
 
 Open **My commands** and type a phrase. Type a built-in command or select one with **Choose**. For example, save
 `Back to work` for `restore displays` or `Signing desk` for `monitor five center`.
-Select the saved phrase to preview it, or type the phrase in **Commands**. A restore
-still shows the proposed moves for confirmation. Use **Remove** to forget a phrase.
+Select the saved phrase to preview it, or type the phrase in **Commands**. Use **Edit**
+to change a name or its steps, or **Remove** to forget a phrase.
+
+To make **Back to work** run several steps, choose `detect displays`, then use **Add step**
+to add `restore displays` and `resume hotkeys`. Save the phrase. The preview lists every
+step in order. **Run sequence** starts the first step. Restore and undo still show the
+proposed moves for separate confirmation. Cancelling the restore in this example
+leaves hotkeys alone. A failed or unverified step stops the sequence, including a
+restore that skipped unmatched windows. The summary shows how far it got.
+Earlier changes remain in effect.
+
+Each phrase can have up to eight built-in steps. Include at most one placement and
+one restore or undo. Placement uses the window captured when Commands opened.
+If a restore changes that window before placement, review a new command. Keep
+`remember layout` and `check taskbar` as single commands. Existing shortcuts still
+work, and spoken phrases show the same preview as typed phrases.
+If you use NativeHotkeyHost with enabled bindings, run pause and resume separately.
+That host cannot confirm a change before the next step.
 
 The app stores up to 64 phrases in `commands.json` in the workspace directory.
 Names ignore case and extra spaces. Use up to 60 letters, numbers and spaces
@@ -99,7 +115,7 @@ For other displays, save a phrase for a numbered placement.
 
 The recognizer waits up to five seconds for speech. Choose **Stop listening** or
 close the dialog to cancel. Check the recognized words and the target, then choose
-**Run**. For restore and undo, **Review moves** opens the plan for a separate confirmation. Speech never starts an action or an online request on its own.
+**Run** or **Run sequence**. For a single restore and undo, **Review moves** opens the plan for a separate confirmation. Speech never starts an action or an online request on its own.
 
 ### Preview a suggestion with IntelligenceX
 
@@ -151,6 +167,16 @@ series also places the receiving window before writing and verifies its bounds.
 Times include discovery and cross-process calls. They exclude sample startup,
 speech and model time. These are native sample editors. Browser, Office and other
 application workloads can have different costs.
+
+Choose **Run Windows apps benchmark** to measure two installed Windows utilities.
+DesktopManager starts new copies of About Windows and Character Map on a private
+desktop. It reads a product label from About Windows, adds a trial identifier and
+sets the Characters to copy field in Character Map without using the clipboard.
+The second series moves Character Map before each transfer. Each trial checks the
+source, destination and resulting text, plus the window bounds for the second
+series. Times exclude process startup and shutdown. The benchmark closes only
+the two processes it started. If the expected controls are unavailable on this
+Windows version, it reports that the test could not run.
 
 Choose **Test IntelligenceX** separately to try six fixed English and Polish requests.
 Expand the examples to see the text before sending. The test uses the same optional

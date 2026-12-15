@@ -8,6 +8,15 @@ namespace DesktopManager.App;
 public sealed partial class MainWindow {
     private CancellationTokenSource? _benchmarkRun;
 
+    private bool _exitAfterBenchmark;
+
+    private bool StopBenchmarkBeforeExit() {
+        if (_benchmarkRun == null) { return false; }
+        _exitAfterBenchmark = true;
+        _benchmarkRun.Cancel();
+        return true;
+    }
+
     private static string AssistantError(Exception error) => error switch {
         AssistantLoginException => "Sign in to ChatGPT again through IntelligenceX, then retry.",
         OperationCanceledException => "IntelligenceX timed out. Try again.",
@@ -67,6 +76,7 @@ public sealed partial class MainWindow {
                 HorizontalAlignment = HorizontalAlignment.Left, Background = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["AccentFillColorDefaultBrush"],
                 Foreground = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["TextOnAccentFillColorPrimaryBrush"] };
             var crossApp = new Button { Content = "Run cross-app benchmark" };
+            var installed = new Button { Content = "Run Windows apps benchmark" };
             var online = new Button { Content = "Test IntelligenceX" };
             var stop = new Button { Content = "Stop", Visibility = Visibility.Collapsed };
             const string choose = "Choose a test. Your windows stay untouched.";
@@ -85,6 +95,9 @@ public sealed partial class MainWindow {
                 new TextBlock { Text = "Between two apps", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
                 Label("Transfer text between two sample apps on a private desktop. Repeat with window placement. Verify both editors."),
                 crossApp,
+                new TextBlock { Text = "Windows apps", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                Label("Open fresh copies of About Windows and Character Map on a private desktop. Transfer a product label and move Character Map, then close both apps."),
+                installed,
                 new TextBlock { Text = "IntelligenceX (online)", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
                 Label("IntelligenceX sends six English and Polish examples and a fixed command list to ChatGPT. No window titles, layouts or monitor details are sent. Suggestions never run. Account limits may apply."),
                 samples, warning, online
@@ -111,7 +124,7 @@ public sealed partial class MainWindow {
                 status.Text = "Stopping…";
                 _benchmarkRun.Cancel();
             };
-            async Task Measure(bool useAssistant, bool cross = false) {
+            async Task Measure(bool useAssistant, bool cross = false, bool utilities = false) {
                 if (closed || _benchmarkRun != null) { return; }
                 using var run = new CancellationTokenSource();
                 _benchmarkRun = run;
@@ -122,7 +135,7 @@ public sealed partial class MainWindow {
                 stop.IsEnabled = true;
                 stopped.Reset();
                 report.Content = null;
-                status.Text = useAssistant ? "Starting IntelligenceX…" : cross ? "Starting two sample apps…" : "Measuring local actions…";
+                status.Text = useAssistant ? "Starting IntelligenceX…" : utilities ? "Starting Windows apps…" : cross ? "Starting two sample apps…" : "Measuring local actions…";
                 try {
                     if (useAssistant) {
                         using var host = new DesktopCommandAssistant();
@@ -142,9 +155,12 @@ public sealed partial class MainWindow {
                                 status.Text = $"Completed {value.ToLowerInvariant()}…";
                             }
                         });
-                        var reports = cross ? await CrossAppBenchmark.Run(progress, run.Token) : await LocalActionBenchmark.Run(progress, run.Token);
+                        var reports = utilities ? await InstalledAppBenchmark.Run(progress, run.Token)
+                            : cross ? await CrossAppBenchmark.Run(progress, run.Token) : await LocalActionBenchmark.Run(progress, run.Token);
                         run.Token.ThrowIfCancellationRequested();
-                        status.Text = cross
+                        status.Text = utilities
+                            ? "About Windows → Character Map. Times in milliseconds include discovery and verification, excluding startup. Plan is median preparation time. Warm times use correct runs only."
+                            : cross
                             ? "Times in milliseconds include discovery and verification, excluding startup. Plan is median preparation time. Warm times use correct runs only."
                             : "Times in milliseconds include verification. First may include startup. Plan is median preparation time. Warm times use correct runs only.";
                         report.Content = BenchmarkTable(reports, false);
@@ -152,19 +168,28 @@ public sealed partial class MainWindow {
                 } catch (OperationCanceledException) when (run.IsCancellationRequested) {
                     if (!closed && !_exitRequested) { status.Text = $"Stopped in {stopped.ElapsedMilliseconds} ms."; }
                 } catch (Exception ex) {
+                    if (ex is BenchmarkCleanupException) { AddLog(ex.Message, true); }
                     if (!closed && !_exitRequested) {
-                        if (useAssistant) {
+                        if (ex is BenchmarkCleanupException) {
+                            status.Text = ex.Message;
+                        } else if (useAssistant) {
                             status.Text = choose;
                             warning.Message = AssistantError(ex);
                             warning.IsOpen = true;
                         } else {
-                            status.Text = "Could not complete the isolated test. Check Diagnostics.";
+                            status.Text = utilities ? "Windows apps test unavailable. Check that About Windows and Character Map are installed and support the expected controls."
+                                : "Could not complete the isolated test. Check Diagnostics.";
                             AddLog($"Local benchmark failed. {ex.GetBaseException().Message}", true);
                         }
                     }
                 } finally {
                     _benchmarkRun = null;
                     _assistant = null;
+                    if (_exitAfterBenchmark) {
+                        _exitAfterBenchmark = false;
+                        if (!closed) { dialog.Hide(); }
+                        DispatcherQueue.TryEnqueue(ExitFromTray);
+                    }
                     if (!closed && !_exitRequested) {
                         if (report.Content != null) {
                             report.Visibility = Visibility.Visible;
@@ -178,6 +203,7 @@ public sealed partial class MainWindow {
             }
             local.Click += async (_, _) => await Measure(false);
             crossApp.Click += async (_, _) => await Measure(false, true);
+            installed.Click += async (_, _) => await Measure(false, utilities: true);
             online.Click += async (_, _) => await Measure(true);
             void End() {
                 closed = true;

@@ -70,7 +70,7 @@ public sealed partial class MainWindow {
             }
         };
         AppWindow.Closing += (_, e) => {
-            if (!e.Cancel && DeferTaskbarExit()) {
+            if (!e.Cancel && (StopBenchmarkBeforeExit() || DeferTaskbarExit())) {
                 e.Cancel = true;
                 _exitRequested = false;
                 return;

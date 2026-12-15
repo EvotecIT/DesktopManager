@@ -99,11 +99,11 @@ public sealed partial class WorkspaceRecoveryPanel {
     private async void DisplayUndoClick(object sender, RoutedEventArgs args) => await RunDisplayAction(DisplayAction.Undo);
     private void DisplayStopClick(object sender, RoutedEventArgs args) => _restore?.Cancel();
 
-    internal async Task RunDisplayAction(DisplayAction action, DisplayArrangement? stable = null) {
-        if (_lifetime.IsCancellationRequested) { return; }
+    internal async Task<bool> RunDisplayAction(DisplayAction action, DisplayArrangement? stable = null) {
+        if (_lifetime.IsCancellationRequested) { return false; }
         if (_busy || _settling) {
             DisplaySummary.Text = "Wait for the display configuration or active operation to finish.";
-            return;
+            return false;
         }
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _restore = cancel;
@@ -128,7 +128,7 @@ public sealed partial class WorkspaceRecoveryPanel {
                     (!arrangement.Reliable ? " Identity or mode uncertain. Restore manually." :
                         _settings.RestoreOnReconnect ? " Automatic recovery enabled." : " Manual recovery enabled.");
                 DisplayResults.Text = DescribeTaskbars();
-                return;
+                return true;
             }
             var steps = undo ? _session.UndoPlan(arrangement.Key).Select(m => new DisplayRecoveryStep(m, true, "Undo")).ToArray()
                 : _session.Preview(arrangement, automatic);
@@ -146,7 +146,9 @@ public sealed partial class WorkspaceRecoveryPanel {
             PositionReport.Text = string.Join("\n", positions);
             PlacementDetails.Visibility = positions.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             DisplaySummary.Text = $"{moves.Length} to move · {steps.Count - moves.Length} unchanged or skipped";
-            if (action == DisplayAction.Preview || moves.Length == 0) { return; }
+            if (action == DisplayAction.Preview) { return true; }
+            bool allMatched = steps.Count > 0 && steps.All(s => s.Move || s.Reason == "Already correct");
+            if (moves.Length == 0) { return allMatched; }
             if (!automatic) {
                 var dialog = new ContentDialog {
                     XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = undo ? "Undo the last restore?" : moves.Length == 1 ? "Move this window?" : $"Move {moves.Length} windows?",
@@ -154,7 +156,7 @@ public sealed partial class WorkspaceRecoveryPanel {
                         Text = (arrangement.Reliable ? "" : "Confirm these are the same physical displays.\n") + string.Join("\n", report) } },
                     PrimaryButtonText = undo ? "Undo" : "Restore", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
                 };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary) { return; }
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) { return false; }
                 elapsed.Restart();
             }
             cancel.Token.ThrowIfCancellationRequested();
@@ -172,6 +174,7 @@ public sealed partial class WorkspaceRecoveryPanel {
                 DisplaySummary.Text = $"Verified {verified} of {moves.Length} moves…";
             }
             DisplaySummary.Text = $"{verified} of {moves.Length} moves verified · {steps.Count - moves.Length} skipped · {elapsed.ElapsedMilliseconds} ms";
+            return allMatched && verified == moves.Length;
         } catch (OperationCanceledException) {
             DisplaySummary.Text = $"Stopped after {verified} verified moves. Remembered layout preserved.";
         } catch (Exception ex) {
@@ -183,6 +186,7 @@ public sealed partial class WorkspaceRecoveryPanel {
             _restore = null;
             SetBusy(false);
         }
+        return false;
     }
 
     private static string DescribeWindow(WindowPosition w) =>

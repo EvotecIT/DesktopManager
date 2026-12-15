@@ -126,11 +126,15 @@ public sealed class HotkeyService : IDisposable {
     /// Unregisters a previously registered hotkey.
     /// </summary>
     /// <param name="id">Identifier returned from <see cref="RegisterHotkey"/>.</param>
-    public void UnregisterHotkey(int id) {
+    public void UnregisterHotkey(int id) => TryUnregisterHotkey(id);
+
+    internal bool TryUnregisterHotkey(int id) {
+        bool removed = false;
         Invoke(() => {
-            MonitorNativeMethods.UnregisterHotKey(_hwnd, id);
+            removed = MonitorNativeMethods.UnregisterHotKey(_hwnd, id);
             _callbacks.Remove(id);
         });
+        return removed;
     }
 
     private void MessageLoop() {

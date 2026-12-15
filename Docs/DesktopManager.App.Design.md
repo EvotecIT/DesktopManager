@@ -259,7 +259,7 @@ Exercise five to one to five displays, staggered reconnects, unchanged logical t
 
 **Diagnostics** includes a local parser test, [verified action benchmarks and an optional
 IntelligenceX test](Workspace.Recovery.md#benchmark-desktop-actions). Separate model
-response time from desktop verification. Cross-app measurements cover two disposable native processes. [Saved phrases and local speech](Workspace.Recovery.md#save-a-command-and-use-voice) share the typed preview. End-of-speech latency and third-party app timing remain open.
+response time from desktop verification. Cross-app measurements cover two disposable native processes and a separate test with About Windows and Character Map. [Saved phrases and local speech](Workspace.Recovery.md#save-a-command-and-use-voice) share the typed preview, including ordered, local sequences of up to eight built-in actions. End-of-speech latency and third-party app timing remain open.
 
 Keep common placement and recovery commands local. Use the same typed operations and verification for buttons, shortcuts and approved plans. For unfamiliar wording, [Ask IntelligenceX](Workspace.Recovery.md#preview-a-suggestion-with-intelligencex) keeps an optional host open for the command dialog and suggests one action at a time. Resolve targets locally, show a preview and require explicit permission before changing the desktop. Keep sensitive prompts and unrelated screen content out of the model input.
 

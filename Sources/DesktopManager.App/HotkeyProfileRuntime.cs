@@ -18,6 +18,8 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
     public event EventHandler<string>? StatusChanged;
 
     public int RegisteredCount => _registrations.Count;
+    // Once an unregister failed, clearing the list cannot establish that the binding is gone.
+    internal bool UnregisterFailed { get; private set; }
 
     public void Start(HotkeyProfile profile) {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -69,6 +71,7 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
             try {
                 registration.Unregister();
             } catch (Exception ex) {
+                UnregisterFailed = true;
                 HotkeyDiagnosticsWriter.WriteRuntimeEvent(
                     "unregistration-failed",
                     message: ex.Message,
@@ -129,7 +132,7 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
             return new HotkeyRegistrationHandle(
                 id,
                 "RegisterHotKey",
-                () => global::DesktopManager.HotkeyService.Instance.UnregisterHotkey(id));
+                () => UnregisterSystemHotkey(id));
         }
 
         try {
@@ -153,7 +156,13 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
             return new HotkeyRegistrationHandle(
                 id,
                 "RegisterHotKey",
-                () => global::DesktopManager.HotkeyService.Instance.UnregisterHotkey(id));
+                () => UnregisterSystemHotkey(id));
+        }
+    }
+
+    private static void UnregisterSystemHotkey(int id) {
+        if (!global::DesktopManager.HotkeyService.Instance.TryUnregisterHotkey(id)) {
+            throw new InvalidOperationException("Windows could not confirm hotkey removal.");
         }
     }
 
