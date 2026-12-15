@@ -132,10 +132,11 @@ An unavailable provider or timeout stops the run. A malformed reply counts as a 
 **First** shows the first attempt for that series, which can include initialization.
 **Plan** shows median lookup and preparation time, already included in the total.
 For a two-step test it combines both preparation intervals. Local totals end at
-verification. Online totals end at the parsed reply. Warm median and P95 use
-nearest ranks over correct subsequent trials. A failed trial stays in the accuracy
-count. With 12 local or five online warm samples, P95 is the slowest correct warm
-trial. Repeat runs on the same machine before drawing conclusions.
+verification. Online totals end at the parsed reply. **Median** and **Slowest**
+use only correct trials after the first. The report shows how many qualified.
+A failed trial stays in the accuracy count. With at most 12 local or five online
+warm samples, the nearest-rank 95th percentile is the slowest correct warm trial.
+Repeat runs on the same machine before drawing conclusions.
 
 ## Capture, preview and restore
 

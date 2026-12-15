@@ -42,7 +42,10 @@ internal static class BenchmarkDesktop {
     }, token);
 
     private static nint Create(string name, uint style, nint parent) {
-        var handle = CreateWindowExW(0, name, "DesktopManager sample", style, 0, 0, 180, 90, parent, 0, 0, 0);
+        // The placement service waits for restored windows to exceed 200 × 100 before moving.
+        int width = parent == 0 ? 320 : 180;
+        int height = parent == 0 ? 220 : 90;
+        var handle = CreateWindowExW(0, name, "DesktopManager sample", style, 0, 0, width, height, parent, 0, 0, 0);
         return handle != 0 ? handle : throw new Win32Exception();
     }
 

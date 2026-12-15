@@ -15,14 +15,47 @@ public sealed partial class MainWindow {
         _ => "IntelligenceX unavailable. Check PowerShell 7, Invoke-IntelligenceXChat and your ChatGPT login."
     };
 
-    private static string ReportTiming(string name, CommandMeasurements result, bool online) {
-        string first = result.First.Correct ? $"{result.First.Total:F1} ms" : "incorrect";
-        string counts = $"{result.Correct}/{result.Samples} correct · {result.WrongTargets} wrong targets";
-        if (online) { counts += $" · {result.UnexpectedAccepts} unexpected accepts"; }
-        string warm = result.WarmSamples == 0 ? "No correct warm samples" :
-            $"Warm median {result.MedianTotal:F1} ms · P95 {result.P95Total:F1} ms";
-        string plan = online || result.WarmSamples == 0 ? "" : $" · Plan {result.MedianPlan:F1} ms";
-        return $"{name}   ·   {counts}\nFirst {first}{plan}\n{warm}";
+    private static Grid BenchmarkTable(IEnumerable<(string Name, CommandMeasurements Report)> rows, bool online) {
+        var grid = new Grid { ColumnSpacing = 10, RowSpacing = 5, MinWidth = 316 };
+        string[] columns = online ? ["First", "Median", "Slowest"] : ["First", "Plan", "Median", "Slowest"];
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        void Cell(int index, string text, string? heading = null) {
+            var cell = new TextBlock { Text = text, HorizontalAlignment = HorizontalAlignment.Stretch,
+                TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+            if (heading == null) {
+                cell.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            } else {
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cell, $"{heading}, {columns[index]}, {text}{(text is "—" or "Miss" ? "" : " milliseconds")}");
+            }
+            Grid.SetColumn(cell, index);
+            Grid.SetRow(cell, grid.RowDefinitions.Count - 1);
+            grid.Children.Add(cell);
+        }
+        for (int i = 0; i < columns.Length; i++) {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Cell(i, columns[i]);
+        }
+
+        foreach (var (name, result) in rows) {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            string counts = $"{result.Correct}/{result.Samples} correct · {result.WrongTargets} wrong targets";
+            if (online) { counts += $" · {result.UnexpectedAccepts} unexpected accepts"; }
+            var caption = new StackPanel { Margin = new Thickness(0, 5, 0, 0), Children = {
+                new TextBlock { Text = name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                new TextBlock { Text = $"{counts} · {result.WarmSamples} warm", TextWrapping = TextWrapping.Wrap }
+            } };
+            Grid.SetColumnSpan(caption, columns.Length);
+            Grid.SetRow(caption, grid.RowDefinitions.Count - 1);
+            grid.Children.Add(caption);
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            string Value(double? ms) => ms.HasValue ? $"{ms:F1}" : "—";
+            Cell(0, result.First.Correct ? Value(result.First.Total) : "Miss", name);
+            if (!online) { Cell(1, Value(result.MedianPlan), name); }
+            Cell(columns.Length - 2, Value(result.MedianTotal), name);
+            // With at most twelve warm trials the nearest-rank 95th percentile is the maximum.
+            Cell(columns.Length - 1, Value(result.P95Total), name);
+        }
+        return grid;
     }
 
     private async void OpenBenchmarks(object sender, RoutedEventArgs args) {
@@ -38,25 +71,26 @@ public sealed partial class MainWindow {
             var stop = new Button { Content = "Stop", Visibility = Visibility.Collapsed };
             const string choose = "Choose a test. Neither test changes your windows.";
             var status = Label(choose);
-            var report = Label("");
-            report.Visibility = Visibility.Collapsed;
-            report.IsTextSelectionEnabled = true;
+            var report = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };
+            var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
             var samples = new Expander {
                 Header = "View the six sample requests",
                 Content = Label(string.Join("\n\n", AssistantBenchmark.Examples.Select(t => t.Prompt))),
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
             var choices = new StackPanel { Spacing = 10, Children = {
-                Label("Time window moves and text edits on a private Windows desktop. Each result includes a check that the change worked."),
+                new TextBlock { Text = "On this PC", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                Label("Move a sample window and edit text on a private desktop. Each action includes verification."),
                 local,
-                Label("The IntelligenceX test sends six English and Polish examples and the command vocabulary to ChatGPT. It scores suggestions without running them. Account limits may apply."),
-                samples, online
+                new TextBlock { Text = "IntelligenceX (online)", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                Label("Send six English and Polish examples and a fixed command list to ChatGPT. No window titles, layouts or monitor details are sent. Suggestions never run. Account limits may apply."),
+                samples, warning, online
             } };
             var back = new Button { Content = "Back to tests", Visibility = Visibility.Collapsed };
             back.Click += (_, _) => {
                 back.Visibility = Visibility.Collapsed;
                 choices.Visibility = Visibility.Visible;
-                report.Text = "";
+                report.Content = null;
                 report.Visibility = Visibility.Collapsed;
                 status.Text = choose;
             };
@@ -64,7 +98,7 @@ public sealed partial class MainWindow {
             var dialog = new ContentDialog {
                 XamlRoot = Shell.XamlRoot, RequestedTheme = Shell.ActualTheme, Title = "Command benchmarks",
                 Content = new ScrollViewer { Content = body, MaxHeight = 490, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-                CloseButtonText = "Close", DefaultButton = ContentDialogButton.None
+                CloseButtonText = "Close benchmarks", DefaultButton = ContentDialogButton.None
             };
             var stopped = new Stopwatch();
             stop.Click += (_, _) => {
@@ -79,11 +113,12 @@ public sealed partial class MainWindow {
                 using var run = new CancellationTokenSource();
                 _benchmarkRun = run;
                 choices.Visibility = Visibility.Collapsed;
+                warning.IsOpen = false;
                 samples.IsExpanded = false;
                 stop.Visibility = Visibility.Visible;
                 stop.IsEnabled = true;
                 stopped.Reset();
-                report.Text = "";
+                report.Content = null;
                 status.Text = useAssistant ? "Starting IntelligenceX…" : "Measuring local actions…";
                 try {
                     if (useAssistant) {
@@ -96,8 +131,8 @@ public sealed partial class MainWindow {
                         });
                         var result = await AssistantBenchmark.Run(host, progress, run.Token);
                         run.Token.ThrowIfCancellationRequested();
-                        report.Text = ReportTiming("IntelligenceX", result, true);
-                        status.Text = "Request to parsed reply. First includes starting PowerShell.";
+                        report.Content = BenchmarkTable([("IntelligenceX", result)], true);
+                        status.Text = "Time from request to parsed reply in milliseconds. First includes PowerShell startup. Warm times count correct replies only.";
                     } else {
                         var progress = new Progress<string>(value => {
                             if (!closed && _benchmarkRun == run && !run.IsCancellationRequested) {
@@ -106,21 +141,27 @@ public sealed partial class MainWindow {
                         });
                         var reports = await LocalActionBenchmark.Run(progress, run.Token);
                         run.Token.ThrowIfCancellationRequested();
-                        status.Text = "Times include verification. Plan shows the warm median for lookup and preparation.";
-                        report.Text = string.Join("\n\n", reports.Select(t => ReportTiming(t.Name, t.Report, false)));
+                        status.Text = "Times in milliseconds include verification. First may include startup. Warm times count correct runs only. Plan is the median time spent preparing the action.";
+                        report.Content = BenchmarkTable(reports, false);
                     }
                 } catch (OperationCanceledException) when (run.IsCancellationRequested) {
                     if (!closed && !_exitRequested) { status.Text = $"Stopped in {stopped.ElapsedMilliseconds} ms."; }
                 } catch (Exception ex) {
                     if (!closed && !_exitRequested) {
-                        status.Text = useAssistant ? AssistantError(ex) : "Could not complete the isolated test. Check Diagnostics.";
-                        if (!useAssistant) { AddLog($"Local benchmark failed. {ex.GetBaseException().Message}", true); }
+                        if (useAssistant) {
+                            status.Text = choose;
+                            warning.Message = AssistantError(ex);
+                            warning.IsOpen = true;
+                        } else {
+                            status.Text = "Could not complete the isolated test. Check Diagnostics.";
+                            AddLog($"Local benchmark failed. {ex.GetBaseException().Message}", true);
+                        }
                     }
                 } finally {
                     _benchmarkRun = null;
                     _assistant = null;
                     if (!closed && !_exitRequested) {
-                        if (report.Text.Length > 0) {
+                        if (report.Content != null) {
                             report.Visibility = Visibility.Visible;
                             back.Visibility = Visibility.Visible;
                         } else {

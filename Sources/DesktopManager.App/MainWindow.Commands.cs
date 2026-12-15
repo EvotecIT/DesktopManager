@@ -23,7 +23,7 @@ public sealed partial class MainWindow {
 
     private void MeasureParsing(object sender, RoutedEventArgs args) {
         var result = DesktopCommandBenchmark.Run();
-        ParsingResults.Text = $"First parse {result.FirstMicroseconds:F2} µs · Warm median {result.MedianMicroseconds:F2} µs · P95 {result.P95Microseconds:F2} µs\n" +
+        ParsingResults.Text = $"First parse {result.FirstMicroseconds:F1} µs · Warm median {result.MedianMicroseconds:F1} µs · P95 {result.P95Microseconds:F1} µs\n" +
             $"{result.Correct}/{result.Samples} correct · {result.WrongTargets} wrong targets · {result.UnexpectedAccepts} unexpected accepts";
         ParsingResults.Visibility = Visibility.Visible;
     }
