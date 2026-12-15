@@ -37,13 +37,13 @@ public sealed class DesktopClickSession {
                 throw new InvalidOperationException("Select exactly one window to observe.");
             }
             IntPtr handle = windows[0].Handle;
-            ClickBaseline baseline = GuardedPointer.Describe(handle);
+            ClickBaseline baseline = GuardedPointer.Describe(handle, DesktopSessionService.GetLastInputTick());
             if (_allowProcess != null && !_allowProcess(baseline.ProcessName)) {
                 throw new InvalidOperationException("The selected process is outside the observation policy.");
             }
             DesktopCapture capture = _automation.CaptureWindow(handle, new WindowCaptureOptions());
             if (capture.IsDarkCapture != false || capture.CapturedScreenBounds != baseline.Bounds ||
-                baseline.CompareWindow(GuardedPointer.Describe(handle)) != null) {
+                baseline.CompareWindow(GuardedPointer.Describe(handle, baseline.LastInputTick)) != null) {
                 throw new InvalidOperationException("The capture is dark or the window changed. Observe the window again.");
             }
             baseline.Record(capture.Frame);
@@ -105,8 +105,13 @@ public sealed class DesktopClickSession {
 
     private WindowClickResult Execute(WindowQueryOptions query, ClickBaseline baseline, int x, int y,
         DesktopInteractionMode mode, MouseButton button, WindowClickResult result, Stopwatch timer) {
-        uint input = DesktopSessionService.GetLastInputTick();
+        uint input = 0;
+        if (mode == DesktopInteractionMode.Foreground && !ForegroundInteraction.TryStart(out input)) {
+            result.InterruptionReason = "input-unavailable";
+            return result.Reject("input-unavailable", "interrupted");
+        }
         if (mode == DesktopInteractionMode.Foreground && baseline.LastInputTick != input) {
+            result.InterruptionReason = "user-input";
             return result.Reject("user-input", "interrupted");
         }
         IntPtr handle = new(baseline.Handle);
@@ -116,7 +121,7 @@ public sealed class DesktopClickSession {
         if (!_automation.GetWindows(query).Any(w => w.Handle == handle && w.ProcessId == baseline.ProcessId)) {
             return result.Reject("window-changed");
         }
-        string? mismatch = baseline.CompareWindow(GuardedPointer.Describe(handle));
+        string? mismatch = baseline.CompareWindow(GuardedPointer.Describe(handle, baseline.LastInputTick));
         if (mismatch != null) {
             return result.Reject(mismatch);
         }
@@ -130,7 +135,7 @@ public sealed class DesktopClickSession {
             !baseline.Matches(capture.Frame, x, y)) {
             return result.Reject("target-changed");
         }
-        mismatch = baseline.CompareWindow(GuardedPointer.Describe(handle));
+        mismatch = baseline.CompareWindow(GuardedPointer.Describe(handle, baseline.LastInputTick));
         if (mismatch != null) {
             return result.Reject(mismatch);
         }
@@ -145,6 +150,7 @@ public sealed class DesktopClickSession {
             return result;
         }
         if (MonitorNativeMethods.GetForegroundWindow() != handle) {
+            result.InterruptionReason = "foreground-required";
             return result.Reject("foreground-required");
         }
         long started = timer.ElapsedMilliseconds;

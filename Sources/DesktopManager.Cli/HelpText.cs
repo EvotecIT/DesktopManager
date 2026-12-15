@@ -182,6 +182,8 @@ Virtual desktop commands:
 Window commands:
   desktopmanager window list [--title <pattern>] [--process <pattern>] [--class <pattern>] [--pid <id>] [--handle <value>] [--active] [--include-empty] [--include-hidden] [--exclude-cloaked] [--exclude-owned] [--json]
   desktopmanager window geometry [selector] [--all] [--json]
+  desktopmanager window doctor --handle <hwnd> [--json]
+    Check foreground readiness without changing focus or sending input. Exit 1 if blocked.
   desktopmanager window process-info [selector] [--all] [--json]
   desktopmanager window owner-process-info [selector] [--all] [--json]
   desktopmanager window exists [selector] [--json]

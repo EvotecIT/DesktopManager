@@ -10,6 +10,8 @@ public sealed class WindowClickResult {
     public string Outcome { get; internal set; } = "rejected";
     /// <summary>Machine-readable reason when the click could not be completed.</summary>
     public string? Reason { get; internal set; }
+    /// <summary>Specific foreground or input condition that stopped delivery, when available.</summary>
+    public string? InterruptionReason { get; internal set; }
     /// <summary>Whether the pointer was positioned before the click attempt.</summary>
     public bool PointerPositioned { get; internal set; }
     /// <summary>Resolved horizontal screen position in physical pixels.</summary>

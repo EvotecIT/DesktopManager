@@ -274,6 +274,21 @@ desktopmanager mcp serve --dry-run
 - For opaque modern apps, the most reliable fallback flow is now: `screenshot window --json`, inspect `Geometry`, then use ratio-based `window click`, `window drag`, or `window scroll` with `--client-area`.
 - For opaque modern apps, pair that fallback with `window wait-visual-change` for immediate feedback and `visual save` / `visual assert` when the workflow needs a reusable “still looks right” checkpoint across runs.
 
+## Check foreground readiness
+
+Use `window doctor` before a guarded click or a foreground control action. Pass a top-level handle from `window list`. Replace the example value with the current handle.
+
+```powershell
+desktopmanager window doctor --handle 0x1234 --json
+Test-DesktopInteraction -WindowHandle 0x1234
+```
+
+The report contains `Ready`, the first blocking `Reason` and a `Recommendation`. The CLI exits with 0 when ready and 1 when blocked. C# exposes `DesktopAutomationService.DiagnoseInteraction`. The read-only MCP tool `diagnose_interaction` takes `windowHandle` and an optional exact `processName`. It checks the actual window owner against the server's process filters.
+
+For example, `menu-active` means the user has a menu open. Wait for it to close and take a fresh observation. A held Escape key, pressed mouse button, held modifier, move or resize, pointer capture, or new input during the check can also interrupt delivery. Guarded clicks and verified foreground actions expose the specific blocker in `InterruptionReason` alongside the existing `Reason`.
+
+The diagnostic samples current state without changing focus, moving the pointer or sending input. It cannot certify a click point, a control or an earlier screenshot. Each action checks again before delivery. If a foreground key sequence stops after sending a message, the outcome is `outcome-unknown` with reason `key-sequence-interrupted`. Inspect the control before retrying because some keys may have taken effect. Background control actions still require direct provider support and never acquire focus as a fallback.
+
 ## Resolve a control and watch it change
 
 Use `control resolve` for one read. Use `control watch` to see which fields change over time. Both use the same exact lookup as `control perform`. Select one window with `--window-handle`, then one child with `--handle` or a unique case-sensitive `--automation-id`. Find these values with `window list` and `control list` first. The following example uses placeholder values.

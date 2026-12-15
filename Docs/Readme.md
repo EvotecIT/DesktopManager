@@ -385,6 +385,9 @@ Requests Windows sleep or hibernation.
 ### [Test-DesktopElevation](Test-DesktopElevation.md)
 Tests whether the current DesktopManager host process is elevated.
 
+### [Test-DesktopInteraction](Test-DesktopInteraction.md)
+Check whether a window is ready for foreground interaction.
+
 ### [Test-DesktopWindow](Test-DesktopWindow.md)
 Tests whether a desktop window exists or is currently active.
 
