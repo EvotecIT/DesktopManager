@@ -34,7 +34,7 @@ internal static class ActionSnippet {
             args["expectedEnabled"] = r.ExpectedEnabled.Value;
         }
         if (language == 3) {
-            return JsonUtilities.Serialize(new { name = "preview_action", arguments = args });
+            return JsonSerializer.Serialize(new { name = "preview_action", arguments = args }, ControlWorkflow.Format);
         }
         string Property(string key) => (key == "handle" && language == 2) ? "ControlHandle" : char.ToUpperInvariant(key[0]) + key.Substring(1);
         string CSharp(string key, object value) => key switch {

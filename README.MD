@@ -52,7 +52,7 @@ DesktopManager provides one shared Windows automation core through five surfaces
 - **PowerShell module** for scripts and operator workflows
 - **CLI executable** for terminal and JSON automation
 - **MCP server** for inspect-first agent automation
-- **Windows tray app** for daily hotkeys and monitor actions
+- **Windows tray app** for display placement, layout rules, hotkeys and [control automation](Docs/DesktopManager.AutomationWorkspace.md)
 
 It has following features:
 - Get information about monitors
@@ -171,7 +171,7 @@ Additional operator-focused docs for the newer CLI and MCP surfaces:
 | PowerShell module | Scripts, operators, admin workflows, repeatable task automation | `Install-Module DesktopManager` |
 | CLI executable | Manual use, shell automation, JSON output, and MCP hosting | `desktopmanager.exe` |
 | MCP server | Agent-driven automation over stdio with an inspect-first safety model | `desktopmanager mcp serve` |
-| Windows tray app | Daily hotkeys, monitor bindings, HDR controls, tray runtime, and per-user startup | `DesktopManager.App.exe` |
+| Windows tray app | Monitor map, quick placement, rules, hotkeys, automation inspector, workflows and startup | `DesktopManager.App.exe` |
 
 ## How It Fits Together
 

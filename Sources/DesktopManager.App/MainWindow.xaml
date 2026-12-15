@@ -4,90 +4,190 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:core="using:DesktopManager.App.Core"
     xmlns:local="using:DesktopManager.App">
-
-    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+    <Grid x:Name="Shell" SizeChanged="ShellResized" RequestedTheme="Light" Background="#F8F9FC">
+        <Grid.Resources>
+            <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#1266B7"/>
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#0E579F"/>
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#1266B7"/>
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#0E579F"/>
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="White"/>
+        </Grid.Resources>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="40"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="42"/>
         </Grid.RowDefinitions>
-
-        <Border
-            Grid.Row="0"
-            Padding="20,16"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-            BorderThickness="0,0,0,1">
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" MinWidth="0" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Spacing="4">
-                    <TextBlock
-                        FontSize="20"
-                        FontWeight="SemiBold"
-                        Text="DesktopManager" />
-                    <TextBlock
-                        x:Name="ProfilePathText"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        TextTrimming="CharacterEllipsis" />
-                    <TextBlock
-                        x:Name="RuntimeStatusText"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Runtime not started"
-                        TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-
-                <StackPanel
-                    Grid.Column="1"
-                    Orientation="Horizontal"
-                    Spacing="18">
-                    <Button
-                        Content="Apply Rules"
-                        Click="ApplyRulesButton_Click" />
-                    <ToggleSwitch
-                        x:Name="EnabledSwitch"
-                        Header="Hotkeys"
-                        IsOn="True"
-                        OffContent="Disabled"
-                        OnContent="Enabled"
-                        Toggled="EnabledSwitch_Toggled" />
-                    <ToggleSwitch
-                        x:Name="StartWithWindowsSwitch"
-                        Header="Startup"
-                        OffContent="Off"
-                        OnContent="On"
-                        Toggled="StartWithWindowsSwitch_Toggled" />
-                    <ToggleSwitch
-                        x:Name="MinimizeToTraySwitch"
-                        Header="Tray"
-                        IsOn="True"
-                        OffContent="Off"
-                        OnContent="On"
-                        Toggled="MinimizeToTraySwitch_Toggled" />
-                    <ToggleSwitch
-                        x:Name="ApplyRulesOnStartupSwitch"
-                        Header="Rules"
-                        OffContent="Manual"
-                        OnContent="Auto"
-                        Toggled="ApplyRulesOnStartupSwitch_Toggled" />
-                </StackPanel>
+        <Grid x:Name="TitleBar" Background="#F1F3F7" Padding="16,0">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Border Background="#25374D" CornerRadius="4" Width="24" Height="24">
+                    <FontIcon Glyph="&#xE756;" Foreground="White" FontSize="16"/>
+                </Border>
+                <TextBlock Text="DesktopManager" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
+        <ScrollViewer Grid.Row="1" SizeChanged="ViewportResized" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Auto">
+        <Grid x:Name="Viewport">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="Sidebar" RequestedTheme="Dark" Background="#243446" Width="190" Padding="6,8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Button Click="ToggleSidebar" AutomationProperties.Name="Toggle navigation" Background="Transparent" BorderThickness="0" Width="42" Height="40"><FontIcon Glyph="&#xE700;" FontSize="16"/></Button>
+                <ScrollViewer Grid.Row="1" Margin="0,6,0,0"><StackPanel x:Name="Navigation" Spacing="4"/></ScrollViewer>
+                <StackPanel Grid.Row="2" x:Name="Utilities" Spacing="4"/>
             </Grid>
-        </Border>
-
-        <TabView Grid.Row="1">
-            <TabViewItem Header="Hotkeys">
-                <Grid
-                    Padding="20"
-                    RowSpacing="16">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="240" />
-                <RowDefinition Height="176" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Background="#FBFBFD" BorderThickness="0,0,0,1" BorderBrush="#E1E5EA" Padding="14,0">
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <Border BorderBrush="#1767B4" BorderThickness="0,0,0,3" Padding="12,14,12,11">
+                            <TextBlock x:Name="PageTitle" Text="Monitor Layout" FontWeight="SemiBold" Foreground="#105EA6"/>
+                        </Border>
+                        <Button x:Name="ProfileTab" Content="Monitor Profiles" Tag="Desktop state" Background="Transparent" BorderThickness="0" Click="OpenPage"/>
+                    </StackPanel>
+                    <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="9">
+                        <Ellipse Width="9" Height="9" Fill="#3BB45B"/>
+                        <TextBlock VerticalAlignment="Center" Text="Running"/>
+                        <Button Background="Transparent" BorderThickness="0" AutomationProperties.Name="More actions">
+                            <FontIcon Glyph="&#xE712;" FontSize="16"/>
+                            <Button.Flyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="Reload profile" Click="ReloadButton_Click"/>
+                                    <MenuFlyoutItem Text="Apply rules" Click="ApplyRulesButton_Click"/>
+                                    <MenuFlyoutItem Text="Show tray controls" Click="OpenQuickPanel"/>
+                                    <MenuFlyoutItem Text="Exit DesktopManager" Click="Exit_Click"/>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+                        <InfoBar Grid.Row="1"
+                            x:Name="ValidationInfo"
+                            IsOpen="False"
+                            Severity="Warning"
+                            Title="Profile warning" />
+                <Grid Grid.Row="2">
+                    <Grid x:Name="MonitorsPage" Background="White">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ScrollViewer SizeChanged="DashboardResized">
+                            <Grid Padding="16,12" RowSpacing="12" MinHeight="620" x:Name="Dashboard">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="3*" MinHeight="260"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="2*" MinHeight="160"/>
+                                </Grid.RowDefinitions>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Select a display or drag a secondary display to reposition it." VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13"/>
+                                    <Button Grid.Column="1" AutomationProperties.Name="Detect" Click="DetectDisplays"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72C;" FontSize="14"/><TextBlock Text="Detect"/></StackPanel></Button>
+                                    <Button Grid.Column="2" AutomationProperties.Name="Identify" Click="IdentifyDisplays"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7F4;" FontSize="14"/><TextBlock Text="Identify"/></StackPanel></Button>
+                                </Grid>
+                                <Grid Grid.Row="1" Background="#F8F9FB" BorderBrush="#D4D9E1" BorderThickness="1" CornerRadius="6">
+                                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <local:DisplayMap x:Name="DisplayCanvas"/>
+                                    <Grid Grid.Row="1" Padding="8" BorderBrush="#DEE2E8" BorderThickness="0,1,0,0" Background="#FCFCFD">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Content="Display settings" Click="DisplaySettings"/>
+                                            <Button x:Name="CommitLayout" Content="Apply position" IsEnabled="False" Click="CommitPosition"/>
+                                        </StackPanel>
+                                        <Button HorizontalAlignment="Right" Content="Reset" Click="DetectDisplays"/>
+                                    </Grid>
+                                </Grid>
+                                <Grid Grid.Row="2">
+                                    <TextBlock Text="Layout Rules" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                                        <Button Content="Apply Rules" Click="ApplyRulesButton_Click" Style="{StaticResource AccentButtonStyle}" Background="#1266B7" Foreground="White"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Grid.Row="3" BorderBrush="#DEE2E8" BorderThickness="1" CornerRadius="6">
+                                    <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Grid Padding="14,0" Background="#F7F9FC" ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="11*"/><ColumnDefinition Width="69"/><ColumnDefinition Width="11*"/><ColumnDefinition Width="13*"/><ColumnDefinition Width="62"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="On" VerticalAlignment="Center" FontSize="12"/>
+                                        <TextBlock Grid.Column="1" Text="Name" VerticalAlignment="Center" FontSize="12"/>
+                                        <TextBlock Grid.Column="2" Text="Trigger" VerticalAlignment="Center" FontSize="12"/>
+                                        <TextBlock Grid.Column="3" Text="Conditions" VerticalAlignment="Center" FontSize="12"/>
+                                        <TextBlock Grid.Column="4" Text="Action" VerticalAlignment="Center" FontSize="12"/>
+                                        <TextBlock Grid.Column="5" Text="Last run" ToolTipService.ToolTip="Most recent placement attempt this session" VerticalAlignment="Center" FontSize="12"/>
+                                    </Grid>
+                                    <ListView Grid.Row="1" x:Name="RulesList" SelectionMode="Single" AutomationProperties.Name="Layout rules">
+                                        <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style></ListView.ItemContainerStyle>
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="local:WindowRuleOption">
+                                                <Grid ColumnSpacing="10" Height="50">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="11*"/><ColumnDefinition Width="69"/><ColumnDefinition Width="11*"/><ColumnDefinition Width="13*"/><ColumnDefinition Width="62"/></Grid.ColumnDefinitions>
+                                                    <Button AutomationProperties.Name="{x:Bind ToggleLabel}" Click="ToggleDashboardRule" Background="Transparent" BorderThickness="0" Padding="3,5">
+                                                        <Border Background="{x:Bind StateColor}" CornerRadius="10" Width="36" Height="19" Padding="3">
+                                                            <Ellipse Fill="White" HorizontalAlignment="{x:Bind ThumbPosition}" Width="13" Height="13"/>
+                                                        </Border>
+                                                    </Button>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind DisplayName}" ToolTipService.ToolTip="{x:Bind DisplayName}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
+                                                    <TextBlock Grid.Column="2" Text="{x:Bind Trigger}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap"/>
+                                                    <TextBlock Grid.Column="3" Text="{x:Bind Condition}" ToolTipService.ToolTip="{x:Bind Condition}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
+                                                    <TextBlock Grid.Column="5" Text="{x:Bind LastRun}" ToolTipService.ToolTip="{x:Bind LastRunDetails}" VerticalAlignment="Center" FontSize="12"/>
+                                                    <TextBlock Grid.Column="4" Text="{x:Bind Placement}" ToolTipService.ToolTip="{x:Bind Placement}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                    <TextBlock Grid.Row="1" x:Name="NoRules" Text="No rules yet. Add one using a saved hotkey action." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Padding="8" HorizontalAlignment="Right">
+                                        <Button Content="Add Rule" Click="StartRule"/>
+                                        <Button x:Name="EditRuleButton" Content="Edit" Click="EditRule"/>
+                                        <Button x:Name="DeleteRuleButton" Content="Delete" Click="ConfirmDelete"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </ScrollViewer>
+                        <ScrollViewer Grid.Column="1" Width="294" x:Name="SideDetails" BorderBrush="#DFE4EA" BorderThickness="1,0,0,0">
+                            <StackPanel Padding="16" Spacing="12">
+                                <TextBlock Text="Selected Monitor" FontWeight="SemiBold"/>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Border x:Name="DisplayBadge" CornerRadius="4" Width="26" Height="26">
+                                        <TextBlock x:Name="DisplayNumber" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock x:Name="DisplayNameText" FontSize="17" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                </StackPanel>
+                                <TextBlock x:Name="DisplayResolution" Margin="36,0,0,0"/>
+                                <TextBlock x:Name="DisplayDetails" LineHeight="26" FontSize="13" TextWrapping="Wrap"/>
+                                <Border Height="1" Background="#E2E6ED"/>
+                                <ToggleSwitch x:Name="UseWorkArea" Header="Work area" IsOn="True" OnContent="Exclude taskbar" OffContent="Full display"/>
+                                <Button HorizontalAlignment="Stretch" Content="HDR and color" Tag="Display color" Click="OpenPage"/>
+                                <Border Height="1" Background="#E2E6ED"/>
+                                <TextBlock Text="Move Active Window" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="WindowTarget" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap"/>
+                                <Grid x:Name="PlacementGrid" ColumnSpacing="6" RowSpacing="6"/>
+                                <TextBlock Text="Other Actions" FontWeight="SemiBold"/>
+                                <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Button HorizontalAlignment="Stretch" Content="Maximize" Click="PlaceActive" Tag="Maximize"/>
+                                    <Button Grid.Column="1" HorizontalAlignment="Stretch" Content="Restore" Click="PlaceActive" Tag="Restore"/>
+                                </Grid>
+                                <Button HorizontalAlignment="Stretch" Content="Inspect controls" Click="InspectActive"/>
+                                <TextBlock x:Name="DashboardStatus" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                    <ScrollViewer x:Name="HotkeysPage" Visibility="Collapsed">
+                        <StackPanel Padding="16" Spacing="14">
             <Border
-                MinWidth="0"
+                Height="264"
                 Padding="16"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -178,114 +278,7 @@
                     </ListView>
                 </Grid>
             </Border>
-
-            <Border
-                Grid.Row="1"
-                Padding="16"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
-                <Grid RowSpacing="10">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <Grid ColumnSpacing="10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock
-                            VerticalAlignment="Center"
-                            FontSize="16"
-                            FontWeight="SemiBold"
-                            Text="Monitor HDR" />
-
-                        <Button
-                            Grid.Column="1"
-                            Content="Refresh"
-                            Click="RefreshHdrButton_Click" />
-
-                        <Button
-                            Grid.Column="2"
-                            Content="Enable"
-                            Click="EnableHdrButton_Click" />
-
-                        <Button
-                            Grid.Column="3"
-                            Content="Disable"
-                            Click="DisableHdrButton_Click" />
-                    </Grid>
-
-                    <ListView
-                        x:Name="AdvancedColorList"
-                        Grid.Row="1"
-                        SelectionMode="Single">
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="local:MonitorAdvancedColorOption">
-                                <Grid Padding="4" ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="2*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <StackPanel>
-                                        <TextBlock
-                                            FontWeight="SemiBold"
-                                            Text="{Binding DisplayName}"
-                                            TextTrimming="CharacterEllipsis" />
-                                        <TextBlock
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Text="{Binding Details}"
-                                            TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        VerticalAlignment="Center"
-                                        Text="{Binding HdrState}"
-                                        TextTrimming="CharacterEllipsis" />
-
-                                    <TextBlock
-                                        Grid.Column="2"
-                                        VerticalAlignment="Center"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{Binding Mode}"
-                                        TextTrimming="CharacterEllipsis" />
-
-                                    <TextBlock
-                                        Grid.Column="3"
-                                        VerticalAlignment="Center"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{Binding SdrWhite}"
-                                        TextTrimming="CharacterEllipsis" />
-                                </Grid>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                </Grid>
-            </Border>
-
-            <Border
-                Grid.Row="2"
-                Padding="16"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
-                <Grid RowSpacing="14">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
+                        <Border Padding="16" Background="White" CornerRadius="8">
                     <StackPanel Spacing="12">
                         <Grid ColumnSpacing="10">
                             <Grid.ColumnDefinitions>
@@ -326,12 +319,6 @@
                                 Content="Delete"
                                 Click="DeleteActionButton_Click" />
                         </Grid>
-
-                        <InfoBar
-                            x:Name="ValidationInfo"
-                            IsOpen="False"
-                            Severity="Warning"
-                            Title="Profile warning" />
 
                         <TextBox
                             x:Name="SelectedNameText"
@@ -434,70 +421,108 @@
                                 Content="Add Rule"
                                 Click="AddRuleButton_Click" />
                         </Grid>
+                            </StackPanel>
+                        </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Grid x:Name="ColorPage" Padding="16" Visibility="Collapsed">
+            <Border
 
-                        <Grid ColumnSpacing="10" RowSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="96" />
-                            </Grid.RowDefinitions>
+                Padding="16"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <Grid RowSpacing="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="14"
-                                FontWeight="SemiBold"
-                                Text="Layout Rules" />
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
 
-                            <Button
-                                x:Name="ToggleRuleButton"
-                                Grid.Column="1"
-                                Content="Enable/Disable"
-                                Click="ToggleRuleButton_Click" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="16"
+                            FontWeight="SemiBold"
+                            Text="Monitor HDR" />
 
-                            <Button
-                                x:Name="DeleteRuleButton"
-                                Grid.Column="2"
-                                Content="Delete Rule"
-                                Click="DeleteRuleButton_Click" />
+                        <Button
+                            Grid.Column="1"
+                            Content="Refresh"
+                            Click="RefreshHdrButton_Click" />
 
-                            <ListView
-                                x:Name="RulesList"
-                                Grid.Row="1"
-                                Grid.ColumnSpan="3"
-                                SelectionMode="Single">
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="local:WindowRuleOption">
-                                        <Grid Padding="4" ColumnSpacing="12">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
+                        <Button
+                            Grid.Column="2"
+                            Content="Enable"
+                            Click="EnableHdrButton_Click" />
 
-                                            <CheckBox
-                                                IsChecked="{Binding IsEnabled}"
-                                                IsHitTestVisible="False" />
+                        <Button
+                            Grid.Column="3"
+                            Content="Disable"
+                            Click="DisableHdrButton_Click" />
+                    </Grid>
 
-                                            <StackPanel Grid.Column="1">
-                                                <TextBlock
-                                                    FontWeight="SemiBold"
-                                                    Text="{Binding DisplayName}"
-                                                    TextTrimming="CharacterEllipsis" />
-                                                <TextBlock
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    Text="{Binding Details}"
-                                                    TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
-                        </Grid>
-                    </StackPanel>
+                    <ListView
+                        x:Name="AdvancedColorList"
+                        Grid.Row="1"
+                        SelectionMode="Single">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="local:MonitorAdvancedColorOption">
+                                <Grid Padding="4" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
 
+                                    <StackPanel>
+                                        <TextBlock
+                                            FontWeight="SemiBold"
+                                            Text="{Binding DisplayName}"
+                                            TextTrimming="CharacterEllipsis" />
+                                        <TextBlock
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{Binding Details}"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Text="{Binding HdrState}"
+                                        TextTrimming="CharacterEllipsis" />
+
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        VerticalAlignment="Center"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{Binding Mode}"
+                                        TextTrimming="CharacterEllipsis" />
+
+                                    <TextBlock
+                                        Grid.Column="3"
+                                        VerticalAlignment="Center"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{Binding SdrWhite}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+            </Border>
+                    </Grid>
+                    <Grid x:Name="DiagnosticsPage" Padding="20" RowSpacing="14" Visibility="Collapsed">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <TextBlock x:Name="RuntimeStatusText" TextWrapping="Wrap"/>
                     <Grid Grid.Row="1" RowSpacing="8">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -533,17 +558,60 @@
                             </ListView.ItemTemplate>
                         </ListView>
                     </Grid>
+                    </Grid>
+                    <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed">
+                        <StackPanel Padding="24" Spacing="16">
+                            <TextBlock FontSize="20" FontWeight="SemiBold" Text="Hotkeys and startup"/>
+                            <TextBlock x:Name="ProfilePathText" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                    <ToggleSwitch
+                        x:Name="EnabledSwitch"
+                        Header="Hotkeys"
+                        IsOn="True"
+                        OffContent="Disabled"
+                        OnContent="Enabled"
+                        Toggled="EnabledSwitch_Toggled" />
+                    <ToggleSwitch
+                        x:Name="StartWithWindowsSwitch"
+                        Header="Start with Windows"
+                        OffContent="Off"
+                        OnContent="On"
+                        Toggled="StartWithWindowsSwitch_Toggled" />
+                    <ToggleSwitch
+                        x:Name="MinimizeToTraySwitch"
+                        Header="Minimize to tray"
+                        IsOn="True"
+                        OffContent="Off"
+                        OnContent="On"
+                        Toggled="MinimizeToTraySwitch_Toggled" />
+                    <ToggleSwitch
+                        x:Name="ApplyRulesOnStartupSwitch"
+                        Header="Apply layout rules on startup"
+                        OffContent="Manual"
+                        OnContent="Auto"
+                        Toggled="ApplyRulesOnStartupSwitch_Toggled" />
+                            <Button Content="Reload profile" Click="ReloadButton_Click"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <local:DesktopStatePanel x:Name="StatePage" Visibility="Collapsed"/>
+                    <local:WorkspaceRecoveryPanel x:Name="WorkspacePanel" Visibility="Collapsed"/>
+                    <local:AutomationPanel x:Name="AutomationPage" Visibility="Collapsed"/>
                 </Grid>
-            </Border>
-                </Grid>
-            </TabViewItem>
-
-            <TabViewItem Header="Desktop state">
-                <local:DesktopStatePanel />
-            </TabViewItem>
-            <TabViewItem Header="Workspace">
-                <local:WorkspaceRecoveryPanel x:Name="WorkspacePanel" />
-            </TabViewItem>
-        </TabView>
+            </Grid>
+        </Grid>
+        </ScrollViewer>
+        <Grid Grid.Row="2" Background="#243446" RequestedTheme="Dark" Padding="18,0">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+                <Ellipse Width="10" Height="10" Fill="#54CF6B"/>
+                <TextBlock Text="Running" VerticalAlignment="Center" FontSize="13"/>
+                <Border Width="1" Height="20" Background="#506074"/>
+                <FontIcon Glyph="&#xE765;" FontSize="16"/>
+                <TextBlock x:Name="HotkeyStatus" VerticalAlignment="Center" FontSize="13"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Right">
+                <TextBlock x:Name="ProfileStatus" VerticalAlignment="Center" FontSize="13" MaxWidth="230" TextTrimming="CharacterEllipsis"/>
+                <Border Width="1" Height="20" Background="#506074"/>
+                <TextBlock x:Name="AppVersion" FontSize="13" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

@@ -1,5 +1,15 @@
 # Inspect, preview and replay Windows controls
 
+## Open the workspace in the Windows tray app
+
+Start `DesktopManager.App.exe`, then select **Automation** in the navigation rail. To inspect your last active application, use **Inspect controls** on the monitor dashboard or **Automation** in the tray flyout. **Element Inspector** lists available windows. **Pick in 3 s** gives you time to point to a control.
+
+For a first run, choose **Interactive Demo**. Select **SampleSave**, preview the invocation and check that Save remains enabled. Turn on **Allow background actions**, then choose **Run in background**. The sample reports Saved and the verified action disables Save. Choose **Reset** to repeat. Selecting a different window or leaving Automation switches execution back to preview.
+
+**Code** produces a preview example for the selected control. **Workflow** records verified actions, previews steps and requests confirmation before playback. Save the recording or clear it before exiting. **Assistant** accepts the optional inspection commands described below. **History** shows results from this session.
+
+## Open the standalone CLI workspace
+
 Run these commands from a Windows session with the DesktopManager CLI available.
 
 ```powershell

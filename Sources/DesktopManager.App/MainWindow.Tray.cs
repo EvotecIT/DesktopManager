@@ -8,6 +8,8 @@ public sealed partial class MainWindow {
     private const int SW_SHOW = 5;
     private const int GWLP_WNDPROC = -4;
     private const int WM_APP = 0x8000;
+    private bool _skipTrayRelease;
+    private const int WM_LBUTTONUP = 0x0202;
     private const int WM_LBUTTONDBLCLK = 0x0203;
     private const int WM_RBUTTONUP = 0x0205;
     private const int TrayCallbackMessage = WM_APP + 42;
@@ -59,16 +61,35 @@ public sealed partial class MainWindow {
     }
 
     private void HideToTray() {
+        AutomationPage.Disarm();
         ShowWindow(_windowHandle, SW_HIDE);
         AddLog("Window hidden to tray.");
     }
 
-    private void ShowFromTray() {
+    private void ShowMainWindow() {
         ShowWindow(_windowHandle, SW_SHOW);
         SetForegroundWindow(_windowHandle);
     }
 
+    private void ShowFromTray() {
+        ShowMainWindow();
+        if (_current == "Automation") {
+            AutomationPage.ActivateInspector();
+        }
+    }
+
+    private void ShowAutomationForExit() {
+        // Reveal the stop or unsaved recording message without starting a new inventory.
+        _flyout?.AppWindow.Hide();
+        ShowMainWindow();
+        ShowPage("Automation");
+    }
+
     private void ExitFromTray() {
+        if (!AutomationPage.CanClose()) {
+            ShowAutomationForExit();
+            return;
+        }
         _exitRequested = true;
         Close();
     }
@@ -76,7 +97,16 @@ public sealed partial class MainWindow {
     private IntPtr TrayWindowProc(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam) {
         if (message == TrayCallbackMessage) {
             int eventId = lParam.ToInt32();
+            if (eventId == WM_LBUTTONUP) {
+                if (!_skipTrayRelease) {
+                    DispatcherQueue.TryEnqueue(ShowQuickPanel);
+                }
+                _skipTrayRelease = false;
+                return IntPtr.Zero;
+            }
             if (eventId == WM_LBUTTONDBLCLK) {
+                _skipTrayRelease = true;
+                _flyout?.AppWindow.Hide();
                 ShowFromTray();
                 return IntPtr.Zero;
             }
@@ -94,7 +124,7 @@ public sealed partial class MainWindow {
         NOTIFYICONDATA data = CreateNotifyIconData();
         _trayIconAdded = Shell_NotifyIcon(NIM_ADD, ref data);
         if (!_trayIconAdded) {
-            AddLog("Tray icon unavailable; close-to-tray disabled until the icon can be added.");
+            AddLog("Tray icon unavailable; close-to-tray disabled until the icon can be added.", true);
         } else {
             UpdateTrayTooltip();
         }

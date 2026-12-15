@@ -12,7 +12,9 @@ This document captures the image-model design direction for the DesktopManager d
 
 ## Current App Surface
 
-The current app keeps the existing hotkey editor intact and adds a separate `Desktop state` tab backed directly by the shared core services. That tab provides:
+The WinUI app opens on **Monitors**. Select a display to inspect its size, scale, position and refresh rate. Dragging a secondary display previews a position. **Apply position** asks for confirmation, and **Reset** reads the actual layout again. **Move Active Window** uses the last eligible foreground window outside DesktopManager. The work area switch controls whether the placement grid excludes the taskbar.
+
+The dashboard lists rules from the loaded profile. **Last run** shows the last placement attempt for each matching rule in the current session. A dash means no placement was attempted. Check **Diagnostics** for verification results. Select a rule to edit its name or match criteria. **Add Rule** opens the hotkey editor where a saved window action supplies the placement. **Monitor Profiles** opens **Desktop state**, which provides the following controls.
 
 - power and interactive-session status, bounded keep-awake, and session lock
 - cohesive workstation profile capture, apply, and removal
@@ -22,7 +24,9 @@ The current app keeps the existing hotkey editor intact and adds a separate `Des
 - an isolated, acknowledged experimental airplane-mode control
 - the supported virtual-desktop window inspection and move operations
 
-The navigation-rail and dedicated monitor-canvas work below remains a future app-shell direction. It should reuse the same service-backed controls rather than moving desktop logic into the UI layer.
+Click the notification icon to open quick actions, double-click to show the main window, or right-click for the native menu. The flyout includes the live map, placement buttons, rules, hotkeys, diagnostics, [automation](DesktopManager.AutomationWorkspace.md) and recent session activity. The rail collapses to icons when the window narrows.
+
+The mockups and phases below describe the wider design. Planned features such as adding displays and per-display color choices are outside the current dashboard.
 
 ## Image Model References
 
@@ -224,6 +228,35 @@ Expected behavior:
 - Expand hotkey diagnostics into a structured live panel.
 - Add support bundle export.
 - Add monitor identity/topology warnings and profile validation links.
+
+## Proposed next milestone — display disconnect recovery
+
+A workstation starts with five displays. Four are powered off while the session stays active. When the displays return, Windows may have moved every window to the remaining screen. A window may also return to the correct screen while its running app button stays on another taskbar.
+
+### Preserve the working layout
+
+- Offer **Remember this layout** and **Restore my displays** in the tray. Let the user choose the display that stays on. Keep automatic recovery opt-in.
+- Keep a last known good snapshot per display configuration. Identify physical monitors by stable identity, with position, work area, orientation, primary role, resolution and DPI as supporting evidence. Ask when identical devices cannot be distinguished.
+- Save normal window bounds relative to the work area, the show state, and enough window identity to distinguish multiple windows of one app. Keep a separate baseline for the one-display session. An unchanged window count does not prove that the layout survived.
+- Treat display notifications as hints. Pause replacement of the full snapshot at the first topology change. Wait for a stable set of devices, work areas and scaling values before proposing recovery. If power changes leave all displays logically connected, offer the explicit tray commands and avoid unnecessary moves.
+- Keep recovery independent of sign-in, locking and power policy. Never interact with authentication dialogs. Defer while the session is locked or unavailable.
+
+### Restore and verify
+
+1. Show a preview of the saved and current layouts. Mark each window as already correct, safe to move, changed by the user, missing or ambiguous. Preserve new windows and intentional changes by default.
+2. Recheck identities and topology before each move. Pause on fresh display events or user interruption. Restore normal bounds before maximization and keep minimized windows minimized. Verify the destination and geometry without taking focus. Keep a pre-restore snapshot for **Undo**.
+3. Diagnose taskbars separately. Compare the window's monitor with the primary display, taskbar locations and Windows settings for multi-display app buttons. Distinguish pinned icons and grouped windows from running-window buttons. Report unknown when Explorer cannot expose the association reliably. Never claim button placement from window geometry alone.
+4. Show restored, skipped and unresolved items. Keep the good snapshot through partial failures. Avoid restarting Explorer or silently changing taskbar preferences.
+
+### Acceptance scenarios
+
+Exercise five to one to five displays, staggered reconnects, unchanged logical topology, a changed primary display, mixed DPI, a missing monitor, identical models, a maximized and a minimized window, multiple windows of one app, changes made in single-screen use and interruption during restore. Check running app buttons separately on a real Explorer desktop. A failed or partial restore must leave the original snapshot available.
+
+## Proposed assistant performance work
+
+Keep common placement and recovery commands local. Use the same typed operations and verification for buttons, shortcuts and approved plans. For unfamiliar language, evaluate a persistent, optional IntelligenceX connection that produces a constrained plan. Resolve targets locally, show a preview and require explicit permission before changing the desktop. Keep sensitive prompts and unrelated screen content out of the model input.
+
+Measure cold and warm runs separately. Record end of speech or text submission to first feedback, plan readiness, verified completion and stop latency. Report median, 95th percentile, success rate and wrong-target count. Compare the same task from the tray, a local command and the assistant. Test single-window placement, multi-window recovery after displays settle and a novel cross-app request separately. A placement timing alone does not measure voice or general computer use.
 
 ## Open Design Decisions
 
