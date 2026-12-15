@@ -9,6 +9,10 @@ internal static class McpCommands {
     }
 
     private static int Serve(CommandLineArguments arguments) {
+        string profile = arguments.GetOption("profile") ?? "full";
+        if (profile is not ("full" or "automation") || arguments.GetOptions("profile").Count > 1) {
+            throw new CommandLineException("Choose one MCP profile, full or automation.");
+        }
         bool readOnly = arguments.GetBoolFlag("read-only");
         bool allowMutations = arguments.GetBoolFlag("allow-mutations");
         bool allowForegroundInput = arguments.GetBoolFlag("allow-foreground-input");
@@ -30,6 +34,7 @@ internal static class McpCommands {
         if (arguments.GetBoolFlag("json")) {
             OutputFormatter.WriteJson(new {
                 status = "ready",
+                profile,
                 protocolVersion = "2025-06-18",
                 mode = "stdio",
                 safetyPolicy = safetyPolicy.ToModel()
@@ -37,6 +42,6 @@ internal static class McpCommands {
             return 0;
         }
 
-        return new McpServer(safetyPolicy).Run();
+        return new McpServer(safetyPolicy, profile == "automation").Run();
     }
 }

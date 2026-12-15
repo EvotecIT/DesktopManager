@@ -148,7 +148,7 @@ internal sealed partial class UiAutomationControlService {
         }
     }
 
-    public bool TryInvoke(WindowInfo window, WindowControlInfo control, Action? beforeDispatch = null) {
+    public bool TryInvoke(WindowInfo window, WindowControlInfo control, Action? beforeDispatch = null, DesktopInteractionLease? lease = null) {
         if (window == null) {
             throw new ArgumentNullException(nameof(window));
         }
@@ -157,7 +157,10 @@ internal sealed partial class UiAutomationControlService {
             throw new ArgumentNullException(nameof(control));
         }
 
-        return RunInSta(service => service.TryInvokeCore(window, control, beforeDispatch), window.Handle, isMutation: true);
+        return RunInSta(service => {
+            using var providerLease = lease?.Retain();
+            return service.TryInvokeCore(window, control, beforeDispatch);
+        }, window.Handle, isMutation: true);
     }
 
     public bool TrySetValue(WindowInfo window, WindowControlInfo control, string value) {
@@ -185,7 +188,10 @@ internal sealed partial class UiAutomationControlService {
         ControlWriteGuard? writeGuard = null) {
         ValidateTextReadLength(maxTextLength);
         return RunInSta(
-            service => service.TrySetValueCore(window, control, value, expectedContentFingerprint, maxTextLength, writeGuard),
+            service => {
+                using var providerLease = writeGuard?.Lease?.Retain();
+                return service.TrySetValueCore(window, control, value, expectedContentFingerprint, maxTextLength, writeGuard);
+            },
             window.Handle,
             isMutation: true);
     }

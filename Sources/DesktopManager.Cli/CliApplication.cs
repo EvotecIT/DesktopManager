@@ -32,6 +32,7 @@ internal static class CliApplication {
             }
 
             return group switch {
+                "demo" or "inspect" => AutomationWindow.Run(parsed, group == "demo"),
                 "desktop" => DesktopCommands.Run(action, parsed),
                 "workspace" => WorkspaceCommands.Run(action, parsed),
                 "window" => WindowCommands.Run(action, parsed),
@@ -135,6 +136,7 @@ internal static class CliApplication {
             "snapshot" => HelpText.GetSnapshotHelp(),
             "diagnostic" => HelpText.GetDiagnosticHelp(),
             "workflow" => HelpText.GetWorkflowHelp(),
+            "demo" or "inspect" => HelpText.GetInspectorHelp(),
             "mcp" => HelpText.GetMcpHelp(),
             _ => HelpText.GetGeneralHelp()
         };

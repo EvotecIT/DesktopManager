@@ -86,9 +86,16 @@ public class ControlWatchTests {
         var byId = service.ResolveControl(new DesktopControlSelector(harness.Window.Handle, automationId: editor.Name));
         Assert.AreEqual("resolved", byId.Kind, byId.Reason);
         Assert.AreEqual($"0x{editor.Handle.ToInt64():X}", byId.State!.Handle);
-        using var watch = service.WatchControl(selector, 5000, 25, 2).GetEnumerator();
+        using var watch = service.WatchControl(selector, 5000, 25, 3).GetEnumerator();
         Assert.IsTrue(watch.MoveNext());
         Assert.AreEqual("resolved", watch.Current.Kind);
+        var original = watch.Current.State!;
+        editor.Left += 30;
+        editor.Width += 20;
+        Assert.IsTrue(watch.MoveNext());
+        CollectionAssert.Contains(watch.Current.ChangedProperties.ToArray(), "Bounds");
+        Assert.IsTrue(watch.Current.State!.Left > original.Left);
+        Assert.IsTrue(watch.Current.State.Width > original.Width);
         editor.Text = "private value";
         Assert.IsTrue(watch.MoveNext());
         Assert.AreEqual("changed", watch.Current.Kind);

@@ -11,6 +11,19 @@ public sealed class DesktopControlSnapshot {
         Handle = control.Handle == IntPtr.Zero ? null : observation.Identity.ControlHandleHex;
         AutomationId = string.IsNullOrEmpty(control.AutomationId) ? null : control.AutomationId;
         Source = observation.Source;
+        if (control.Handle == IntPtr.Zero) {
+            Left = observation.Identity.Left;
+            Top = observation.Identity.Top;
+            Width = observation.Identity.Width;
+            Height = observation.Identity.Height;
+        } else {
+            var bounds = WindowDpiContext.Execute(() =>
+                MonitorNativeMethods.GetWindowRect(control.Handle, out RECT rect) ? rect : default);
+            Left = bounds.Left;
+            Top = bounds.Top;
+            Width = Math.Max(0, bounds.Right - bounds.Left);
+            Height = Math.Max(0, bounds.Bottom - bounds.Top);
+        }
         ObservedAtUtc = observation.ObservedAtUtc;
         IsEnabled = observation.IsEnabled;
         IsVisible = observation.IsVisible;
@@ -25,6 +38,14 @@ public sealed class DesktopControlSnapshot {
         SupportsSendKeys = observation.IsPassword == false && observation.Capabilities.SupportsBackgroundKeys;
     }
 
+    /// <summary>Left screen coordinate of the control.</summary>
+    public int Left { get; }
+    /// <summary>Top screen coordinate of the control.</summary>
+    public int Top { get; }
+    /// <summary>Width, or zero when unavailable.</summary>
+    public int Width { get; }
+    /// <summary>Height, or zero when unavailable.</summary>
+    public int Height { get; }
     /// <summary>Owner process ID.</summary>
     public uint ProcessId { get; }
     /// <summary>Window handle in hexadecimal.</summary>
@@ -62,6 +83,9 @@ public sealed class DesktopControlSnapshot {
             if (current != prior) {
                 fields.Add(name);
             }
+        }
+        if (Left != previous.Left || Top != previous.Top || Width != previous.Width || Height != previous.Height) {
+            fields.Add("Bounds");
         }
         Compare(IsEnabled, previous.IsEnabled, nameof(IsEnabled));
         Compare(IsVisible, previous.IsVisible, nameof(IsVisible));

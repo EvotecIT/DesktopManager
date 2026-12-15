@@ -9,6 +9,8 @@ Usage:
   desktopmanager <group> <command> [options]
 
 Groups:
+  demo       Try the sample project with preview and verified actions
+  inspect    Pick a control, preview actions and record workflows
   desktop    Manage desktop-wide personalization
   window     List and control windows
   control    Inspect and interact with child controls
@@ -562,6 +564,7 @@ Notes:
     public static string GetWorkflowHelp() {
         return """
 Workflow commands:
+  desktopmanager workflow run --file <workflow.json> --window-handle <hwnd> --process-name <name> [--parameters <values.json>] [--mode <preview|background>]
   desktopmanager workflow prepare-coding [--layout <name>] [focus-selector] [--capture-before] [--capture-after] [--artifact-directory <path>] [--json]
   desktopmanager workflow prepare-screen-sharing [--layout <name>] [focus-selector] [--capture-before] [--capture-after] [--artifact-directory <path>] [--json]
   desktopmanager workflow clean-up-distractions [--capture-before] [--capture-after] [--artifact-directory <path>] [--json]
@@ -690,10 +693,21 @@ Notes:
 """;
     }
 
+    public static string GetInspectorHelp() {
+        return """
+Automation workspace:
+  desktopmanager demo [--preview]
+  desktopmanager inspect [--window-handle <hwnd>] [--preview]
+
+Choose Preview to inspect without sending a control action.
+Use --preview to disable automated writes for the whole session.
+""";
+    }
+
     public static string GetMcpHelp() {
         return """
 MCP commands:
-  desktopmanager mcp serve [--read-only] [--allow-mutations] [--allow-system-settings] [--allow-experimental] [--allow-process <pattern>] [--deny-process <pattern>] [--allow-foreground-input] [--dry-run] [--json]
+  desktopmanager mcp serve [--profile <full|automation>] [--read-only] [--allow-mutations] [--allow-system-settings] [--allow-experimental] [--allow-process <pattern>] [--deny-process <pattern>] [--allow-foreground-input] [--dry-run] [--json]
 
 This command group hosts a stdio MCP server that exposes tools, resources, and prompts.
 System-wide settings mutations require both --allow-mutations and --allow-system-settings.

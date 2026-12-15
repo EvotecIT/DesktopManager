@@ -6,6 +6,7 @@ namespace DesktopManager.Cli;
 internal static class WorkflowCommands {
     public static int Run(string action, CommandLineArguments arguments) {
         return action switch {
+            "run" => ControlWorkflow.Run(arguments),
             "prepare-coding" => PrepareCoding(arguments),
             "prepare-screen-sharing" => PrepareScreenSharing(arguments),
             "clean-up-distractions" => CleanUpDistractions(arguments),

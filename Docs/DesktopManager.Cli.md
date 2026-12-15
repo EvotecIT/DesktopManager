@@ -4,6 +4,8 @@ Device and Driver Store management is available through the `device` and `driver
 
 The repository now includes a `DesktopManager.Cli` project that exposes a small, noun-based command tree over the existing `DesktopManager` C# library.
 
+Run `desktopmanager demo --preview` to try the sample or `desktopmanager inspect` to pick a control. See [the automation workspace guide](DesktopManager.AutomationWorkspace.md) for highlights, code generation, recording and `workflow run`.
+
 ## Goals
 
 - Keep the CLI aligned with the current C# surface area.

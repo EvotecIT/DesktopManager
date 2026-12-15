@@ -157,6 +157,7 @@ Additional operator-focused docs for the newer CLI and MCP surfaces:
 - [Docs/DesktopManager.Architecture.md](Docs/DesktopManager.Architecture.md)
 - [Docs/DesktopManager.DesktopState.md](Docs/DesktopManager.DesktopState.md)
 - [Docs/DesktopManager.DeviceManagement.md](Docs/DesktopManager.DeviceManagement.md)
+- [Try the Windows demo, inspect controls, record workflows and use the compact MCP profile](Docs/DesktopManager.AutomationWorkspace.md)
 - [Docs/DesktopManager.AutomationBasics.md](Docs/DesktopManager.AutomationBasics.md)
 - [Docs/DesktopManager.Plugin.md](Docs/DesktopManager.Plugin.md)
 - [.agents/skills/desktopmanager-operator/SKILL.md](.agents/skills/desktopmanager-operator/SKILL.md)

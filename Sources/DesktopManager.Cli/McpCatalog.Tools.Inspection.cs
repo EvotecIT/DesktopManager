@@ -6,6 +6,7 @@ namespace DesktopManager.Cli;
 internal static partial class McpCatalog {
     private static McpToolDefinition[] CreateTools() {
         return CreateInspectionAndControlTools()
+            .Concat(AutomationTools.Value)
             .Concat(CreateWindowAndStorageTools())
             .Concat(CreateDesktopStateTools())
             .Concat(CreateWorkspaceTools())
