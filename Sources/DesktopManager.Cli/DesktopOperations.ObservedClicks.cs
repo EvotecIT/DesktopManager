@@ -66,12 +66,7 @@ internal static partial class DesktopOperations {
         if (criteria.All || conflictingOptions || !x.HasValue || !y.HasValue || string.IsNullOrWhiteSpace(id)) {
             throw new CommandLineException("Guarded clicks require an observation ID and integer x/y in the full window screenshot. Do not combine with other targets, activation, client coordinates, verification or artifacts.");
         }
-        WindowClickMode policy = mode?.ToLowerInvariant() switch {
-            null or "preview" => WindowClickMode.Preview,
-            "foreground" => WindowClickMode.Foreground,
-            "background" => WindowClickMode.Background,
-            _ => throw new CommandLineException("Use preview, foreground or background for the click mode.")
-        };
+        DesktopInteractionMode policy = ParseInteractionMode(mode);
         session ??= new DesktopClickSession();
         if (file != null) {
             session.Remember(ReadObservation(file));

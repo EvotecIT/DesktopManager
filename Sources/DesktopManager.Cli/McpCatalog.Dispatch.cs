@@ -3,8 +3,14 @@ using System.Text.Json;
 namespace DesktopManager.Cli;
 
 internal static partial class McpCatalog {
-    public static bool TryCallTool(string name, JsonElement arguments, out object result, out string? error, DesktopClickSession? clickSession = null) {
+    public static bool TryCallTool(string name, JsonElement arguments, out object result, out string? error, DesktopClickSession? clickSession = null, McpSafetyPolicy? policy = null) {
         try {
+            if (name == "perform_control_action") {
+                var response = PerformControlAction(arguments, policy);
+                result = response;
+                error = response.Reason;
+                return response.Success;
+            }
             if (TryCallWorkspaceTool(name, arguments, out result)) {
                 error = null;
                 return true;

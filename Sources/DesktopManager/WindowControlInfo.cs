@@ -31,6 +31,8 @@ public class WindowControlInfo {
     internal bool? ValuePatternMatched { get; set; }
     /// <summary>Origin of the control metadata.</summary>
     public WindowControlSource Source { get; internal set; } = WindowControlSource.Win32;
+    // Verified actions require a live, unique UIA match in this process on every resolution.
+    internal uint? ActionProcessId { get; set; }
     internal bool HasUiAutomationIdentity { get; set; }
     /// <summary>UI Automation runtime identifier scoped to the current provider session.</summary>
     public string RuntimeId { get; internal set; } = string.Empty;

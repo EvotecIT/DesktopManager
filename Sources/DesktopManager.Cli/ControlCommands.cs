@@ -8,6 +8,7 @@ namespace DesktopManager.Cli;
 internal static class ControlCommands {
     public static int Run(string action, CommandLineArguments arguments) {
         return action switch {
+            "perform" => DesktopOperations.RunControlAction(arguments),
             "list" => List(arguments),
             "observe" => Observe(arguments),
             "wait-observation" => WaitObservation(arguments),

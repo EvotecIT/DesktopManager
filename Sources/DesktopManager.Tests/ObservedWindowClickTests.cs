@@ -61,11 +61,11 @@ public class ObservedWindowClickTests {
         Assert.AreEqual("observation-unknown", session.Click(query, first.Id, 0, 0).Reason);
         var recent = Record(frame);
         session.Remember(recent);
-        var interrupted = session.Click(query, recent.Id, 0, 0, WindowClickMode.Foreground);
+        var interrupted = session.Click(query, recent.Id, 0, 0, DesktopInteractionMode.Foreground);
         Assert.AreEqual("user-input", interrupted.Reason);
         Assert.IsFalse(interrupted.PointerPositioned);
         Assert.AreEqual("outside-window", session.Click(query, recent.Id, 2, 0).Reason);
-        WindowClickResult refused = session.Click(query, recent.Id, 0, 0, WindowClickMode.Background);
+        WindowClickResult refused = session.Click(query, recent.Id, 0, 0, DesktopInteractionMode.Background);
         Assert.AreEqual("foreground-required", refused.Reason);
         Assert.IsFalse(refused.PointerPositioned);
         Assert.AreEqual(false, refused.Applied);
@@ -168,11 +168,11 @@ public class ObservedWindowClickTests {
         int x = ready.ApplyButtonBounds.Left - bounds.Left + ready.ApplyButtonBounds.Width / 2;
         int y = ready.ApplyButtonBounds.Top - bounds.Top + ready.ApplyButtonBounds.Height / 2;
         Assert.AreEqual("preview", session.Click(query, observed.ObservationId, x, y).Outcome);
-        Assert.AreEqual("unsupported", session.Click(query, observed.ObservationId, x, y, WindowClickMode.Background).Outcome);
+        Assert.AreEqual("unsupported", session.Click(query, observed.ObservationId, x, y, DesktopInteractionMode.Background).Outcome);
         var after = MouseInputService.GetState();
         Assert.AreEqual((before.X, before.Y), (after.X, after.Y));
         Assert.AreEqual(ready.BasicActionStatus, app.ReadStatus().BasicActionStatus);
-        var result = session.Click(query, observed.ObservationId, x, y, WindowClickMode.Foreground);
+        var result = session.Click(query, observed.ObservationId, x, y, DesktopInteractionMode.Foreground);
         Assert.AreEqual("dispatched", result.Outcome, result.Reason);
         app.WaitForStatus(s => s.BasicActionStatus.StartsWith("Applied option", StringComparison.Ordinal), 5000, "Apply did not run.");
     }

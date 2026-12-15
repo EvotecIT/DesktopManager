@@ -65,14 +65,14 @@ public sealed class DesktopClickSession {
 
     /// <summary>Checks an outer-window screenshot point. Foreground mode permits one physical click without activation or retry.</summary>
     public WindowClickResult Click(WindowQueryOptions query, string observationId, int x, int y,
-        WindowClickMode mode = WindowClickMode.Preview, MouseButton button = MouseButton.Left) {
+        DesktopInteractionMode mode = DesktopInteractionMode.Preview, MouseButton button = MouseButton.Left) {
         var result = new WindowClickResult();
         var timer = Stopwatch.StartNew();
         try {
-            if (mode == WindowClickMode.Background) {
+            if (mode == DesktopInteractionMode.Background) {
                 return result.Reject("foreground-required", "unsupported");
             }
-            if ((mode != WindowClickMode.Preview && mode != WindowClickMode.Foreground) ||
+            if ((mode != DesktopInteractionMode.Preview && mode != DesktopInteractionMode.Foreground) ||
                 (button != MouseButton.Left && button != MouseButton.Right)) {
                 return result.Reject("invalid-request");
             }
@@ -104,9 +104,9 @@ public sealed class DesktopClickSession {
     }
 
     private WindowClickResult Execute(WindowQueryOptions query, ClickBaseline baseline, int x, int y,
-        WindowClickMode mode, MouseButton button, WindowClickResult result, Stopwatch timer) {
+        DesktopInteractionMode mode, MouseButton button, WindowClickResult result, Stopwatch timer) {
         uint input = DesktopSessionService.GetLastInputTick();
-        if (mode == WindowClickMode.Foreground && baseline.LastInputTick != input) {
+        if (mode == DesktopInteractionMode.Foreground && baseline.LastInputTick != input) {
             return result.Reject("user-input", "interrupted");
         }
         IntPtr handle = new(baseline.Handle);
@@ -140,7 +140,7 @@ public sealed class DesktopClickSession {
         if (baseline.IsExpired(DateTime.UtcNow)) {
             return result.Reject("observation-expired");
         }
-        if (mode == WindowClickMode.Preview) {
+        if (mode == DesktopInteractionMode.Preview) {
             result.Outcome = "preview";
             return result;
         }

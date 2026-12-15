@@ -157,7 +157,9 @@ public sealed partial class DesktopAutomationService {
         WindowControlInfo control,
         DesktopTextEditRequest request,
         DesktopControlObservationOptions settings,
-        string? priorEditContextFingerprint) {
+        string? priorEditContextFingerprint,
+        bool allowNativeReplacementFallback = true,
+        Action? beforeDispatch = null) {
         DesktopControlObservation? before = ObserveResolvedControl(window, control, settings);
         if (before == null) {
             return CreateTextEditFailure("observation-unavailable", "The control could not be observed before editing.");
@@ -241,7 +243,8 @@ public sealed partial class DesktopAutomationService {
                         control,
                         request.Text,
                         before.Text.ContentFingerprint,
-                        settings.MaxTextLength);
+                        settings.MaxTextLength,
+                        beforeDispatch);
                     if (attempt.Applied) {
                         applied = true;
                         method = "uia.value";
@@ -262,15 +265,18 @@ public sealed partial class DesktopAutomationService {
                             before.Text.ContentFingerprint,
                             settings.MaxTextLength,
                             out string nativeFailureCode,
-                            out string nativeObservedFingerprint)) {
+                            out string nativeObservedFingerprint,
+                            allowNativeReplacementFallback, beforeDispatch)) {
                             applied = true;
                             method = "win32.message";
                         } else if (IsMutationPreconditionFailure(nativeFailureCode)) {
                             return CreateMutationPreconditionFailure(before, nativeFailureCode, nativeObservedFingerprint);
+                        } else if (!allowNativeReplacementFallback) {
+                            lastFailureCode = nativeFailureCode;
                         }
                     } catch (NativeTextMutationOutcomeUnknownException) {
                         throw;
-                    } catch {
+                    } catch when (beforeDispatch == null) {
                         applied = false;
                     }
                 }

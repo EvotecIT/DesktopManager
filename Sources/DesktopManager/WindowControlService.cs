@@ -231,7 +231,10 @@ public static partial class WindowControlService {
     /// </summary>
     /// <param name="control">Control to modify.</param>
     /// <param name="text">Text to apply.</param>
-    public static void SetText(WindowControlInfo control, string text) {
+    public static void SetText(WindowControlInfo control, string text) =>
+        SetTextCore(control, text, allowReplacementFallback: true);
+
+    private static bool SetTextCore(WindowControlInfo control, string text, bool allowReplacementFallback) {
         if (control == null) {
             throw new ArgumentNullException(nameof(control));
         }
@@ -251,12 +254,16 @@ public static partial class WindowControlService {
 
         EnsureNativeTextMutationAllowed(control.Handle);
 
-        if (!TrySendStringMessageWithTimeout(control.Handle, MonitorNativeMethods.WM_SETTEXT, IntPtr.Zero, text)) {
+        if (!TrySendStringMessageWithTimeout(control.Handle, MonitorNativeMethods.WM_SETTEXT, IntPtr.Zero, text, out var accepted)) {
             throw new NativeTextMutationOutcomeUnknownException("WM_SETTEXT", MessageTimeoutMilliseconds);
         }
 
+        if (!allowReplacementFallback) {
+            // SendMessageTimeout reports delivery. WM_SETTEXT reports whether the control accepted the value.
+            return accepted.ToInt64() > 0;
+        }
         if (ControlTextMatches(control.Handle, text)) {
-            return;
+            return true;
         }
 
         EnsureNativeTextMutationAllowed(control.Handle);
@@ -265,6 +272,7 @@ public static partial class WindowControlService {
             throw new NativeTextMutationOutcomeUnknownException(
                 "The native control accepted text mutation messages but the verified value differs from the requested value; the mutation outcome is unknown.");
         }
+        return true;
     }
 
     internal static bool TrySetTextIfUnchanged(
@@ -273,7 +281,9 @@ public static partial class WindowControlService {
         string expectedContentFingerprint,
         int maxTextLength,
         out string failureCode,
-        out string observedContentFingerprint) {
+        out string observedContentFingerprint,
+        bool allowReplacementFallback = true,
+        Action? beforeDispatch = null) {
         failureCode = string.Empty;
         observedContentFingerprint = string.Empty;
         if (control == null || control.Handle == IntPtr.Zero) {
@@ -281,9 +291,30 @@ public static partial class WindowControlService {
             return false;
         }
 
+        bool CheckEditor(out string failure, out string observed) =>
+            ValidateNativeEditor(control, expectedContentFingerprint, maxTextLength, out failure, out observed);
+
+        if (!CheckEditor(out failureCode, out observedContentFingerprint)) {
+            return false;
+        }
+        if (beforeDispatch != null) {
+            beforeDispatch();
+            // The result may be a different control whose read let the editor change.
+            if (!CheckEditor(out failureCode, out observedContentFingerprint)) {
+                return false;
+            }
+        }
+        bool accepted = SetTextCore(control, text, allowReplacementFallback);
+        failureCode = accepted ? string.Empty : "native-edit-rejected";
+        return accepted;
+    }
+
+    private static bool ValidateNativeEditor(WindowControlInfo control, string expectedContentFingerprint,
+        int maxTextLength, out string failureCode, out string observedContentFingerprint) {
+        failureCode = string.Empty;
+        observedContentFingerprint = string.Empty;
         EnsureNativeTextMutationAllowed(control.Handle);
         if (string.IsNullOrWhiteSpace(expectedContentFingerprint)) {
-            SetText(control, text);
             return true;
         }
 
@@ -311,7 +342,6 @@ public static partial class WindowControlService {
             return false;
         }
 
-        SetText(control, text);
         return true;
     }
 
@@ -480,7 +510,7 @@ public static partial class WindowControlService {
             throw new NativeTextMutationOutcomeUnknownException("EM_SETSEL", MessageTimeoutMilliseconds);
         }
         EnsureNativeTextMutationAllowed(handle);
-        if (!TrySendStringMessageWithTimeout(handle, MonitorNativeMethods.EM_REPLACESEL, new IntPtr(1), text)) {
+        if (!TrySendStringMessageWithTimeout(handle, MonitorNativeMethods.EM_REPLACESEL, new IntPtr(1), text, out _)) {
             throw new NativeTextMutationOutcomeUnknownException("EM_REPLACESEL", MessageTimeoutMilliseconds);
         }
     }
@@ -545,7 +575,7 @@ public static partial class WindowControlService {
         return result != IntPtr.Zero;
     }
 
-    private static bool TrySendStringMessageWithTimeout(IntPtr handle, uint message, IntPtr wParam, string text) {
+    private static bool TrySendStringMessageWithTimeout(IntPtr handle, uint message, IntPtr wParam, string text, out IntPtr messageResult) {
         IntPtr result = MonitorNativeMethods.SendMessageTimeout(
             handle,
             message,
@@ -553,7 +583,7 @@ public static partial class WindowControlService {
             text,
             MonitorNativeMethods.SMTO_ABORTIFHUNG,
             MessageTimeoutMilliseconds,
-            out _);
+            out messageResult);
         return result != IntPtr.Zero;
     }
 }

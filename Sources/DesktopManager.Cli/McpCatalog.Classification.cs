@@ -11,6 +11,7 @@ internal static partial class McpCatalog {
         ToolDefinitions.Value.ToDictionary(tool => tool.Name, StringComparer.Ordinal));
 
     private static readonly HashSet<string> LiveDesktopMutationToolNames = new(StringComparer.Ordinal) {
+        "perform_control_action",
         "click_control",
         "focus_control",
         "set_control_enabled",
@@ -98,6 +99,9 @@ internal static partial class McpCatalog {
     }
 
     public static bool RequestsForegroundInputFallback(string name, JsonElement arguments) {
+        if (name == "perform_control_action") {
+            return string.Equals(ReadOptionalString(arguments, "mode"), "foreground", StringComparison.OrdinalIgnoreCase);
+        }
         return ForegroundInputFallbackToolNames.Contains(name) && ReadBool(arguments, "allowForegroundInput");
     }
 
@@ -116,6 +120,7 @@ internal static partial class McpCatalog {
 
                 processPatterns = ExtractProcessPatternsFromFilePath(filePath);
                 return processPatterns.Length > 0;
+            case "perform_control_action":
             case "click_control":
             case "set_matching_control_check_state":
             case "set_matching_control_selected_value":

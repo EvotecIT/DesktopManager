@@ -105,7 +105,7 @@ public sealed class CmdletInvokeDesktopWindowClick : PSCmdlet {
 
     /// <para type="description">Preview checks the point without input. Foreground permits a physical click. Background refuses physical input. Requires ObservationId.</para>
     [Parameter]
-    public WindowClickMode Mode { get; set; } = WindowClickMode.Preview;
+    public DesktopInteractionMode Mode { get; set; } = DesktopInteractionMode.Preview;
 
     /// <inheritdoc />
     protected override void BeginProcessing() {
@@ -124,7 +124,7 @@ public sealed class CmdletInvokeDesktopWindowClick : PSCmdlet {
                 !string.IsNullOrEmpty(TargetName) || Activate || ClientArea || Verify) {
                 throw new ArgumentException("Supply ObservationId and full-window X and Y without other targets, activation, client area or verification.");
             }
-            if (Mode != WindowClickMode.Foreground || ShouldProcess(ActiveWindow ? "active window" : Name, $"Click observed point {X},{Y}")) {
+            if (Mode != DesktopInteractionMode.Foreground || ShouldProcess(ActiveWindow ? "active window" : Name, $"Click observed point {X},{Y}")) {
                 WriteObject(CmdletInvokeDesktopWindowScreenshot.ClickSession.Click(options, ObservationId, X.Value, Y.Value, Mode, Button));
             }
             return;

@@ -140,6 +140,12 @@ internal sealed class McpSafetyPolicy {
             }
         }
 
+        if (name == "perform_control_action" && !DryRun && arguments.ValueKind == JsonValueKind.Object &&
+            (!arguments.TryGetProperty("mode", out var mode) ||
+                (mode.ValueKind == JsonValueKind.String && string.Equals(mode.GetString(), "preview", StringComparison.OrdinalIgnoreCase)))) {
+            return McpToolSafetyDecision.Allow();
+        }
+
         if (name == "click_window_point" && McpCatalog.IsObservedClick(arguments)) {
             if (McpCatalog.IsNonPhysicalObservedClick(arguments)) {
                 return McpToolSafetyDecision.Allow();
