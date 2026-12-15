@@ -280,6 +280,8 @@ Call `perform_control_action` with a single window and an exact control selector
 - Use `handle` or `automationId` for the target. An optional `resultHandle` or `resultAutomationId` selects another control in the same window. Supported actions are `invoke`, `set-text` with `text`, and `send-keys` with a `keys` array.
 - Supply at least one of `expectedText` (complete, case-sensitive text), `expectedChecked` and `expectedEnabled`. All must match. A match before dispatch prevents the action. `Verified` records a fresh match after dispatch. Read the structured result even on error. If `Applied` is true or null and verification failed, inspect the current state before proceeding. Never replay the action automatically.
 
+DesktopManager rechecks the expected state immediately before delivery. The application can still change between that read and the action. Multiple expectations require two consecutive matching samples. Providers may read properties separately, so a match cannot prove that the values held simultaneously. Use one application-defined readiness signal for atomic state and application-side deduplication for exactly-once operations.
+
 See [control action outcomes and timeouts](DesktopManager.Cli.md#verify-a-control-action).
 
 ## Guard a click with a screenshot

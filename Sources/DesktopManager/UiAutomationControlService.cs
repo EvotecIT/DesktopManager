@@ -148,7 +148,7 @@ internal sealed partial class UiAutomationControlService {
         }
     }
 
-    public bool TryInvoke(WindowInfo window, WindowControlInfo control) {
+    public bool TryInvoke(WindowInfo window, WindowControlInfo control, Action? beforeDispatch = null) {
         if (window == null) {
             throw new ArgumentNullException(nameof(window));
         }
@@ -157,7 +157,7 @@ internal sealed partial class UiAutomationControlService {
             throw new ArgumentNullException(nameof(control));
         }
 
-        return RunInSta(service => service.TryInvokeCore(window, control), window.Handle, isMutation: true);
+        return RunInSta(service => service.TryInvokeCore(window, control, beforeDispatch), window.Handle, isMutation: true);
     }
 
     public bool TrySetValue(WindowInfo window, WindowControlInfo control, string value) {
@@ -181,10 +181,11 @@ internal sealed partial class UiAutomationControlService {
         WindowControlInfo control,
         string value,
         string expectedContentFingerprint,
-        int maxTextLength) {
+        int maxTextLength,
+        Action? beforeDispatch = null) {
         ValidateTextReadLength(maxTextLength);
         return RunInSta(
-            service => service.TrySetValueCore(window, control, value, expectedContentFingerprint, maxTextLength),
+            service => service.TrySetValueCore(window, control, value, expectedContentFingerprint, maxTextLength, beforeDispatch),
             window.Handle,
             isMutation: true);
     }
@@ -507,18 +508,21 @@ internal sealed partial class UiAutomationControlService {
         return controls;
     }
 
-    private bool TryInvokeCore(WindowInfo window, WindowControlInfo control) {
+    private bool TryInvokeCore(WindowInfo window, WindowControlInfo control, Action? beforeDispatch) {
         UiAutomationElementMatchResult match = ResolveMatchingElement(window.Handle, control);
         object? element = match.Element;
         if (element == null) {
             return false;
         }
 
-        return TryPatternMutation(element, "System.Windows.Automation.InvokePattern", "Invoke") ||
-            TryPatternMutation(element, "System.Windows.Automation.SelectionItemPattern", "Select") ||
-            TryPatternMutation(element, "System.Windows.Automation.ExpandCollapsePattern", "Expand") ||
-            TryPatternMutation(element, "System.Windows.Automation.TogglePattern", "Toggle") ||
-            TryPatternMutation(element, "System.Windows.Automation.LegacyIAccessiblePattern", "DoDefaultAction");
+        bool Invoke(string pattern, string method) =>
+            TryPatternAction(element, pattern, method, true, beforeDispatch);
+
+        return Invoke("System.Windows.Automation.InvokePattern", "Invoke") ||
+            Invoke("System.Windows.Automation.SelectionItemPattern", "Select") ||
+            Invoke("System.Windows.Automation.ExpandCollapsePattern", "Expand") ||
+            Invoke("System.Windows.Automation.TogglePattern", "Toggle") ||
+            Invoke("System.Windows.Automation.LegacyIAccessiblePattern", "DoDefaultAction");
     }
 
     private bool TrySetCheckStateCore(WindowInfo window, WindowControlInfo control, bool check) {
@@ -565,7 +569,8 @@ internal sealed partial class UiAutomationControlService {
         WindowControlInfo control,
         string value,
         string? expectedContentFingerprint,
-        int maxTextLength) {
+        int maxTextLength,
+        Action? beforeDispatch = null) {
         UiAutomationElementMatchResult match = ResolveMatchingElement(window.Handle, control);
         object? element = match.Element;
         if (element == null || !IsTextMutationAllowed(element)) {
@@ -577,9 +582,9 @@ internal sealed partial class UiAutomationControlService {
             return precondition;
         }
 
-        bool patternApplied = TryPatternMutation(element, "System.Windows.Automation.ValuePattern", "SetValue", value);
+        bool patternApplied = TryPatternAction(element, "System.Windows.Automation.ValuePattern", "SetValue", true, beforeDispatch, value);
         if (!patternApplied && IsTextMutationAllowed(element)) {
-            patternApplied = TryPatternMutation(element, "System.Windows.Automation.LegacyIAccessiblePattern", "SetValue", value);
+            patternApplied = TryPatternAction(element, "System.Windows.Automation.LegacyIAccessiblePattern", "SetValue", true, beforeDispatch, value);
         }
         if (!patternApplied) {
             return UiAutomationTextEditAttempt.Failed("provider-unavailable");
@@ -908,12 +913,12 @@ internal sealed partial class UiAutomationControlService {
         return handles;
     }
 
-    private IEnumerable<object> EnumerateElementsForRoot(IntPtr rootHandle, bool includeRoot) {
+    private IEnumerable<object> EnumerateElementsForRoot(IntPtr rootHandle, bool includeRoot, bool exactRoot = false) {
 #if NET8_0_OR_GREATER
-        if (!TryResolveRootElement(rootHandle, out object? root) || root is not UiaElement element) { yield break; }
+        if (!TryResolveRootElement(rootHandle, out object? root, exactRoot) || root is not UiaElement element) { yield break; }
         foreach (UiaElement child in element.FindAll(includeRoot ? UiaTreeScope.Subtree : UiaTreeScope.Descendants, UiaCondition.TrueCondition)) { yield return child; }
 #else
-        if (!TryResolveRootElement(rootHandle, out object? rootElement) || rootElement == null) {
+        if (!TryResolveRootElement(rootHandle, out object? rootElement, exactRoot) || rootElement == null) {
             yield break;
         }
 
@@ -1436,7 +1441,20 @@ internal sealed partial class UiAutomationControlService {
 
 #endif
 
-    private bool TryResolveRootElement(IntPtr rootHandle, out object? rootElement) {
+    private bool TryResolveRootElement(IntPtr rootHandle, out object? rootElement, bool exactRoot = false) {
+        if (exactRoot) {
+#if NET8_0_OR_GREATER
+            rootElement = UiaElement.FromHandle(rootHandle);
+#else
+            rootElement = _automationElementType!.GetMethod("FromHandle", BindingFlags.Public | BindingFlags.Static)?
+                .Invoke(null, new object[] { rootHandle });
+#endif
+            var current = rootElement == null ? null : GetAutomationProperty(rootElement, "Current");
+            if (current == null || ReadInt32(current, "NativeWindowHandle") != rootHandle.ToInt64()) {
+                throw new InvalidOperationException("The selected UI Automation root is unavailable.");
+            }
+            return true;
+        }
 #if NET8_0_OR_GREATER
         try { rootElement = UiaElement.FromHandle(rootHandle); if (rootElement != null) { return true; } } catch { }
         return TryResolveRootElementFromDesktopSearch(rootHandle, out rootElement);

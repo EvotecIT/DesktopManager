@@ -290,6 +290,8 @@ Select the target with either a native child `--handle` or a unique exact `--aut
 
 The same modes apply to guarded screenshot clicks and verified controls. Background forbids physical input and refuses requests that need it. Foreground requires an already active, idle window. Verified control actions use direct providers in both modes. Controls requiring simulated typing return `unsupported`. Neither mode activates a window. An observed point click reports dispatch only.
 
+DesktopManager rechecks the expected state immediately before delivery. The application can still change between that read and the action. Multiple expectations require two consecutive matching samples. Providers may read properties separately, so a match cannot prove that the values held simultaneously. Use one application-defined readiness signal for atomic state and application-side deduplication for exactly-once operations.
+
 A verified action returns exit code 0 and `Verified=true`. Successful previews also return 0 with `Applied=false`. A timeout after delivery returns a nonzero exit code with `Applied=true` and `Verified=false`. Unknown delivery has `Applied=null`. Inspect the current state before deciding what to do next. Never retry automatically. The observation budget (`--timeout-ms`, default 5000, range 1–60000) starts after dispatch. A matching change demonstrates the observed state, without proving what caused it.
 
 PowerShell exposes [Invoke-DesktopControlAction](Invoke-DesktopControlAction.md) with the same result and supports `-WhatIf`. In C#, call `DesktopAutomationService.PerformControlAction` with a `DesktopControlActionRequest`.

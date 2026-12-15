@@ -6,9 +6,9 @@ public sealed class DesktopControlActionResult {
     public bool Success => Outcome == "preview" || Verified;
     /// <summary>True when the provider accepted the action, null when delivery is uncertain.</summary>
     public bool? Applied { get; internal set; } = false;
-    /// <summary>True only after observing the expected state after dispatch.</summary>
+    /// <summary>True after a fresh match following dispatch. Compound conditions require two consecutive matching samples. Providers may read their properties separately.</summary>
     public bool Verified => Outcome == "verified";
-    /// <summary>Whether the requested result already matched during preflight.</summary>
+    /// <summary>Whether the requested result already matched during preflight or at the last check before delivery.</summary>
     public bool MatchedBefore { get; internal set; }
     /// <summary>Preview, rejected, unsupported, interrupted, outcome-unknown, verification-failed or verified.</summary>
     public string Outcome { get; internal set; } = "rejected";

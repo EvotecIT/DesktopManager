@@ -23,7 +23,10 @@ internal sealed partial class UiAutomationControlService {
         WindowControlInfo? match = null;
         object? element = null;
         foreach (var root in GetSearchRootHandles(window, children)) {
-            foreach (var candidate in EnumerateElementsForRoot(root, includeRoot: root != window)) {
+            if (root != window && MonitorNativeMethods.GetAncestor(root, MonitorNativeMethods.GA_ROOT) != window) {
+                return default;
+            }
+            foreach (var candidate in EnumerateElementsForRoot(root, includeRoot: root != window, exactRoot: true)) {
                 var current = GetAutomationProperty(candidate, "Current");
                 if (current == null) {
                     return default;

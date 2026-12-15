@@ -6,11 +6,11 @@ namespace DesktopManager;
 
 internal sealed partial class UiAutomationControlService {
     private bool TryPatternAction(object element, string patternTypeName, string methodName, params object[] parameters) {
-        return TryPatternAction(element, patternTypeName, methodName, mutation: false, parameters: parameters);
+        return TryPatternAction(element, patternTypeName, methodName, mutation: false, beforeDispatch: null, parameters: parameters);
     }
 
     private bool TryPatternMutation(object element, string patternTypeName, string methodName, params object[] parameters) {
-        return TryPatternAction(element, patternTypeName, methodName, mutation: true, parameters: parameters);
+        return TryPatternAction(element, patternTypeName, methodName, mutation: true, beforeDispatch: null, parameters: parameters);
     }
 
     private bool TryPatternAction(
@@ -18,11 +18,13 @@ internal sealed partial class UiAutomationControlService {
         string patternTypeName,
         string methodName,
         bool mutation,
+        Action? beforeDispatch,
         params object[] parameters) {
 #if NET8_0_OR_GREATER
         var type = ResolveAutomationType(patternTypeName);
         UiaPattern? pattern = type == null ? null : GetCurrentPattern(element, type) as UiaPattern;
         if (pattern == null) { return false; }
+        beforeDispatch?.Invoke();
         try {
             switch (methodName) {
                 case "Invoke": pattern.Invoke(); break;
@@ -57,6 +59,7 @@ internal sealed partial class UiAutomationControlService {
         }
 
         if (mutation) {
+            beforeDispatch?.Invoke();
             InvokeProviderMutation(pattern, method, parameters, patternTypeName, methodName);
             return true;
         }

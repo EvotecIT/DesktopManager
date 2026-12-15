@@ -159,6 +159,18 @@ public class VerifiedControlActionTests {
         Assert.IsTrue(result.Verified, result.Reason);
         Assert.AreEqual(2, changes, "One input change and the editor's normalization are expected.");
 
+        var status = new Label { Text = "Saving", Top = 90 };
+        harness.Form.Controls.Add(status);
+        editor.OnRead = () => status.Text = "Saved";
+        request.ResultHandle = status.Handle;
+        request.Text = "unexpected edit";
+        request.ExpectedText = "Saved";
+        var lateMatch = service.PerformControlAction(request);
+        Assert.AreEqual("expected-state-already-present", lateMatch.Reason);
+        Assert.AreEqual(false, lateMatch.Applied);
+        Assert.IsTrue(lateMatch.MatchedBefore);
+        Assert.AreEqual("DRAFT", editor.Text);
+        request.ResultHandle = IntPtr.Zero;
         editor.RejectWrites = true;
         request.Text = request.ExpectedText = "rejected edit";
         var refusal = service.PerformControlAction(request);
@@ -180,8 +192,14 @@ public class VerifiedControlActionTests {
 
     private sealed class RejectableTextBox : TextBox {
         internal bool RejectWrites;
+        internal Action? OnRead;
 
         protected override void WndProc(ref Message message) {
+            if (message.Msg == MonitorNativeMethods.WM_GETTEXT && OnRead != null) {
+                var onRead = OnRead;
+                OnRead = null;
+                onRead();
+            }
             if (RejectWrites && message.Msg == MonitorNativeMethods.WM_SETTEXT) {
                 message.Result = IntPtr.Zero;
                 return;

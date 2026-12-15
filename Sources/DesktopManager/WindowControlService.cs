@@ -282,7 +282,8 @@ public static partial class WindowControlService {
         int maxTextLength,
         out string failureCode,
         out string observedContentFingerprint,
-        bool allowReplacementFallback = true) {
+        bool allowReplacementFallback = true,
+        Action? beforeDispatch = null) {
         failureCode = string.Empty;
         observedContentFingerprint = string.Empty;
         if (control == null || control.Handle == IntPtr.Zero) {
@@ -292,7 +293,7 @@ public static partial class WindowControlService {
 
         EnsureNativeTextMutationAllowed(control.Handle);
         if (string.IsNullOrWhiteSpace(expectedContentFingerprint)) {
-            return TryApplyNativeText(control, text, allowReplacementFallback, out failureCode);
+            return TryApplyNativeText(control, text, allowReplacementFallback, beforeDispatch, out failureCode);
         }
 
         var liveControl = new WindowControlInfo {
@@ -319,10 +320,11 @@ public static partial class WindowControlService {
             return false;
         }
 
-        return TryApplyNativeText(control, text, allowReplacementFallback, out failureCode);
+        return TryApplyNativeText(control, text, allowReplacementFallback, beforeDispatch, out failureCode);
     }
 
-    private static bool TryApplyNativeText(WindowControlInfo control, string text, bool allowReplacementFallback, out string failureCode) {
+    private static bool TryApplyNativeText(WindowControlInfo control, string text, bool allowReplacementFallback, Action? beforeDispatch, out string failureCode) {
+        beforeDispatch?.Invoke();
         bool accepted = SetTextCore(control, text, allowReplacementFallback);
         failureCode = accepted ? string.Empty : "native-edit-rejected";
         return accepted;
