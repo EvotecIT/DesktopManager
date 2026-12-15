@@ -11,12 +11,12 @@ Clicks a point relative to a desktop window.
 ## SYNTAX
 ### ByName
 ```powershell
-Invoke-DesktopWindowClick [-Name] <string> [-X <Int32>] [-Y <Int32>] [-XRatio <Double>] [-YRatio <Double>] [-TargetName <string>] [-Button <MouseButton>] [-Activate] [-ClientArea] [-Verify] [-VerificationTolerancePixels <int>] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]
+Invoke-DesktopWindowClick [-Name] <string> [-X <Int32>] [-Y <Int32>] [-XRatio <Double>] [-YRatio <Double>] [-TargetName <string>] [-Button <MouseButton>] [-Activate] [-ClientArea] [-Verify] [-VerificationTolerancePixels <int>] [-PassThru] [-ObservationId <string>] [-Mode <WindowClickMode>] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ### ActiveWindow
 ```powershell
-Invoke-DesktopWindowClick -ActiveWindow [-X <Int32>] [-Y <Int32>] [-XRatio <Double>] [-YRatio <Double>] [-TargetName <string>] [-Button <MouseButton>] [-Activate] [-ClientArea] [-Verify] [-VerificationTolerancePixels <int>] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]
+Invoke-DesktopWindowClick -ActiveWindow [-X <Int32>] [-Y <Int32>] [-XRatio <Double>] [-YRatio <Double>] [-TargetName <string>] [-Button <MouseButton>] [-Activate] [-ClientArea] [-Verify] [-VerificationTolerancePixels <int>] [-PassThru] [-ObservationId <string>] [-Mode <WindowClickMode>] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -29,6 +29,14 @@ Clicks a point relative to a matching desktop window.
 Invoke-DesktopWindowClick -Name "*Notepad*" -X 200 -Y 200
 ```
 
+
+### EXAMPLE 2
+```powershell
+$shot = Invoke-DesktopWindowScreenshot -Window $wnd -Observe
+Invoke-DesktopWindowClick -Name $wnd.Title -ObservationId $shot.ObservationId -X 120 -Y 80 -Mode Preview
+```
+
+Check an outer-window screenshot point without sending input. Use Foreground only for an already active window.
 
 ## PARAMETERS
 
@@ -96,6 +104,22 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
+### -Mode
+Preview checks the point without input. Foreground permits a physical click. Background refuses physical input. Requires ObservationId.
+
+```yaml
+Type: WindowClickMode
+Parameter Sets: ByName, ActiveWindow
+Aliases: None
+Possible values: Preview, Background, Foreground
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
 ### -Name
 Title of the window to match. Supports wildcards.
 
@@ -107,6 +131,22 @@ Possible values:
 
 Required: True
 Position: 0
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -ObservationId
+Require a current full-window screenshot from Invoke-DesktopWindowScreenshot -Observe. Use integer X and Y in screenshot pixels.
+
+```yaml
+Type: String
+Parameter Sets: ByName, ActiveWindow
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
 Default value: None
 Accept pipeline input: False
 Accept wildcard characters: False

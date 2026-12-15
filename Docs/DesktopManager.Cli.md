@@ -274,6 +274,22 @@ desktopmanager mcp serve --dry-run
 - For opaque modern apps, the most reliable fallback flow is now: `screenshot window --json`, inspect `Geometry`, then use ratio-based `window click`, `window drag`, or `window scroll` with `--client-area`.
 - For opaque modern apps, pair that fallback with `window wait-visual-change` for immediate feedback and `visual save` / `visual assert` when the workflow needs a reusable “still looks right” checkpoint across runs.
 
+## Preview a click against a recent window screenshot
+
+The CLI uses a separate observation file because each invocation starts a new process. Specify a new file in a private directory. It contains window and process metadata and tile hashes. Keep it together with its matching PNG and treat both as private. This PowerShell example uses the test application and sends no input.
+
+```powershell
+$path = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
+$shot = desktopmanager screenshot window --process DesktopManager.TestApp --output "$path.png" --observation-file "$path.json" --json | ConvertFrom-Json
+if ($LASTEXITCODE -eq 0) {
+    desktopmanager window click --process DesktopManager.TestApp --observation-file "$path.json" --observation-id $shot.ObservationId --x 120 --y 80 --mode preview --json
+}
+```
+
+Choose integer coordinates in the original full-window PNG. Both the file and ID are required. The CLI refuses an existing observation file. Remove the files after use. Expiry prevents reuse after 30 seconds and does not delete the files.
+
+Only `--mode foreground` sends physical input for an observed point. It requires the observed window to already be foreground. `--mode background` refuses physical input. For session lifetime, outcome meanings, checks and limitations see [Guard a click with a screenshot](DesktopManager.Mcp.md#guard-a-click-with-a-screenshot).
+
 ## Screenshot-Assisted Target Flow
 
 When a modern app exposes unstable structure, prefer this repeatable flow:

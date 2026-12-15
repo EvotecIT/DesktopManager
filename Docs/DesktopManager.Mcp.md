@@ -259,6 +259,36 @@ desktopmanager mcp serve --allow-mutations --allow-foreground-input
 desktopmanager mcp serve --dry-run
 ```
 
+## Guard a click with a screenshot
+
+Use this when only screenshot coordinates are available. Prefer a named control and its supported background action when possible.
+
+1. Call `screenshot_window` with `observe: true` and a selector for exactly one visible, enabled window. Use the complete window image. Dark captures and desktop fallback are refused.
+2. Pass the returned `ObservationId` to `click_window_point` as `observationId`. Supply the same window selector and integer `x` and `y` in physical pixels from the top left of the original PNG.
+3. The default guarded mode is `preview`. Inspect `ScreenX`, `ScreenY`, `Outcome` and `Reason`. Preview checks the point without activating the window or sending input. It does not reserve the target.
+4. An explicit `mode: "foreground"` checks again and requires both `--allow-mutations` and `--allow-foreground-input`. The target must already be foreground. Server dry-run still simulates physical requests. Mode `background` refuses physical clicks with `foreground-required`.
+
+For example, after observing the test app, substitute the returned ID in this preview request.
+
+```json
+{
+  "name": "click_window_point",
+  "arguments": {
+    "processName": "DesktopManager.TestApp",
+    "observationId": "<ObservationId>",
+    "x": 120,
+    "y": 80,
+    "mode": "preview"
+  }
+}
+```
+
+The C# equivalent is `new DesktopClickSession()`, then `session.Observe(query)` and `session.Click(query, shot.ObservationId, x, y)`. In PowerShell, use `Invoke-DesktopWindowScreenshot -Window $wnd -Observe` and pass `-ObservationId $shot.ObservationId` to `Invoke-DesktopWindowClick` in the same process.
+
+Each session retains at most eight sets of tile hashes. References expire after 30 seconds. The check compares process instance, window handle and thread, bounds, monitor DPI and 64-pixel tiles touching the 33-by-33 area around the point. Animation near the point can require a new observation. A matching image cannot establish control identity. Focus, input and hit tests reduce the chance of misdirected input, but Windows does not make these checks and dispatch atomic.
+
+Guarded clicks do not support ratios, client coordinates, saved targets, OCR, automatic activation, multiple windows or mutation artifact options. A rejection requires inspection before retrying. `PointerPositioned` indicates whether the pointer was positioned even if input was interrupted. `dispatched` means Windows accepted the input. Verify the application result separately with a control observation or a visual check. For `outcome-unknown`, inspect the result before deciding what to do next. Never replay a click automatically.
+
 ## Screenshot-Assisted Target Flow
 
 When control structure is flaky, prefer this flow:

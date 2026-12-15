@@ -13,6 +13,8 @@ internal sealed class CommandLineArguments {
         _options = options;
     }
 
+    internal IEnumerable<string> OptionNames => _options.Keys;
+
     public bool IsEmpty => _commandParts.Count == 0 && _options.Count == 0;
 
     public static CommandLineArguments Parse(string[] args) {

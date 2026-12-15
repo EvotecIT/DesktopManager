@@ -211,7 +211,37 @@ internal static class WindowCommands {
         return WriteWindowMutationResult(arguments, DesktopOperations.FocusWindow(CreateCriteria(arguments, includeEmptyDefault: true), CreateArtifactOptions(arguments)));
     }
 
+    private static readonly HashSet<string> ClickOptions = new(StringComparer.OrdinalIgnoreCase) {
+        "title", "process", "class", "pid", "handle", "active", "include-hidden", "exclude-cloaked", "exclude-owned", "include-empty", "all",
+        "target", "visual-baseline", "ocr-text", "ocr-contains", "ocr-target", "ocr-language",
+        "baseline-max-average-difference", "baseline-difference-threshold", "baseline-scan-step",
+        "x", "y", "x-ratio", "y-ratio", "button", "activate", "client-area", "json",
+        "capture-before", "capture-after", "artifact-directory", "verify", "verify-tolerance-px",
+        "wait-visual-change", "visual-target", "visual-client-area", "visual-timeout-ms", "visual-interval-ms",
+        "minimum-changed-ratio", "difference-threshold", "observation-file", "observation-id", "mode"
+    };
+
     private static int Click(CommandLineArguments arguments) {
+        // A misspelled guard must never turn a preview into an ordinary physical click.
+        foreach (string option in arguments.OptionNames) {
+            if (!ClickOptions.Contains(option) || arguments.GetOptions(option).Count != 1) {
+                throw new CommandLineException($"Unknown or repeated click option '--{option}'. Separate options and values with spaces.");
+            }
+        }
+        if (arguments.HasFlag("observation-file") || arguments.HasFlag("observation-id") || arguments.HasFlag("mode")) {
+            var guarded = DesktopOperations.ClickObservedPoint(CreateCriteria(arguments, includeEmptyDefault: true),
+                arguments.GetRequiredOption("observation-id"), arguments.GetRequiredOption("observation-file"),
+                arguments.GetIntOption("x"), arguments.GetIntOption("y"), arguments.GetOption("button"), arguments.GetOption("mode"),
+                arguments.HasFlag("target") || arguments.HasFlag("ocr-text") || arguments.HasFlag("visual-baseline") ||
+                arguments.HasFlag("x-ratio") || arguments.HasFlag("y-ratio") || arguments.GetBoolFlag("activate") ||
+                arguments.GetBoolFlag("client-area") || CreateArtifactOptions(arguments) != null);
+            if (arguments.GetBoolFlag("json")) {
+                OutputFormatter.WriteJson(guarded);
+            } else {
+                Console.WriteLine($"Click: {guarded.Outcome} {guarded.Reason} ({guarded.ScreenX},{guarded.ScreenY})");
+            }
+            return guarded.Success ? 0 : 1;
+        }
         string? visualBaselineName = arguments.GetOption("visual-baseline");
         string? targetName = arguments.GetOption("target");
         string? ocrText = arguments.GetOption("ocr-text");

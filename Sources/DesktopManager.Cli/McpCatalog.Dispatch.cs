@@ -231,6 +231,9 @@ internal static partial class McpCatalog {
                     ReadInt(arguments, "width"),
                     ReadInt(arguments, "height"),
                     ReadOptionalString(arguments, "outputPath")),
+                "screenshot_window" when ReadBool(arguments, "observe") => !string.IsNullOrWhiteSpace(ReadOptionalString(arguments, "targetName"))
+                    ? throw new CommandLineException("Observations require a full window without targetName.")
+                    : DesktopOperations.ObserveWindow(ReadWindowCriteria(arguments, true), ReadOptionalString(arguments, "outputPath")),
                 "screenshot_window" => string.IsNullOrWhiteSpace(ReadOptionalString(arguments, "targetName"))
                     ? DesktopOperations.CaptureWindowScreenshot(ReadWindowCriteria(arguments, true), ReadOptionalString(arguments, "outputPath"))
                     : DesktopOperations.CaptureWindowTargetScreenshot(ReadWindowCriteria(arguments, true), ReadRequiredString(arguments, "targetName"), ReadOptionalString(arguments, "outputPath")),
@@ -519,6 +522,10 @@ internal static partial class McpCatalog {
                 "clean_up_distractions" => DesktopOperations.CleanUpDistractions(ReadMutationArtifactOptions(arguments)),
                 _ => throw new CommandLineException($"Unknown tool '{name}'.")
             };
+            if (result is WindowClickResult { Success: false } click) {
+                error = click.Reason;
+                return false;
+            }
             error = null;
             return true;
         } catch (CommandLineException ex) {

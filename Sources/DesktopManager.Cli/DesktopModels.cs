@@ -608,6 +608,12 @@ internal sealed class ResolvedControlTargetResult {
 }
 
 internal sealed class ScreenshotResult {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ObservationId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? CapturedAtUtc { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public uint? Dpi { get; set; }
     public string? CaptureBackend { get; set; }
     public string? CaptureFallbackReason { get; set; }
     public bool? IsDarkCapture { get; set; }
