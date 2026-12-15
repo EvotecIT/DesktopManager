@@ -1,0 +1,56 @@
+using System.Globalization;
+
+namespace DesktopManager.App.Core;
+
+/// <summary>Local actions with no script, shell or model fallback.</summary>
+public enum DesktopCommandKind {
+    Place, Detect, Identify, PauseHotkeys, ResumeHotkeys, Remember, Preview, Restore, Undo
+}
+
+/// <summary>A complete command. Display numbers refer to the current DesktopManager map.</summary>
+public sealed record LocalDesktopCommand(DesktopCommandKind Kind, int? Display = null, string? Position = null) {
+    private static readonly string[] Placements = [
+        "Top Left", "Top", "Top Right", "Left", "Center", "Right", "Bottom Left", "Bottom", "Bottom Right", "Maximize"
+    ];
+
+    /// <summary>Parses one complete instruction. Rejects unknown words, multiple actions and invalid numbers.</summary>
+    public static LocalDesktopCommand? Parse(string? input) {
+        if (string.IsNullOrWhiteSpace(input) || input.Length > 160 || input.Any(char.IsControl)) {
+            return null;
+        }
+        string text = string.Join(" ", input.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+        return text switch {
+            "detect displays" or "detect monitors" => new(DesktopCommandKind.Detect),
+            "identify displays" or "identify monitors" => new(DesktopCommandKind.Identify),
+            "pause hotkeys" => new(DesktopCommandKind.PauseHotkeys),
+            "resume hotkeys" => new(DesktopCommandKind.ResumeHotkeys),
+            "remember layout" or "remember my layout" or "remember this layout" => new(DesktopCommandKind.Remember),
+            "preview layout" or "preview restore" => new(DesktopCommandKind.Preview),
+            "restore displays" or "restore my displays" => new(DesktopCommandKind.Restore),
+            "undo restore" or "undo last restore" => new(DesktopCommandKind.Undo),
+            _ => ParsePlacement(text)
+        };
+    }
+
+    private static LocalDesktopCommand? ParsePlacement(string text) {
+        foreach (var prefix in new[] { "move this window to ", "move window to ", "move to " }) {
+            if (text.StartsWith(prefix, StringComparison.Ordinal)) {
+                text = text.Substring(prefix.Length);
+                break;
+            }
+        }
+        int? display = null;
+        if (text.StartsWith("monitor ", StringComparison.Ordinal) || text.StartsWith("display ", StringComparison.Ordinal)) {
+            var words = text.Split(' ', 3);
+            int number = words[1] switch {
+                "one" => 1, "two" => 2, "three" => 3, "four" => 4, "five" => 5,
+                _ => int.TryParse(words[1], NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0
+            };
+            if (number is < 1 or > 128) { return null; }
+            display = number;
+            text = words.Length == 3 ? words[2] : "center";
+        }
+        var position = Array.Find(Placements, p => p.Equals(text, StringComparison.OrdinalIgnoreCase));
+        return position == null ? null : new(DesktopCommandKind.Place, display, position);
+    }
+}

@@ -57,6 +57,11 @@
                     <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="9">
                         <Ellipse Width="9" Height="9" Fill="#3BB45B"/>
                         <TextBlock VerticalAlignment="Center" Text="Running"/>
+                        <Button Click="OpenCommands" Content="Commands" ToolTipService.ToolTip="Run a local desktop command (Ctrl+K)">
+                            <Button.KeyboardAccelerators>
+                                <KeyboardAccelerator Key="K" Modifiers="Control"/>
+                            </Button.KeyboardAccelerators>
+                        </Button>
                         <Button Background="Transparent" BorderThickness="0" AutomationProperties.Name="More actions">
                             <FontIcon Glyph="&#xE712;" FontSize="16"/>
                             <Button.Flyout>
@@ -522,7 +527,20 @@
                     </Grid>
                     <Grid x:Name="DiagnosticsPage" Padding="20" RowSpacing="14" Visibility="Collapsed">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                        <TextBlock x:Name="RuntimeStatusText" TextWrapping="Wrap"/>
+                        <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Hotkey status" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="RuntimeStatusText" Grid.Column="1" TextWrapping="Wrap"/>
+                            </Grid>
+                            <TextBlock Text="Local commands" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Text="Check command recognition and timing without moving windows." TextWrapping="Wrap"/>
+                            <Button Content="Measure local parsing" Click="MeasureParsing"/>
+                            <TextBlock x:Name="ParsingResults" TextWrapping="Wrap" Visibility="Collapsed" IsTextSelectionEnabled="True"/>
+                        </StackPanel>
                     <Grid Grid.Row="1" RowSpacing="8">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />

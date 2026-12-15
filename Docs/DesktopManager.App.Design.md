@@ -229,7 +229,11 @@ Expected behavior:
 - Add support bundle export.
 - Add monitor identity/topology warnings and profile validation links.
 
-## Proposed next milestone — display disconnect recovery
+## Display disconnect recovery
+
+[Display recovery and local commands](Workspace.Recovery.md#when-you-turn-some-monitors-off)
+cover the current tray workflow and its limits. The following scenarios guide hardware
+qualification and further work on taskbar diagnostics.
 
 A workstation starts with five displays. Four are powered off while the session stays active. When the displays return, Windows may have moved every window to the remaining screen. A window may also return to the correct screen while its running app button stays on another taskbar.
 
@@ -252,7 +256,10 @@ A workstation starts with five displays. Four are powered off while the session 
 
 Exercise five to one to five displays, staggered reconnects, unchanged logical topology, a changed primary display, mixed DPI, a missing monitor, identical models, a maximized and a minimized window, multiple windows of one app, changes made in single-screen use and interruption during restore. Check running app buttons separately on a real Explorer desktop. A failed or partial restore must leave the original snapshot available.
 
-## Proposed assistant performance work
+## Assistant performance
+
+**Diagnostics** includes a repeatable local command parser benchmark. Placement records elapsed
+time through verification. End-to-end voice, model and cross-app timing remain open.
 
 Keep common placement and recovery commands local. Use the same typed operations and verification for buttons, shortcuts and approved plans. For unfamiliar language, evaluate a persistent, optional IntelligenceX connection that produces a constrained plan. Resolve targets locally, show a preview and require explicit permission before changing the desktop. Keep sensitive prompts and unrelated screen content out of the model input.
 

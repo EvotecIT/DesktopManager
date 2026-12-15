@@ -28,11 +28,12 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
             ReopenExplorerCheck.IsChecked = _settings.ReopenExplorerFolders;
             ApplicationPinsCheck.IsChecked = _settings.RestoreApplicationPins;
             RestoreOnStartupCheck.IsChecked = _settings.RestoreOnStartup;
+            RestoreOnReconnectCheck.IsChecked = _settings.RestoreOnReconnect;
             AutoCaptureCheck.IsChecked = _settings.AutoCapture;
             RefreshSnapshotStatus();
         } catch (Exception ex) {
             _settingsFailed = true;
-            SaveSettingsButton.IsEnabled = false;
+            RestoreOnReconnectCheck.IsEnabled = SaveSettingsButton.IsEnabled = false;
             ShowStatus("Recovery settings could not be loaded. The existing file is preserved. " + ex.Message, InfoBarSeverity.Error);
         }
     }
@@ -53,7 +54,10 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
     private void CaptureButton_Click(object sender, RoutedEventArgs e) {
         if (_busy) { return; }
         try {
+            var arrangement = DisplayArrangement.Read();
             WindowLayout layout = _service.Capture(CaptureOptions());
+            DisplayRecoverySession.Verify(arrangement.Key);
+            layout.DisplayLayoutKey = arrangement.Key;
             // Incomplete experimental capture must not erase a previously complete snapshot.
             if (layout.CaptureWarnings.Count != 0 || layout.Windows.Count == 0) {
                 ResultsText.Text = string.Join(Environment.NewLine, layout.CaptureWarnings);
@@ -91,32 +95,73 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
     private async void RestoreButton_Click(object sender, RoutedEventArgs e) {
         if (_busy) { return; }
         var dialog = new ContentDialog {
-            XamlRoot = XamlRoot, Title = "Restore this workspace?",
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = "Restore this workspace?",
             Content = "Matching windows will be repositioned. Only the selected optional desktop, pin, folder and wallpaper actions will run.",
             PrimaryButtonText = "Restore", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) { await RestoreAsync(startup: false); }
+        SetBusy(true);
+        try {
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && !_lifetime.IsCancellationRequested) {
+                await RestoreAsync(startup: false);
+            }
+        } catch (Exception ex) { ShowStatus(ex.Message, InfoBarSeverity.Error); }
+        finally { SetBusy(false); }
     }
 
     private async Task RestoreAsync(bool startup) {
         SetBusy(true);
         try {
             WindowLayout layout = WorkspaceRecoveryService.Read(_snapshotPath);
+            if (startup && layout.DisplayLayoutKey is { } key) {
+                DisplayRecoverySession.Verify(key);
+            }
+            using var restore = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            _restore = restore;
+            DisplayStopButton.IsEnabled = true;
             WorkspaceRestoreResult result = await _service.RestoreAsync(layout, new WorkspaceRestoreOptions {
                 RestoreVirtualDesktops = startup ? _settings.IncludeVirtualDesktops : VirtualDesktopsCheck.IsChecked == true,
                 RestoreApplicationPins = startup ? _settings.RestoreApplicationPins : ApplicationPinsCheck.IsChecked == true,
                 ReopenExplorerFolders = startup ? _settings.ReopenExplorerFolders : ReopenExplorerCheck.IsChecked == true,
                 RestoreWallpapers = !startup && WallpapersCheck.IsChecked == true
-            }, maximumAttempts: 12, cancellationToken: _lifetime.Token);
-            _automaticCaptureReady = result.IsComplete;
+            }, maximumAttempts: 12, cancellationToken: restore.Token);
+            _automaticCaptureReady = result.IsComplete && layout.DisplayLayoutKey is { } savedKey &&
+                savedKey == DisplayArrangement.Read().Key;
             ResultsText.Text = JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true });
-            ShowStatus(_automaticCaptureReady ? "Workspace restored." : "Recovery is incomplete. Review the results; periodic capture is paused.",
+            ShowStatus(_automaticCaptureReady ? "Workspace restored." : result.IsComplete
+                ? "Workspace restored. Capture it again to enable periodic capture for these displays."
+                : "Recovery is incomplete. Review the results. Periodic capture is paused.",
                 _automaticCaptureReady ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
-        } catch (OperationCanceledException) { /* The owning app window closed. */ }
+        } catch (OperationCanceledException) {
+            _automaticCaptureReady = false;
+            ShowStatus("Workspace recovery stopped.", InfoBarSeverity.Warning);
+        }
         catch (Exception ex) {
             _automaticCaptureReady = false;
             ShowStatus(ex.Message, InfoBarSeverity.Error);
-        } finally { SetBusy(false); }
+        } finally {
+            _restore = null;
+            SetBusy(false);
+        }
+    }
+
+    private void SaveReconnectPreference(object sender, RoutedEventArgs args) {
+        if (_busy || _settingsFailed) {
+            RestoreOnReconnectCheck.IsChecked = _settings.RestoreOnReconnect;
+            return;
+        }
+        try {
+            // Save only this preference. Other workspace options may still have unsaved edits.
+            var saved = WorkspaceRecoverySettings.Load(App.WorkspaceDirectory);
+            saved.RestoreOnReconnect = RestoreOnReconnectCheck.IsChecked == true;
+            saved.Save(App.WorkspaceDirectory);
+            _settings.RestoreOnReconnect = saved.RestoreOnReconnect;
+            DisplaySummary.Text = !saved.RestoreOnReconnect ? "Automatic restore is off." :
+                _session.Armed ? "Automatic restore is on for layouts remembered in this session." :
+                "Automatic restore is on. Choose Remember layout to start.";
+        } catch (Exception ex) {
+            RestoreOnReconnectCheck.IsChecked = _settings.RestoreOnReconnect;
+            DisplaySummary.Text = $"Could not save automatic restore. {ex.Message}";
+        }
     }
 
     private void SaveSettingsButton_Click(object sender, RoutedEventArgs e) {
@@ -124,6 +169,7 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
         try {
             var settings = new WorkspaceRecoverySettings {
                 RestoreOnStartup = RestoreOnStartupCheck.IsChecked == true,
+                RestoreOnReconnect = _settings.RestoreOnReconnect,
                 AutoCapture = AutoCaptureCheck.IsChecked == true,
                 IncludeVirtualDesktops = VirtualDesktopsCheck.IsChecked == true,
                 IncludeExplorerFolders = ExplorerFoldersCheck.IsChecked == true,
@@ -141,15 +187,19 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
     }
 
     private void Timer_Tick(DispatcherQueueTimer sender, object args) {
-        if (_busy || !_settings.AutoCapture || !_automaticCaptureReady) { return; }
+        if (_busy || _settling || !_settings.AutoCapture || !_automaticCaptureReady) { return; }
         try {
             // Locked sessions and shutdown can expose an incomplete set of windows.
             DesktopSessionInfo session = new DesktopSessionService().GetCurrentSession();
-            if (session.IsLocked != false) { return; }
-            if (_service.TrySaveAutomatic(_snapshotPath, new WorkspaceCaptureOptions {
+            if (session.IsLocked != false || session.ConnectState != DesktopSessionConnectState.Active) { return; }
+            var arrangement = DisplayArrangement.Read();
+            var layout = _service.Capture(new WorkspaceCaptureOptions {
                 IncludeVirtualDesktops = _settings.IncludeVirtualDesktops,
                 IncludeExplorerFolders = _settings.IncludeExplorerFolders
-            })) { RefreshSnapshotStatus(); }
+            });
+            DisplayRecoverySession.Verify(arrangement.Key);
+            layout.DisplayLayoutKey = arrangement.Key;
+            if (!_settling && WorkspaceRecoveryService.TryWriteAutomatic(_snapshotPath, layout)) { RefreshSnapshotStatus(); }
         } catch (Exception ex) { ShowStatus("Periodic capture preserved the previous snapshot. " + ex.Message, InfoBarSeverity.Warning); }
     }
 
@@ -159,15 +209,18 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
     };
 
     private void RefreshSnapshotStatus() {
-        if (!File.Exists(_snapshotPath)) { SnapshotStatusText.Text = "No snapshot yet. Capture a workspace to begin."; return; }
+        if (!File.Exists(_snapshotPath)) { SnapshotStatusText.Text = "No workspace snapshot saved yet."; return; }
         WindowLayout snapshot = WorkspaceRecoveryService.Read(_snapshotPath);
         SnapshotStatusText.Text = $"Saved {snapshot.CapturedAt?.ToLocalTime():g} · {snapshot.Windows.Count} windows · {snapshot.Desktops.Count} virtual desktops";
     }
 
     private void SetBusy(bool value) {
         _busy = value;
+        RemainingDisplay.IsEnabled = RememberButton.IsEnabled = DisplayRestoreButton.IsEnabled = DisplayPreviewButton.IsEnabled = !value;
+        DisplayUndoButton.IsEnabled = !value && _session.CanUndo;
+        DisplayStopButton.IsEnabled = value && _restore != null;
         CaptureButton.IsEnabled = PreviewButton.IsEnabled = RestoreButton.IsEnabled = InspectDesktopsButton.IsEnabled = !value;
-        SaveSettingsButton.IsEnabled = !value && !_settingsFailed;
+        RestoreOnReconnectCheck.IsEnabled = SaveSettingsButton.IsEnabled = !value && !_settingsFailed;
     }
 
     private void ShowStatus(string message, InfoBarSeverity severity) {
@@ -176,6 +229,8 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
 
     /// <summary>Stops only this panel's timer and cancels pending startup retries.</summary>
     public void Dispose() {
+        _started = false;
+        _settleTimer?.Stop();
         _timer?.Stop();
         if (_timer != null) { _timer.Tick -= Timer_Tick; }
         _lifetime.Cancel();

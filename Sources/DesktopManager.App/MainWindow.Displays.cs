@@ -169,10 +169,19 @@ public sealed partial class MainWindow {
     private void PlaceActive(object sender, RoutedEventArgs args) =>
         Place((string)((Button)sender).Tag, _selectedDisplay);
 
-    private void Place(string position, DisplayTile? selection) {
+    private void Place(string position, DisplayTile? selection, WindowInfo? expected = null) {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try {
             var tile = CurrentDisplay(DisplayTile.Read(_monitors), selection);
             var window = LiveTarget() ?? throw new InvalidOperationException("Activate another application before moving it.");
+            if (expected != null && (window.Handle != expected.Handle || window.ThreadId != expected.ThreadId ||
+                window.ProcessId != expected.ProcessId || window.MonitorIndex != expected.MonitorIndex ||
+                window.Left != expected.Left || window.Top != expected.Top || window.Right != expected.Right ||
+                window.Bottom != expected.Bottom || window.State != expected.State || !DisplayRecoverySession.EligibleTarget(window) ||
+                window.Title != expected.Title || tile.Number != selection?.Number ||
+                tile.Item.Identity.StableKey != selection?.Item.Identity.StableKey)) {
+                throw new InvalidOperationException("Command target changed. Preview the command again.");
+            }
             var area = UseWorkArea.IsOn ? tile.Item.Monitor.WorkingArea : tile.Bounds;
             int width = area.Right - area.Left, height = area.Bottom - area.Top;
             int index = Array.IndexOf(Positions, position);
@@ -200,7 +209,7 @@ public sealed partial class MainWindow {
                 return;
             }
             var result = new WindowPlacementService().Apply(request);
-            AddLog($"{position} • {tile.Label} • {(result.Verified ? "Verified" : "Unverified")}");
+            AddLog($"{position} • {tile.Label} • {(result.Verified ? "Verified" : "Unverified")} • {clock.Elapsed.TotalMilliseconds:F1} ms");
         } catch (Exception ex) {
             AddLog($"Window placement failed. {ex.Message}", true);
         }
