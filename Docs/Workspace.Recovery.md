@@ -79,9 +79,40 @@ uses the last eligible external window. The preview shows its title and destinat
 The parser runs locally. Unsupported input stays in the dialog unless you explicitly
 choose **Ask IntelligenceX**.
 
+### Arrange several windows and launch apps
+
+In **Commands** (Ctrl+K), try `place code monitor 1 left | place msedge monitor 2 right | launch charmap`.
+This places a VS Code window on the left of display 1, an Edge window on the right
+of display 2, then opens Character Map. Separate actions with `|`.
+Use **My commands → Actions → Place existing window** to find process names locally.
+Edit the display number and position in the step. Use the process name without
+`.exe`. The app accepts letters, numbers, dots, underscores and hyphens.
+
+Choose **Review targets**. When the same process owns several windows, pick one
+by title, process and display for each step. The current window starts selected for an active-window step. You can change the selection before running. Hover over an item to see its window handle. For two editors side by side, use
+`place code monitor 1 left | place code monitor 1 right` and choose different
+windows. Missing displays, unavailable apps and duplicate targets block **Run workflow**.
+The app checks the reviewed targets before starting and again before each move.
+If a window moved or closed, review the workflow again.
+
+Use **Actions → Launch app** for supported installations. The keys are `notepad`,
+`calculator`, `paint`, `charmap`, `edge`, `chrome`, `firefox`, `vscode` and
+`visualstudio`. Check the local installation path shown before starting.
+A launch accepts no files, command-line options or URLs. To open and place a new
+window in one step, use a command such as `launch vscode monitor 2 maximize`.
+Each app can be launched once per workflow.
+
+DesktopManager waits up to ten seconds for a single visible window belonging to
+the new process. **Stop** ends the wait and skips later steps. Windows may start
+an app through another process, reuse an existing instance or show a splash
+screen. A launch can open an app even when the workflow cannot verify it.
+Use **Place existing window** once the app is ready. Dialogs such as Character Map
+can open without being eligible for placement. Stopping leaves opened apps and
+completed moves in place.
+
 ### Save a command and use voice
 
-Open **My commands** and type a phrase. Type a built-in command or select one with **Choose**. For example, save
+Open **My commands** and type a phrase. Type a built-in command or select one with **Actions**. For example, save
 `Back to work` for `restore displays` or `Signing desk` for `monitor five center`.
 Select the saved phrase to preview it, or type the phrase in **Commands**. Use **Edit**
 to change a name or its steps, or **Remove** to forget a phrase.
@@ -94,9 +125,10 @@ leaves hotkeys alone. A failed or unverified step stops the sequence, including 
 restore that skipped unmatched windows. The summary shows how far it got.
 Earlier changes remain in effect.
 
-Each phrase can have up to eight built-in steps. Include at most one placement and
-one restore or undo. Placement uses the window captured when Commands opened.
-A verified restore or undo updates the expected position of that window. Other changes still stop placement. Keep
+Each phrase can have up to eight built-in steps. Include at most one placement
+for the window active when Commands opened, and one restore or undo. Add named
+placements for other windows.
+A verified restore or undo updates the expected positions of matching windows for later placements. Unrelated changes still stop placement. Keep
 `remember layout` and `check taskbar` as single commands. Existing shortcuts still
 work, and spoken phrases show the same preview as typed phrases.
 If you use NativeHotkeyHost with enabled bindings, run pause and resume separately.
@@ -105,7 +137,8 @@ That host cannot confirm a change before the next step.
 The app stores up to 64 phrases in `commands.json` in the workspace directory.
 Names ignore case and extra spaces. Use up to 60 letters, numbers and spaces
 with at least one letter. A name cannot replace a built-in command or call another
-saved phrase. This vocabulary does not change the commands IntelligenceX can suggest.
+saved phrase. Existing phrases that match a new app command keep their original
+meaning until renamed or removed. Saved names stay local.
 
 **Listen once** uses Windows PowerShell and the installed local Windows speech
 recognizer. Check microphone access and the recognizer language first. Speak a
@@ -115,7 +148,9 @@ For other displays, save a phrase for a numbered placement.
 
 The recognizer waits up to five seconds for speech. Choose **Stop listening** or
 close the dialog to cancel. Check the recognized words and the target, then choose
-**Run** or **Run sequence**. For a single restore and undo, **Review moves** opens the plan for a separate confirmation. Speech never starts an action or an online request on its own.
+**Run**, **Run sequence** or **Review targets**. For a single restore or undo,
+**Review moves** opens the plan for a separate confirmation. Speech never starts
+an action or an online request on its own.
 
 ### Preview a suggestion with IntelligenceX
 
@@ -129,11 +164,19 @@ settings apply.
 
 The PowerShell process stays available for another request in the same dialog.
 Each request starts a fresh thread. Close the dialog to stop the host. A request
-times out after 45 seconds. Edit the text to discard a suggestion. The app accepts
-one local placement, taskbar check, display detection or identification, layout
-preview, restore or undo. It rejects requests from the assistant to replace
-snapshots or toggle hotkeys. Check the target before choosing **Apply suggestion**.
-Restore and undo still ask separately before moving windows.
+times out after 45 seconds. Edit the text to discard a suggestion. Try “Put VS Code
+on the left of screen one and Edge on the right of screen two, then open Character Map.”
+Name apps and displays explicitly. The model receives no window list, installed
+paths or saved phrases. Requests are limited to 256 characters.
+
+The app validates the whole reply before offering up to eight actions. It accepts
+placements, supported app launches, display detection and identification, layout
+preview, restore or undo, and a taskbar check on its own. An unsupported step
+rejects the plan. The assistant cannot replace snapshots or change hotkeys.
+Review the steps before choosing **Apply suggestion** or **Apply plan**.
+App actions always require **Review targets** and **Run workflow**. Restore and
+undo still ask separately. To edit and save a proposed plan, open **My commands**
+while the preview is visible. Saving does not execute the plan.
 
 ### Timing
 

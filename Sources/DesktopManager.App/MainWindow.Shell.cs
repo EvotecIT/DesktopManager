@@ -84,6 +84,7 @@ public sealed partial class MainWindow {
     }
 
     private void DisposeShell() {
+        _exitRequested = true;
         _targetTimer.Stop();
         _benchmarkRun?.Cancel();
         _listening?.Cancel();

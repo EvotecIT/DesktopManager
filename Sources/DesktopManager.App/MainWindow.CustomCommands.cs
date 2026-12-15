@@ -20,7 +20,7 @@ public sealed partial class MainWindow {
         }
     }
 
-    private ScrollViewer CommandEditor(CustomCommands initial, string instruction, Action<CustomCommands, string?> done) {
+    private ScrollViewer CommandEditor(CustomCommands initial, string[] instructions, Action<CustomCommands, string?> done) {
         var saved = initial;
         var phrase = new TextBox { Header = "Your phrase", PlaceholderText = "Name this shortcut", MaxLength = 60 };
         var steps = new StackPanel { Spacing = 8 };
@@ -46,8 +46,56 @@ public sealed partial class MainWindow {
             var action = new TextBox { Header = $"Step {index + 1}",
                 PlaceholderText = "Choose or type a command", MaxLength = 160, Text = value };
             inputs.Add(action);
-            action.TextChanged += (_, _) => ValidateEntry();
+            var reading = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.8, FontSize = 12 };
+            void UpdateReading() {
+                var step = LocalDesktopCommand.Parse(action.Text);
+                reading.Text = step == null ? "" : DescribeStep(step);
+                reading.Visibility = step == null ? Visibility.Collapsed : Visibility.Visible;
+            }
+            UpdateReading();
+            action.TextChanged += (_, _) => {
+                ValidateEntry();
+                UpdateReading();
+            };
             var options = new MenuFlyout();
+            var launch = new MenuFlyoutSubItem { Text = "Launch app" };
+            foreach (string key in DesktopWorkflow.AppKeys) {
+                var app = WorkflowApplication.Resolve(key);
+                var item = new MenuFlyoutItem { Text = app.Name, IsEnabled = app.Executable != null };
+                item.Click += (_, _) => action.Text = $"launch {key}";
+                launch.Items.Add(item);
+            }
+            options.Items.Add(launch);
+            var arrange = new MenuFlyoutSubItem { Text = "Place existing window" };
+            options.Items.Add(arrange);
+            CancellationTokenSource? discovery = null;
+            options.Closed += (_, _) => discovery?.Cancel();
+            options.Opening += async (_, _) => {
+                discovery?.Cancel();
+                using var pending = new CancellationTokenSource();
+                discovery = pending;
+                arrange.Items.Clear();
+                arrange.Items.Add(new MenuFlyoutItem { Text = "Checking windows…", IsEnabled = false });
+                try {
+                    var windows = await WorkflowWindow.ReadAsync(pending.Token);
+                    if (pending.IsCancellationRequested) { return; }
+                    arrange.Items.Clear();
+                    foreach (string name in windows.Select(w => w.Identity.ProcessName).Where(DesktopWorkflow.IsProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Order()) {
+                        var item = new MenuFlyoutItem { Text = name };
+                        item.Click += (_, _) => action.Text = $"place {name} monitor 1 center";
+                        arrange.Items.Add(item);
+                    }
+                } catch (Exception) {
+                    if (pending.IsCancellationRequested) { return; }
+                    arrange.Items.Clear();
+                    arrange.Items.Add(new MenuFlyoutItem { Text = "Could not check windows", IsEnabled = false });
+                } finally {
+                    if (discovery == pending) { discovery = null; }
+                }
+                if (arrange.Items.Count == 0) {
+                    arrange.Items.Add(new MenuFlyoutItem { Text = "No eligible windows", IsEnabled = false });
+                }
+            };
             var placements = new Dictionary<string, MenuFlyoutSubItem>();
             foreach (var instructionText in new CustomCommands().VoicePhrases()) {
                 var option = new MenuFlyoutItem { Text = instructionText };
@@ -64,7 +112,7 @@ public sealed partial class MainWindow {
                 submenu.Items.Add(option);
             }
             foreach (var group in placements.Values) { options.Items.Add(group); }
-            var pick = new Button { Content = "Choose", Flyout = options, VerticalAlignment = VerticalAlignment.Bottom };
+            var pick = new Button { Content = "Actions", Flyout = options, VerticalAlignment = VerticalAlignment.Bottom };
             AutomationProperties.SetName(pick, $"Choose step {index + 1}");
             var commandRow = new Grid { ColumnSpacing = 8, ColumnDefinitions = {
                 new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = GridLength.Auto }
@@ -75,6 +123,7 @@ public sealed partial class MainWindow {
                 Width = 36, Height = 32, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Bottom
             };
             AutomationProperties.SetName(remove, $"Remove step {index + 1}");
+            ToolTipService.SetToolTip(remove, $"Remove step {index + 1}");
             remove.Click += (_, _) => {
                 if (inputs.Count > 1 && inputs.Contains(action)) {
                     SetSteps(inputs.Where(box => box != action).Select(box => box.Text).ToArray());
@@ -82,6 +131,12 @@ public sealed partial class MainWindow {
             };
             Grid.SetColumn(remove, 2);
             commandRow.Children.Add(remove);
+            commandRow.RowSpacing = 3;
+            commandRow.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            commandRow.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(reading, 1);
+            Grid.SetColumnSpan(reading, 3);
+            commandRow.Children.Add(reading);
             removeButtons.Add(remove);
             return commandRow;
         }
@@ -99,20 +154,19 @@ public sealed partial class MainWindow {
             foreach (string value in values) { steps.Children.Add(Step(inputs.Count, value)); }
             RefreshSteps();
         }
-        SetSteps([LocalDesktopCommand.Parse(instruction) != null ? instruction : ""]);
+        SetSteps(instructions.Length == 0 ? [""] : instructions);
         append.Click += (_, _) => {
             if (inputs.Count >= CustomCommands.MaxSteps) { return; }
             steps.Children.Add(Step(inputs.Count, ""));
             RefreshSteps();
             inputs[^1].Focus(FocusState.Programmatic);
         };
-        var back = new Button { Content = "Back" };
         var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
         var list = new StackPanel { Spacing = 8 };
         var body = new StackPanel { Spacing = 10, Children = {
-            new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Choose up to eight steps in order. Select a saved phrase or say it with Listen once to preview it." },
+            new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Use Actions to choose up to eight steps. Edit the display number and position in each step." },
             warning, phrase, steps, hint,
-            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, append, back } },
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, append } },
             list
         } };
         var scroll = new ScrollViewer { Content = body, MaxHeight = 440 };
@@ -173,9 +227,10 @@ public sealed partial class MainWindow {
             }
             scroll.ChangeView(null, 0, null);
         }
-        add.Click += (_, _) => Save(() => (editing == null ? saved : saved.Without(editing))
-            .WithSteps(phrase.Text, inputs.Select(box => box.Text).ToArray()));
-        back.Click += (_, _) => done(saved, null);
+        add.Click += (_, _) => Save(() => {
+            var actions = inputs.Select(box => box.Text).ToArray();
+            return editing == null ? saved.WithSteps(phrase.Text, actions) : saved.Edit(editing, phrase.Text, actions);
+        });
         Refresh();
         return scroll;
     }

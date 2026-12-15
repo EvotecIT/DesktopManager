@@ -4,11 +4,14 @@ namespace DesktopManager.App.Core;
 
 /// <summary>Local actions with no script, shell or model fallback.</summary>
 public enum DesktopCommandKind {
-    Place, Detect, Identify, PauseHotkeys, ResumeHotkeys, Remember, Preview, Restore, Undo, CheckTaskbar
+    Place, Detect, Identify, PauseHotkeys, ResumeHotkeys, Remember, Preview, Restore, Undo, CheckTaskbar, PlaceApp, Launch
 }
 
 /// <summary>A complete command. Display numbers refer to the current DesktopManager map.</summary>
 public sealed record LocalDesktopCommand(DesktopCommandKind Kind, int? Display = null, string? Position = null) {
+    /// <summary>Fixed launch key or exact process stem for an existing window. Never a path or arguments.</summary>
+    public string? Application { get; init; }
+
     internal static readonly string[] Placements = [
         "Top Left", "Top", "Top Right", "Left", "Center", "Right", "Bottom Left", "Bottom", "Bottom Right", "Maximize"
     ];
@@ -29,6 +32,8 @@ public sealed record LocalDesktopCommand(DesktopCommandKind Kind, int? Display =
             "preview layout" or "preview restore" => new(DesktopCommandKind.Preview),
             "restore displays" or "restore my displays" => new(DesktopCommandKind.Restore),
             "undo restore" or "undo last restore" => new(DesktopCommandKind.Undo),
+            _ when text.StartsWith("place ", StringComparison.Ordinal) => ParseApplication(text, false),
+            _ when text.StartsWith("launch ", StringComparison.Ordinal) => ParseApplication(text, true),
             _ => ParsePlacement(text)
         };
     }
@@ -39,6 +44,22 @@ public sealed record LocalDesktopCommand(DesktopCommandKind Kind, int? Display =
         return command?.Kind is DesktopCommandKind.Place or DesktopCommandKind.Identify or DesktopCommandKind.Detect
             or DesktopCommandKind.Preview or DesktopCommandKind.Restore or DesktopCommandKind.Undo
             or DesktopCommandKind.CheckTaskbar ? command : null;
+    }
+
+    private static LocalDesktopCommand? ParseApplication(string text, bool launch) {
+        var words = text.Split(' ', 3);
+        if (words.Length < 2) { return null; }
+        string name = words[1];
+        if (launch ? !DesktopWorkflow.AppKeys.Contains(name) : !DesktopWorkflow.IsProcessName(name)) { return null; }
+        if (words.Length == 2) {
+            return launch ? new LocalDesktopCommand(DesktopCommandKind.Launch) { Application = name } : null;
+        }
+        if (!words[2].StartsWith("monitor ", StringComparison.Ordinal) && !words[2].StartsWith("display ", StringComparison.Ordinal)) {
+            return null;
+        }
+        var placement = ParsePlacement(words[2]);
+        if (placement?.Display == null) { return null; }
+        return placement with { Kind = launch ? DesktopCommandKind.Launch : DesktopCommandKind.PlaceApp, Application = name };
     }
 
     private static LocalDesktopCommand? ParsePlacement(string text) {

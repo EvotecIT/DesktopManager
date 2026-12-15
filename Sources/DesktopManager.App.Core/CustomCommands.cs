@@ -31,6 +31,15 @@ public sealed class CustomCommands {
         return next;
     }
 
+    /// <summary>Change a saved shortcut, preserving pre-existing names that now overlap app commands.</summary>
+    public CustomCommands Edit(string original, string phrase, IReadOnlyList<string> actions) {
+        string key = Normalize(original);
+        if (!_entries.ContainsKey(key)) { throw new ArgumentException("Choose a saved phrase to edit."); }
+        var copy = Without(key);
+        copy.Add(phrase, actions, keepExistingName: key.Equals(Normalize(phrase), StringComparison.OrdinalIgnoreCase));
+        return copy;
+    }
+
     /// <summary>Remove an existing phrase from a copy.</summary>
     public CustomCommands Without(string phrase) {
         var next = Copy();
@@ -44,37 +53,18 @@ public sealed class CustomCommands {
         return copy;
     }
 
-    private void Add(string phrase, IReadOnlyList<string> actions) {
+    private void Add(string phrase, IReadOnlyList<string> actions, bool keepExistingName = false) {
         if (string.IsNullOrWhiteSpace(phrase) || phrase.Length > 60 || !phrase.Any(char.IsLetter) ||
             phrase.Any(c => c != ' ' && !char.IsLetterOrDigit(c))) {
             throw new ArgumentException("Use letters, numbers and spaces with at least one letter.");
         }
         phrase = Normalize(phrase);
-        if (LocalDesktopCommand.Parse(phrase) != null || _entries.ContainsKey(phrase)) {
+        // Before app actions, names like "launch paint" were valid shortcuts. Keep their saved meaning.
+        var reserved = LocalDesktopCommand.Parse(phrase);
+        if ((reserved != null && (!keepExistingName || reserved.Application == null)) || _entries.ContainsKey(phrase)) {
             throw new ArgumentException("That phrase is already in use. Choose a different name.");
         }
-        if (actions.Count is < 1 or > MaxSteps) {
-            throw new ArgumentException($"Choose between 1 and {MaxSteps} steps.");
-        }
-        var steps = new string[actions.Count];
-        bool placement = false, recovery = false;
-        for (int i = 0; i < steps.Length; i++) {
-            var action = actions[i];
-            var command = LocalDesktopCommand.Parse(action)
-                ?? throw new ArgumentException($"Choose a built-in command for step {i + 1}.");
-            if (steps.Length > 1 && command.Kind is DesktopCommandKind.Remember or DesktopCommandKind.CheckTaskbar) {
-                throw new ArgumentException("Save Remember layout and Check taskbar as separate shortcuts.");
-            }
-            if (command.Kind == DesktopCommandKind.Place) {
-                if (placement) { throw new ArgumentException("Use one placement per sequence for the last active window."); }
-                placement = true;
-            }
-            if (command.Kind is DesktopCommandKind.Restore or DesktopCommandKind.Undo) {
-                if (recovery) { throw new ArgumentException("Use one restore or undo per sequence."); }
-                recovery = true;
-            }
-            steps[i] = Normalize(action);
-        }
+        var steps = DesktopWorkflow.Validate(actions, false);
         if (_entries.Count >= 64) { throw new ArgumentException("Remove a phrase before adding another. The limit is 64."); }
         _entries.Add(phrase, steps);
     }
@@ -91,7 +81,7 @@ public sealed class CustomCommands {
                 JsonValueKind.Array => value.Deserialize(CustomCommandsJson.Default.StringArray)!,
                 _ => throw new InvalidDataException("Expected a command or a list of steps.")
             };
-            result.Add(entry.Key, actions);
+            result.Add(entry.Key, actions, keepExistingName: true);
         }
         return result;
     }

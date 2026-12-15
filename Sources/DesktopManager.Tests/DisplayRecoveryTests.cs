@@ -8,6 +8,45 @@ namespace DesktopManager.Tests;
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.10240.0")]
 public sealed class DisplayRecoveryTests {
     [TestMethod]
+    public void WorkflowPreservesNamedTargetsAndLegacyShortcutMeanings() {
+        var steps = DesktopWorkflow.Parse("place Code monitor 3 left | place code monitor 3 right | launch Edge monitor 5 maximize", true);
+        Assert.IsNotNull(steps);
+        var saved = CustomCommands.Parse("""{"Launch Paint":"detect displays"}""").WithSteps("Start work", steps);
+        var reloaded = CustomCommands.Parse(saved.Serialize());
+        Assert.AreEqual("detect displays", reloaded.Lookup("launch paint"));
+        var edited = reloaded.Edit("Launch Paint", "Launch   paint", ["center"]);
+        Assert.AreEqual("center", edited.Lookup("launch paint"));
+        Assert.ThrowsExactly<ArgumentException>(() => edited.Edit("Launch Paint", "launch chrome", ["center"]));
+        CollectionAssert.AreEqual(steps, reloaded.Steps("Start work"));
+        var commands = reloaded.Steps("Start work").Select(LocalDesktopCommand.Parse).ToArray();
+        Assert.AreEqual(new LocalDesktopCommand(DesktopCommandKind.PlaceApp, 3, "Left") { Application = "code" }, commands[0]);
+        Assert.AreEqual(new LocalDesktopCommand(DesktopCommandKind.PlaceApp, 3, "Right") { Application = "code" }, commands[1]);
+        Assert.AreEqual(new LocalDesktopCommand(DesktopCommandKind.Launch, 5, "Maximize") { Application = "edge" }, commands[2]);
+        Assert.ThrowsExactly<ArgumentException>(() => saved.With("launch chrome", "center"));
+        Assert.IsNull(LocalDesktopCommand.ParseSuggestion("launch edge"));
+    }
+
+    [TestMethod]
+    public void InvalidWorkflowTailRejectsTheEntirePlanBeforeTargetResolution() {
+        foreach (var tail in new[] {
+            "", "launch edge --new-window", "launch powershell", @"launch C:\Windows\notepad.exe",
+            "launch edge | launch EDGE monitor 2", "place chrome.exe monitor 3", "place * monitor 1",
+            "launch notepad\nidentify displays", "launch edge monitor 0 left", "place code right",
+            "remember layout", "check taskbar", "restore displays | undo restore"
+        }) {
+            string plan = "detect displays | " + tail;
+            Assert.IsNull(DesktopWorkflow.Parse(plan, true), plan);
+            Assert.IsNull(DesktopWorkflow.Parse(plan, false), plan);
+        }
+        const string local = "detect displays | pause hotkeys";
+        Assert.IsNotNull(DesktopWorkflow.Parse(local, false));
+        Assert.IsNull(DesktopWorkflow.Parse(local, true));
+        string limit = string.Join("|", Enumerable.Repeat("identify displays", 8));
+        Assert.AreEqual(8, DesktopWorkflow.Parse(limit, true)?.Length);
+        Assert.IsNull(DesktopWorkflow.Parse(limit + "|launch edge", true));
+    }
+
+    [TestMethod]
     public void SavedPhrasesRoundTripThroughTheLocalVoiceVocabularyOnly() {
         var original = new CustomCommands();
         var saved = CustomCommands.Parse(original.With("  Wracam   do pracy  ", "restore displays")

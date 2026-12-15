@@ -78,6 +78,15 @@ public partial class WindowManager {
         }
     }
 
+    // A single snapshot, including an empty one. Workflow discovery and launch polling
+    // must not wait for a match or reset the title-read budget for each window.
+    internal List<WindowInfo> ObserveWindows(WindowQueryOptions options, Stopwatch elapsed,
+        int timeoutMilliseconds, CancellationToken token) {
+        var windows = GetWindowsCore(options, token, () => GetWindowObservationBudget(timeoutMilliseconds, elapsed, token));
+        GetWindowObservationBudget(timeoutMilliseconds, elapsed, token);
+        return windows;
+    }
+
     private static void ValidateWindowWait(int timeoutMilliseconds, int intervalMilliseconds) {
         if (timeoutMilliseconds < 0) { throw new ArgumentOutOfRangeException(nameof(timeoutMilliseconds)); }
         if (intervalMilliseconds <= 0) { throw new ArgumentOutOfRangeException(nameof(intervalMilliseconds)); }

@@ -52,6 +52,7 @@ public sealed class WindowPlacementService {
     private WindowPlacementResult ApplyCore(WindowPlacementRequest request) {
         var snapshots = new List<WindowPlacementSnapshot>();
         WindowInfo window = ResolveTargetWindow(request.TargetWindowHandle);
+        request.VerifyTarget?.Invoke(window);
         IntPtr resolvedHandle = window.Handle;
         AddSnapshot(snapshots, "resolved", window);
 
@@ -59,12 +60,15 @@ public sealed class WindowPlacementService {
         bool verified = true;
         int maxAttempts = Math.Max(1, request.MaxAttempts);
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            window = RefreshWindow(resolvedHandle);
+            window = RefreshWindow(resolvedHandle, request);
             AddSnapshot(snapshots, $"attempt-{attempt}-before", window);
             Monitor? targetMonitor = RequiresTargetMonitor(request.Placement)
                 ? ResolveTargetMonitor(request, window)
                 : null;
 
+            if (request.VerifyTarget != null) {
+                window = RefreshWindow(resolvedHandle, request);
+            }
             if (request.Placement == WindowPlacementKind.ExactRectangle) {
                 ApplyExactRectangle(window, request, snapshots, attempt);
             } else {
@@ -72,7 +76,7 @@ public sealed class WindowPlacementService {
             }
 
             verified = !request.VerifyAfterAction || VerifyPlacement(resolvedHandle, request, targetMonitor);
-            WindowInfo observed = RefreshWindow(resolvedHandle);
+            WindowInfo observed = RefreshWindow(resolvedHandle, request);
             AddSnapshot(snapshots, $"attempt-{attempt}-observed", observed);
 
             lastResult = new WindowPlacementResult(
@@ -139,28 +143,30 @@ public sealed class WindowPlacementService {
             includeEmptyTitles: true) ?? throw new InvalidOperationException("Active window could not be resolved.");
     }
 
-    private WindowInfo RefreshWindow(IntPtr handle) {
-        return _windowManager.GetWindow(
+    private WindowInfo RefreshWindow(IntPtr handle, WindowPlacementRequest request) {
+        var current = _windowManager.GetWindow(
             handle,
             includeHidden: true,
             includeCloaked: true,
             includeOwned: true,
             includeEmptyTitles: true) ?? throw new InvalidOperationException($"Window 0x{handle.ToInt64():X} could not be resolved.");
+        request.VerifyTarget?.Invoke(current);
+        return current;
     }
 
     private void ApplyExactRectangle(WindowInfo window, WindowPlacementRequest request, List<WindowPlacementSnapshot> snapshots, int attempt) {
         _windowManager.RestoreWindow(window);
         WaitForRestoredWindow(window.Handle, request);
-        AddSnapshot(snapshots, $"attempt-{attempt}-after-restore", RefreshWindow(window.Handle));
+        AddSnapshot(snapshots, $"attempt-{attempt}-after-restore", RefreshWindow(window.Handle, request));
 
-        WindowInfo restored = RefreshWindow(window.Handle);
+        WindowInfo restored = RefreshWindow(window.Handle, request);
         _windowManager.SetWindowRectangle(
             restored,
             request.ExactLeft!.Value,
             request.ExactTop!.Value,
             request.ExactWidth!.Value,
             request.ExactHeight!.Value);
-        AddSnapshot(snapshots, $"attempt-{attempt}-after-move", RefreshWindow(window.Handle));
+        AddSnapshot(snapshots, $"attempt-{attempt}-after-move", RefreshWindow(window.Handle, request));
     }
 
     private Monitor? ResolveTargetMonitor(WindowPlacementRequest request, WindowInfo window) {
@@ -247,17 +253,17 @@ public sealed class WindowPlacementService {
         if (placement == WindowPlacementKind.Restore) {
             _windowManager.RestoreWindow(window);
             WaitForRestoredWindow(window.Handle, request);
-            AddSnapshot(snapshots, $"attempt-{attempt}-after-restore", RefreshWindow(window.Handle));
+            AddSnapshot(snapshots, $"attempt-{attempt}-after-restore", RefreshWindow(window.Handle, request));
             return;
         }
 
         if (placement == WindowPlacementKind.Maximize) {
             _windowManager.RestoreWindow(window);
             WaitForRestoredWindow(window.Handle, request);
-            AddSnapshot(snapshots, $"attempt-{attempt}-after-restore", RefreshWindow(window.Handle));
+            AddSnapshot(snapshots, $"attempt-{attempt}-after-restore", RefreshWindow(window.Handle, request));
 
             if (monitor != null) {
-                WindowInfo restoredWindow = RefreshWindow(window.Handle);
+                WindowInfo restoredWindow = RefreshWindow(window.Handle, request);
                 RECT placementBounds = GetPlacementBounds(monitor);
                 _windowManager.SetWindowPosition(
                     restoredWindow,
@@ -265,12 +271,12 @@ public sealed class WindowPlacementService {
                     placementBounds.Top,
                     placementBounds.Right - placementBounds.Left,
                     placementBounds.Bottom - placementBounds.Top);
-                AddSnapshot(snapshots, $"attempt-{attempt}-after-move", RefreshWindow(window.Handle));
+                AddSnapshot(snapshots, $"attempt-{attempt}-after-move", RefreshWindow(window.Handle, request));
             }
 
-            WindowInfo moved = RefreshWindow(window.Handle);
+            WindowInfo moved = RefreshWindow(window.Handle, request);
             _windowManager.MaximizeWindow(moved);
-            AddSnapshot(snapshots, $"attempt-{attempt}-after-maximize", RefreshWindow(window.Handle));
+            AddSnapshot(snapshots, $"attempt-{attempt}-after-maximize", RefreshWindow(window.Handle, request));
             return;
         }
 
@@ -279,12 +285,12 @@ public sealed class WindowPlacementService {
 
         _windowManager.RestoreWindow(window);
         WaitForRestoredWindow(window.Handle, request);
-        AddSnapshot(snapshots, $"attempt-{attempt}-after-restore", RefreshWindow(window.Handle));
+        AddSnapshot(snapshots, $"attempt-{attempt}-after-restore", RefreshWindow(window.Handle, request));
 
-        WindowInfo restored = RefreshWindow(window.Handle);
+        WindowInfo restored = RefreshWindow(window.Handle, request);
         // The visible frame fills the half; the invisible resize border would otherwise leave a gap at the edges.
         _windowManager.PlaceVisibleFrame(restored, target, WindowManager.GetBounds(targetMonitor), $"Place the window in the {placement}");
-        AddSnapshot(snapshots, $"attempt-{attempt}-after-move", RefreshWindow(window.Handle));
+        AddSnapshot(snapshots, $"attempt-{attempt}-after-move", RefreshWindow(window.Handle, request));
     }
 
     private static RECT GetHalfRectangle(WindowPlacementKind placement, RECT area) {
@@ -343,7 +349,7 @@ public sealed class WindowPlacementService {
     private bool WaitForWindow(IntPtr handle, Func<WindowInfo, bool> predicate, WindowPlacementRequest request) {
         DateTime deadline = DateTime.UtcNow.AddMilliseconds(request.VerificationTimeoutMilliseconds);
         do {
-            WindowInfo current = RefreshWindow(handle);
+            WindowInfo current = RefreshWindow(handle, request);
             if (predicate(current)) {
                 return true;
             }
@@ -351,7 +357,7 @@ public sealed class WindowPlacementService {
             Thread.Sleep(request.VerificationIntervalMilliseconds);
         } while (DateTime.UtcNow < deadline);
 
-        return predicate(RefreshWindow(handle));
+        return predicate(RefreshWindow(handle, request));
     }
 
     private bool WaitForRestoredWindow(IntPtr handle, WindowPlacementRequest? request) {

@@ -6,6 +6,9 @@ namespace DesktopManager;
 /// Describes a reliable window-placement operation that can be reused by apps, command-line tools, and PowerShell cmdlets.
 /// </summary>
 public sealed class WindowPlacementRequest {
+    // In-process callers can pin an already reviewed identity across waits and retries.
+    internal Action<WindowInfo>? VerifyTarget { get; set; }
+
     /// <summary>
     /// Gets or sets the requested target window handle. When zero, the current foreground window is used.
     /// Child handles are normalized to their root top-level window before execution.
