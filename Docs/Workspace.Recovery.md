@@ -38,6 +38,32 @@ maximized windows, ambiguous displays and windows already in place. Input while
 sampling or restoring can interrupt automatic recovery. Review uncertain cases
 manually. Locking, unlocking and monitor power are outside the recovery workflow.
 
+## Back to work
+
+After all five monitors return, open **Back to work** in the tray or **Workspace**.
+You can also type `back to work` in **Commands** (Ctrl+K) or use **Listen once**.
+The review uses the layout you remembered for the displays currently connected.
+If you see only one display, cancel and wait for Windows to detect the others.
+
+1. Check the display count and proposed moves. Windows already in place stay put.
+2. Missing apps default to **Leave closed**. To open one, choose its saved position
+   and check the installation path. If an app had several windows, choose one
+   position. DesktopManager starts at most one copy of each selected app.
+3. Confirm the plan. DesktopManager verifies the moves first, then starts the
+   selected apps one at a time. **Stop** cancels remaining actions. **Undo restore**
+   reverses verified moves of existing windows. Apps you opened stay open.
+
+Only apps in the [launch list](#arrange-several-windows-and-launch-apps) are eligible.
+An existing process in your session, even in the background, can prevent a launch.
+DesktopManager checks again before starting each app. It opens the app without
+passing a document, URL or arguments. The app controls whether it reopens previous work.
+If the new process redirects to another instance or its window cannot be verified,
+check the results before retrying. Later launches are skipped.
+
+Automatic reconnect only restores existing windows. App launches always need review.
+A previously saved **Back to work** shortcut keeps its original steps in Commands
+and voice. The tray and Workspace always open the built-in review.
+
 ## When the window is on the right display but the button is elsewhere
 
 1. Activate the affected window. Open **Check taskbar** from the tray or **Monitors**.
@@ -73,7 +99,7 @@ uses the last eligible external window. The preview shows its title and destinat
 - `check taskbar` opens the thumbnail check. Moving a window requires a separate click.
 - `identify displays`, `detect displays`, `pause hotkeys` and `resume hotkeys` use the
   same app operations as the corresponding controls.
-- `remember layout`, `preview layout`, `restore displays` and `undo restore` open the
+- `remember layout`, `preview layout`, `restore displays`, `back to work` and `undo restore` open the
   display recovery workflow.
 
 The parser runs locally. Unsupported input stays in the dialog unless you explicitly
@@ -113,11 +139,11 @@ completed moves in place.
 ### Save a command and use voice
 
 Open **My commands** and type a phrase. Type a built-in command or select one with **Actions**. For example, save
-`Back to work` for `restore displays` or `Signing desk` for `monitor five center`.
+`Desk layout` for `restore displays` or `Signing desk` for `monitor five center`.
 Select the saved phrase to preview it, or type the phrase in **Commands**. Use **Edit**
 to change a name or its steps, or **Remove** to forget a phrase.
 
-To make **Back to work** run several steps, choose `detect displays`, then use **Add step**
+To make **Morning routine** run several steps, choose `detect displays`, then use **Add step**
 to add `restore displays` and `resume hotkeys`. Save the phrase. The preview lists every
 step in order. **Run sequence** starts the first step. Restore and undo still show the
 proposed moves for separate confirmation. Cancelling the restore in this example
@@ -129,7 +155,7 @@ Each phrase can have up to eight built-in steps. Include at most one placement
 for the window active when Commands opened, and one restore or undo. Add named
 placements for other windows.
 A verified restore or undo updates the expected positions of matching windows for later placements. Unrelated changes still stop placement. Keep
-`remember layout` and `check taskbar` as single commands. Existing shortcuts still
+`remember layout`, `back to work` and `check taskbar` as single commands. Existing shortcuts still
 work, and spoken phrases show the same preview as typed phrases.
 If you use NativeHotkeyHost with enabled bindings, run pause and resume separately.
 That host cannot confirm a change before the next step.

@@ -145,7 +145,7 @@ public sealed partial class MainWindow {
                 // Keep voice and model suggestions out of the default Enter path.
                 dialog.DefaultButton = suggested || spoken ? ContentDialogButton.None : ContentDialogButton.Primary;
                 bool reviewMoves = command?.Kind is DesktopCommandKind.Restore or DesktopCommandKind.Undo;
-                dialog.PrimaryButtonText = suggested ? "Apply suggestion" : reviewMoves ? "Review moves" : "Run";
+                dialog.PrimaryButtonText = command?.Kind == DesktopCommandKind.BackToWork ? "Review workspace" : suggested ? "Apply suggestion" : reviewMoves ? "Review moves" : "Run";
                 heading.Text = suggested ? "IntelligenceX suggestion" : spoken ? "Voice preview" : mapped != null ? "Saved command" : command != null ? "Local preview" :
                     string.IsNullOrWhiteSpace(input.Text) ? "Getting started" : "No local match";
                 ask.Visibility = suggested || spoken || mapped != null ? Visibility.Collapsed : Visibility.Visible;

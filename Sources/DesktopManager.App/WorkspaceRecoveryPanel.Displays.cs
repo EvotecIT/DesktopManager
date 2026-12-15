@@ -5,7 +5,7 @@ using System.Diagnostics;
 
 namespace DesktopManager.App;
 
-internal enum DisplayAction { Remember, Preview, Restore, Undo, Automatic }
+internal enum DisplayAction { Remember, Preview, Restore, Undo, Automatic, BackToWork }
 
 public sealed partial class WorkspaceRecoveryPanel {
     private readonly DisplayRecoverySession _session = new(WorkspaceRecoverySettings.GetDirectory(App.WorkspaceDirectory));
@@ -149,8 +149,17 @@ public sealed partial class WorkspaceRecoveryPanel {
             DisplaySummary.Text = $"{moves.Length} to move · {steps.Count - moves.Length} unchanged or skipped";
             if (action == DisplayAction.Preview) { return true; }
             bool allMatched = steps.Count > 0 && steps.All(s => s.Move || s.Reason == "Already correct");
-            if (moves.Length == 0) { return allMatched; }
-            if (!automatic) {
+            bool backToWork = action == DisplayAction.BackToWork;
+            AppChoice[] launches = [];
+            if (backToWork) {
+                var selected = await ReviewWorkspace(arrangement, steps, report, cancel.Token);
+                if (selected == null) { return false; }
+                launches = selected;
+                DisplayRecoverySession.Verify(arrangement.Key);
+                elapsed.Restart();
+            } else if (moves.Length == 0) {
+                return allMatched;
+            } else if (!automatic) {
                 var dialog = new ContentDialog {
                     XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = undo ? "Undo the last restore?" : moves.Length == 1 ? "Move this window?" : $"Move {moves.Length} windows?",
                     Content = new ScrollViewer { MaxHeight = 280, Content = new TextBlock { TextWrapping = TextWrapping.Wrap,
@@ -161,11 +170,13 @@ public sealed partial class WorkspaceRecoveryPanel {
                 elapsed.Restart();
             }
             cancel.Token.ThrowIfCancellationRequested();
-            if (!undo) {
+            if (!undo && moves.Length > 0) {
                 _session.BeginRestore(arrangement.Key);
             }
             report.Clear();
-            report.AddRange(steps.Where(s => !s.Move).Select(s => $"{s.Reason} · {s.Match.SavedWindow.Title}"));
+            report.AddRange(steps.Where(s => !s.Move && !launches.Any(c => c.Position == s.Match.SavedWindow)).Select(s => $"{s.Reason} · {s.Match.SavedWindow.Title}"));
+            int launchStart = report.Count;
+            report.AddRange(launches.Select(choice => $"{choice.App.Name} · Not attempted"));
             foreach (var step in moves) {
                 await Task.Delay(20, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
@@ -173,6 +184,14 @@ public sealed partial class WorkspaceRecoveryPanel {
                 report.Add($"{result} · {step.Match.SavedWindow.Title}");
                 if (result == "Verified") { verified++; }
                 DisplaySummary.Text = $"Verified {verified} of {moves.Length} moves…";
+            }
+            if (backToWork) {
+                int placed = verified == moves.Length ? await OpenMissingApps(arrangement.Key, launches, report, launchStart, cancel.Token) : 0;
+                string moveSummary = moves.Length == 0 ? "" : $"{verified} of {moves.Length} moves verified";
+                string launchSummary = launches.Length == 0 ? "" : $"{placed} of {launches.Length} apps opened and placed";
+                DisplaySummary.Text = string.Join(" · ", new[] { moveSummary, launchSummary }.Where(s => s.Length > 0));
+                if (verified != moves.Length && launches.Length > 0) { report.Add("A move failed verification. No apps were opened."); }
+                return verified == moves.Length && placed == launches.Length;
             }
             DisplaySummary.Text = $"{verified} of {moves.Length} moves verified · {steps.Count - moves.Length} skipped · {elapsed.ElapsedMilliseconds} ms";
             return allMatched && verified == moves.Length;

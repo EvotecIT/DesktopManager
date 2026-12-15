@@ -23,6 +23,8 @@
                             <Button x:Name="DisplayRestoreButton" Content="Restore displays" Click="DisplayRestoreClick"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="BackToWorkButton" Content="Back to work" Click="BackToWorkClick"
+                                ToolTipService.ToolTip="Review window positions and choose which missing apps to open."/>
                             <Button x:Name="DisplayUndoButton" Content="Undo restore" IsEnabled="False" Click="DisplayUndoClick"/>
                             <Button x:Name="DisplayStopButton" Content="Stop" IsEnabled="False" Click="DisplayStopClick"/>
                         </StackPanel>

@@ -4,7 +4,7 @@ namespace DesktopManager.App.Core;
 
 /// <summary>Local actions with no script, shell or model fallback.</summary>
 public enum DesktopCommandKind {
-    Place, Detect, Identify, PauseHotkeys, ResumeHotkeys, Remember, Preview, Restore, Undo, CheckTaskbar, PlaceApp, Launch
+    Place, Detect, Identify, PauseHotkeys, ResumeHotkeys, Remember, Preview, Restore, Undo, CheckTaskbar, PlaceApp, Launch, BackToWork
 }
 
 /// <summary>A complete command. Display numbers refer to the current DesktopManager map.</summary>
@@ -31,6 +31,7 @@ public sealed record LocalDesktopCommand(DesktopCommandKind Kind, int? Display =
             "remember layout" or "remember my layout" or "remember this layout" => new(DesktopCommandKind.Remember),
             "preview layout" or "preview restore" => new(DesktopCommandKind.Preview),
             "restore displays" or "restore my displays" => new(DesktopCommandKind.Restore),
+            "back to work" => new(DesktopCommandKind.BackToWork),
             "undo restore" or "undo last restore" => new(DesktopCommandKind.Undo),
             _ when text.StartsWith("place ", StringComparison.Ordinal) => ParseApplication(text, false),
             _ when text.StartsWith("launch ", StringComparison.Ordinal) => ParseApplication(text, true),

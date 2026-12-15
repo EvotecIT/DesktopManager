@@ -11,6 +11,7 @@ public sealed partial class MainWindow {
         DesktopCommandKind.Launch => $"Launch {WorkflowApplication.Resolve(command.Application!).Name}" +
             (command.Display.HasValue ? $" on display {command.Display} · {PlacementName(command.Position!)}." : "."),
         DesktopCommandKind.CheckTaskbar => "Check the last active window against your Windows taskbar settings.",
+        DesktopCommandKind.BackToWork => "Review saved window positions and choose which missing apps to open.",
         DesktopCommandKind.Remember => "Replace the saved layout for these displays.",
         DesktopCommandKind.Preview => "Show matching windows without moving them.",
         DesktopCommandKind.Restore => "See which windows would return to their saved positions.",
@@ -171,6 +172,7 @@ public sealed partial class MainWindow {
                 Navigate("Workspace");
                 return await WorkspacePanel.RunDisplayAction(command.Kind switch {
                     DesktopCommandKind.Remember => DisplayAction.Remember,
+                    DesktopCommandKind.BackToWork => DisplayAction.BackToWork,
                     DesktopCommandKind.Preview => DisplayAction.Preview,
                     DesktopCommandKind.Restore => DisplayAction.Restore,
                     DesktopCommandKind.Undo => DisplayAction.Undo,
