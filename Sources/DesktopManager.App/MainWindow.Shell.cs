@@ -73,8 +73,7 @@ public sealed partial class MainWindow {
             if (!e.Cancel && !AutomationPage.CanClose()) {
                 e.Cancel = true;
                 _exitRequested = false;
-                ShowFromTray();
-                Navigate("Automation");
+                ShowAutomationForExit();
             }
         };
     }
@@ -111,6 +110,7 @@ public sealed partial class MainWindow {
         if (_external != null && MonitorNativeMethods.GetWindowThreadProcessId(_external.Handle, out uint pid) != 0 &&
             pid == _external.ProcessId && _desktop.GetWindow(_external.Handle, false, false) is { } current &&
             current.ProcessId == _external.ProcessId && current.ThreadId == _external.ThreadId) {
+            _external = current;
             return current;
         }
         _external = null;
@@ -165,6 +165,13 @@ public sealed partial class MainWindow {
     private void OpenPage(object sender, RoutedEventArgs args) => Navigate((string)((FrameworkElement)sender).Tag);
 
     private void Navigate(string name, WindowInfo? target = null) {
+        ShowPage(name);
+        if (name == "Automation") {
+            AutomationPage.ActivateInspector(target);
+        }
+    }
+
+    private void ShowPage(string name) {
         if (name != "Automation") {
             AutomationPage.Disarm();
         }
@@ -185,9 +192,6 @@ public sealed partial class MainWindow {
         Dashboard.Children[0].Visibility = Dashboard.Children[1].Visibility = name == "Layout Rules" ? Visibility.Collapsed : Visibility.Visible;
         SideDetails.Visibility = name == "Layout Rules" ? Visibility.Collapsed : Visibility.Visible;
         SizeRuleTable();
-        if (name == "Automation") {
-            AutomationPage.ActivateInspector(target);
-        }
     }
 
     private void StartRule(object sender, RoutedEventArgs args) {

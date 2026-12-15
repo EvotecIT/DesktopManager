@@ -92,7 +92,7 @@ public sealed partial class MainWindow {
         scroller.Content = body;
         void Open(string page) {
             _flyout?.AppWindow.Hide();
-            ShowFromTray();
+            ShowMainWindow();
             Navigate(page);
         }
         var header = new Grid();
@@ -107,7 +107,7 @@ public sealed partial class MainWindow {
         AutomationProperties.SetName(settings, "Settings");
         var automation = QuickButton("Automation", "\uE945", () => {
             _flyout?.AppWindow.Hide();
-            ShowFromTray();
+            ShowMainWindow();
             InspectActive(this, new RoutedEventArgs());
         });
         automation.Height = 32;
@@ -123,9 +123,11 @@ public sealed partial class MainWindow {
         body.Children.Add(status);
 
         var tiles = DisplayTile.Read(_monitors);
+        // A window can move between displays without changing the foreground handle.
+        var activeMonitor = _selectedQuickDisplay == null ? LiveTarget()?.MonitorIndex : null;
         var target = _selectedQuickDisplay != null
             ? tiles.FirstOrDefault(d => string.Equals(d.Item.Identity.StableKey, _selectedQuickDisplay, StringComparison.OrdinalIgnoreCase))
-            : tiles.FirstOrDefault(d => d.Item.Monitor.Index == _external?.MonitorIndex)
+            : tiles.FirstOrDefault(d => d.Item.Monitor.Index == activeMonitor)
                 ?? tiles.FirstOrDefault(d => d.Item.Monitor.IsPrimary) ?? tiles.FirstOrDefault();
         var map = new DisplayMap { Height = 204, Background = DisplayMap.Brush(0x191C20),
             BorderBrush = DisplayMap.Brush(0x39404A), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };

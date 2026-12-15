@@ -66,19 +66,28 @@ public sealed partial class MainWindow {
         AddLog("Window hidden to tray.");
     }
 
-    private void ShowFromTray() {
+    private void ShowMainWindow() {
         ShowWindow(_windowHandle, SW_SHOW);
         SetForegroundWindow(_windowHandle);
+    }
+
+    private void ShowFromTray() {
+        ShowMainWindow();
         if (_current == "Automation") {
             AutomationPage.ActivateInspector();
         }
     }
 
+    private void ShowAutomationForExit() {
+        // Reveal the stop or unsaved recording message without starting a new inventory.
+        _flyout?.AppWindow.Hide();
+        ShowMainWindow();
+        ShowPage("Automation");
+    }
+
     private void ExitFromTray() {
         if (!AutomationPage.CanClose()) {
-            _flyout?.AppWindow.Hide();
-            ShowFromTray();
-            Navigate("Automation");
+            ShowAutomationForExit();
             return;
         }
         _exitRequested = true;

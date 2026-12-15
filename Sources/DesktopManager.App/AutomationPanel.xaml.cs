@@ -59,6 +59,7 @@ public sealed partial class AutomationPanel : UserControl {
     internal void Stop() => _active?.Cancel();
 
     internal bool CanClose() {
+        _pendingInspection = null;
         if (_active != null) {
             Stop();
             Report("Stopping. Wait for the operation to finish before closing.");
