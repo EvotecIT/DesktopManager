@@ -34,6 +34,9 @@ public static class DesktopWorkflow {
             var action = actions[i];
             var command = LocalDesktopCommand.Parse(action)
                 ?? throw new ArgumentException($"Choose a built-in command for step {i + 1}.");
+            if (fromAssistant && command.Kind == DesktopCommandKind.Launch && !AppKeys.Contains(command.Application!)) {
+                throw new ArgumentException("Local application aliases are unavailable to the assistant.");
+            }
             if (fromAssistant && command.Kind is not (DesktopCommandKind.PlaceApp or DesktopCommandKind.Launch) &&
                 LocalDesktopCommand.ParseSuggestion(action) == null) {
                 throw new ArgumentException("Unsupported suggestion.");

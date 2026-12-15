@@ -21,11 +21,14 @@ internal sealed record WorkspaceAppRecovery(string Key, IReadOnlyList<WindowPosi
         _ => null
     };
 
-    internal static IReadOnlyList<WorkspaceAppRecovery> Candidates(IReadOnlyList<DisplayRecoveryStep> steps, DisplayArrangement layout) {
+    internal static IReadOnlyList<WorkspaceAppRecovery> Candidates(IReadOnlyList<DisplayRecoveryStep> steps, DisplayArrangement layout,
+        WorkspaceCatalog? catalog = null, WorkspaceRecipe? recipe = null) {
+        catalog ??= WorkspaceCatalog.Empty;
         var result = new List<WorkspaceAppRecovery>();
-        foreach (var group in steps.GroupBy(step => CatalogKey(step.Match.SavedWindow.ProcessName))) {
+        foreach (var group in steps.GroupBy(step => catalog.KeyFor(step.Match.SavedWindow.ProcessName))) {
             if (group.Key == null || group.Any(step => step.Match.Status != WindowLayoutMatchStatus.Missing)) { continue; }
             var slots = group.Select(step => step.Match.SavedWindow).Where(window =>
+                recipe?.For(window.ProcessName).Missing != MissingAppPolicy.LeaveClosed &&
                 !string.IsNullOrWhiteSpace(window.ClassName) && window.ClassName != "#32770" &&
                 layout.Displays.Count(display => display.Contains(window)) == 1).ToArray();
             if (slots.Length > 0) { result.Add(new(group.Key, slots)); }
@@ -34,7 +37,8 @@ internal sealed record WorkspaceAppRecovery(string Key, IReadOnlyList<WindowPosi
     }
 
     // A changed title, a hidden window, or a background instance is not permission to launch another copy.
-    internal static HashSet<string> Running() {
+    internal static HashSet<string> Running(WorkspaceCatalog? catalog = null) {
+        catalog ??= WorkspaceCatalog.Empty;
         using var current = Process.GetCurrentProcess();
         int session = current.SessionId;
         var running = new HashSet<string>();
@@ -42,7 +46,7 @@ internal sealed record WorkspaceAppRecovery(string Key, IReadOnlyList<WindowPosi
         try {
             foreach (var process in processes) {
                 try {
-                    if (CatalogKey(process.ProcessName) is { } key && process.SessionId == session) {
+                    if (catalog.KeyFor(process.ProcessName) is { } key && process.SessionId == session) {
                         running.Add(key);
                     }
                 } catch (InvalidOperationException) when (process.HasExited) {
@@ -55,9 +59,10 @@ internal sealed record WorkspaceAppRecovery(string Key, IReadOnlyList<WindowPosi
         return running;
     }
 
-    internal static bool MatchesLaunch(WindowPosition saved, WindowPosition opened, int startedPid) =>
+    internal static bool MatchesLaunch(WindowPosition saved, WindowPosition opened, int startedPid, WorkspaceCatalog? catalog = null) =>
         startedPid > 0 && opened.ProcessId == startedPid && opened.Handle != IntPtr.Zero &&
-        CatalogKey(saved.ProcessName) is { } key && CatalogKey(opened.ProcessName) == key &&
+        (catalog ?? WorkspaceCatalog.Empty).KeyFor(saved.ProcessName) is { } key &&
+        (catalog ?? WorkspaceCatalog.Empty).KeyFor(opened.ProcessName) == key &&
         saved.ClassName == opened.ClassName && WindowApplicationIdentity.Matches(saved.AppUserModelId, opened.AppUserModelId);
 }
 #endif

@@ -11,13 +11,13 @@ public sealed partial class WorkspaceRecoveryPanel {
 
     private async Task<AppChoice[]?> ReviewWorkspace(DisplayArrangement layout, IReadOnlyList<DisplayRecoveryStep> steps,
         List<string> report, CancellationToken token) {
-        var candidates = WorkspaceAppRecovery.Candidates(steps, layout);
-        var running = candidates.Count == 0 ? [] : WorkspaceAppRecovery.Running();
+        var candidates = WorkspaceAppRecovery.Candidates(steps, layout, _catalog, Recipe);
+        var running = candidates.Count == 0 ? [] : WorkspaceAppRecovery.Running(_catalog);
         int moves = steps.Count(step => step.Move);
         var body = new StackPanel { Spacing = 10 };
         var choices = new List<ComboBox>();
         var dialog = new ContentDialog {
-            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = "Back to work",
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = Recipe.ActionName,
             Content = new ScrollViewer { MaxHeight = 390, Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
             CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.None
         };
@@ -34,6 +34,7 @@ public sealed partial class WorkspaceRecoveryPanel {
         }
         var summary = Text("");
         summary.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        body.Children.Add(Text($"Profile · {Recipe.Name}"));
         body.Children.Add(summary);
         if (!layout.Reliable) { body.Children.Add(Text("Check that these are the same physical displays before continuing.")); }
         for (int i = 0; i < steps.Count; i++) {
@@ -70,7 +71,8 @@ public sealed partial class WorkspaceRecoveryPanel {
                 ToolTipService.SetToolTip(item, $"Display {display.Number} · {DescribeWindow(saved)} · {saved.Title}");
                 box.Items.Add(item);
             }
-            box.SelectedIndex = 0;
+            box.SelectedIndex = group.Positions.Count == 1 &&
+                Recipe.For(group.Positions[0].ProcessName).Missing == MissingAppPolicy.Select ? 1 : 0;
             choices.Add(box);
             box.SelectionChanged += (_, _) => Update();
             body.Children.Add(box);
@@ -79,7 +81,9 @@ public sealed partial class WorkspaceRecoveryPanel {
             body.Children.Add(path);
         }
         foreach (var step in steps.Where(s => !s.Move && s.Reason != "Already correct" && !offered.Contains(s.Match.SavedWindow))) {
-            skipped.Add($"{step.Match.SavedWindow.Title} · {(step.Match.Status == WindowLayoutMatchStatus.Missing ? "No supported launch" : step.Reason)}");
+            string reason = step.Match.Status != WindowLayoutMatchStatus.Missing ? step.Reason :
+                Recipe.For(step.Match.SavedWindow.ProcessName).Missing == MissingAppPolicy.LeaveClosed ? "Leave closed" : "No supported launch";
+            skipped.Add($"{step.Match.SavedWindow.Title} · {reason}");
         }
         int inPlace = steps.Count(s => s.Reason == "Already correct");
         var counts = new List<string> { layout.Displays.Count == 1 ? "1 connected display" : $"{layout.Displays.Count} connected displays" };
@@ -110,7 +114,7 @@ public sealed partial class WorkspaceRecoveryPanel {
             token.ThrowIfCancellationRequested();
             var app = choice.App;
             DisplayRecoverySession.Verify(key);
-            if (WorkspaceAppRecovery.Running().Contains(app.Key)) {
+            if (WorkspaceAppRecovery.Running(_catalog).Contains(app.Key)) {
                 report[entry] = $"{app.Name} started during review. Skipped.";
                 continue;
             }
@@ -139,7 +143,7 @@ public sealed partial class WorkspaceRecoveryPanel {
                 current.Title != window.Title || !DisplayRecoverySession.EligibleTarget(current)) { break; }
             var live = manager.GetWindowPosition(current);
             live.ThreadId = current.ThreadId;
-            if (child.HasExited || !WorkspaceAppRecovery.MatchesLaunch(choice.Position, live, child.Id)) { break; }
+            if (child.HasExited || !WorkspaceAppRecovery.MatchesLaunch(choice.Position, live, child.Id, _catalog)) { break; }
             var match = new WindowLayoutMatch(choice.Position, live, WindowLayoutMatchStatus.Matched, 1);
             token.ThrowIfCancellationRequested();
             var result = new WorkspaceWindowApi().Apply(match);

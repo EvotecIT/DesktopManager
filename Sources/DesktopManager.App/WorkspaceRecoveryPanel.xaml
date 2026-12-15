@@ -8,6 +8,37 @@
                 <TextBlock Text="Workspace recovery" FontSize="24" FontWeight="SemiBold" />
                 <TextBlock Text="Save your window layout, preview matches, then restore the windows that can be identified safely." TextWrapping="Wrap" />
             </StackPanel>
+            <Border Padding="16,12" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                <StackPanel Spacing="8">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="ProfileChoice" Header="Workspace profile" HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Stretch" SelectionChanged="SelectProfile"/>
+                        <DropDownButton x:Name="ProfileMenu" Content="Manage" VerticalAlignment="Bottom" Grid.Column="1">
+                            <DropDownButton.Flyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="New profile" Tag="New" Click="ManageProfile"/>
+                                    <MenuFlyoutItem Text="Duplicate profile" Tag="Duplicate" Click="ManageProfile"/>
+                                    <MenuFlyoutItem Text="Rename profile" Tag="Rename" Click="ManageProfile"/>
+                                    <MenuFlyoutSeparator/>
+                                    <MenuFlyoutItem Text="Import settings" Tag="Import" Click="ManageProfile"/>
+                                    <MenuFlyoutItem Text="Export settings" Tag="Export" Click="ManageProfile"/>
+                                    <MenuFlyoutSeparator/>
+                                    <MenuFlyoutItem x:Name="RemoveProfile" Text="Remove profile" Tag="Remove" Click="ManageProfile"/>
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="PolicyButton" Content="Configure recovery" Click="ConfigureRecovery"/>
+                        <Button x:Name="CatalogButton" Content="App catalog" Click="EditCatalog"/>
+                    </StackPanel>
+                    <TextBlock x:Name="ProfileSummary" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+            </Border>
             <InfoBar x:Name="StatusInfo" IsOpen="False" IsClosable="True" />
             <Border Padding="16" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                 <StackPanel Spacing="10">

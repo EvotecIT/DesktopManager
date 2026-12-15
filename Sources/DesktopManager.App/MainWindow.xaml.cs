@@ -55,6 +55,7 @@ public sealed partial class MainWindow : Window {
             LastSettingsError.Text = $"Last automatic restore settings error   {error.Message}";
             LastSettingsError.Visibility = Visibility.Visible;
         };
+        WorkspacePanel.OwnerHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         WorkspacePanel.StartRuntime();
     }
 

@@ -20,29 +20,40 @@ public class HotkeyProfileStoreTests {
         Assert.AreEqual(HotkeyBackendKinds.LowLevelKeyboardHook, profile.HotkeyBackend);
         CollectionAssert.Contains(profile.LowLevelHookExclusiveProcessNames, "RemoteDesktopManager");
         CollectionAssert.Contains(profile.LowLevelHookExclusiveProcessNames, "mstsc");
-        Assert.AreEqual("EVOMAGIC 4 monitors", profile.ProfileName);
+        Assert.AreEqual("Desktop shortcuts", profile.ProfileName);
         Assert.AreEqual(9, profile.Functions.Count);
         Assert.IsTrue(profile.Functions.Any(function => function.Name == "Move Window to Top Left Monitor" && function.Hotkey == "Ctrl+Alt+Shift+5"));
         Assert.IsTrue(profile.Functions.Any(function => function.Name == "Move Window to Bottom Right Monitor" && function.Hotkey == "Ctrl+Alt+Shift+8"));
         Assert.IsTrue(profile.Functions.Any(function => function.Name == "Maximize Active Window" && function.Hotkey == "Ctrl+Alt+Shift+9"));
-        Assert.IsTrue(profile.Functions.Any(function => function.Id == "move-top-left-maximize" && function.WindowAction.MonitorIndex == 1));
-        Assert.IsTrue(profile.Functions.Any(function => function.Id == "move-top-right-maximize" && function.WindowAction.MonitorIndex == 0));
-        Assert.IsTrue(profile.Functions.Any(function => function.Id == "move-bottom-left-maximize" && function.WindowAction.MonitorIndex == 3));
-        Assert.IsTrue(profile.Functions.Any(function => function.Id == "move-bottom-right-maximize" && function.WindowAction.MonitorIndex == 2));
+        Assert.IsTrue(profile.Functions.Any(function => function.Id == "move-top-left-maximize" && function.WindowAction.Monitor == MonitorTargets.TopLeft));
+        Assert.IsTrue(profile.Functions.Any(function => function.Id == "move-top-right-maximize" && function.WindowAction.Monitor == MonitorTargets.TopRight));
+        Assert.IsTrue(profile.Functions.Any(function => function.Id == "move-bottom-left-maximize" && function.WindowAction.Monitor == MonitorTargets.BottomLeft));
+        Assert.IsTrue(profile.Functions.Any(function => function.Id == "move-bottom-right-maximize" && function.WindowAction.Monitor == MonitorTargets.BottomRight));
         Assert.IsTrue(HotkeyProfileValidator.Validate(profile).IsValid);
     }
 
     /// <summary>
-    /// The default half-monitor actions should match the DisplayFusion export's exact work-area rectangles.
+    /// New shortcuts should let the placement engine resolve today's monitor layout and work areas.
     /// </summary>
     [TestMethod]
-    public void CreateDefaultProfile_ContainsDisplayFusionHalfScreenRectangles() {
-        HotkeyProfile profile = HotkeyProfileDefaults.CreateDefaultProfile();
-
-        AssertExactRectangle(profile, "move-top-left-left-half", -3840, 19, 1920, 2088);
-        AssertExactRectangle(profile, "move-top-left-right-half", -1920, 19, 1920, 2088);
-        AssertExactRectangle(profile, "move-top-right-left-half", 0, 0, 1920, 2088);
-        AssertExactRectangle(profile, "move-top-right-right-half", 1920, 0, 1920, 2088);
+    public void CreateDefaultProfile_UsesRelativeTargetsAndNoSavedRectangles() {
+        var functions = HotkeyProfileDefaults.CreateDefaultProfile().Functions;
+        foreach (var function in functions) {
+            var action = function.WindowAction;
+            Assert.IsNull(action.MonitorIndex);
+            Assert.IsNull(action.MonitorStableKey);
+            Assert.IsNull(action.ExactLeft);
+            Assert.IsNull(action.ExactTop);
+            Assert.IsNull(action.ExactWidth);
+            Assert.IsNull(action.ExactHeight);
+            var request = WindowHotkeyPlacementRequestFactory.Create(action, IntPtr.Zero);
+            Assert.IsNull(request.MonitorIndex);
+            Assert.IsFalse(request.HasExactRectangle);
+        }
+        foreach (var corner in new[] { MonitorTargets.TopLeft, MonitorTargets.TopRight }) {
+            var placements = functions.Where(f => f.WindowAction.Monitor == corner).Select(f => f.WindowAction.Placement).ToArray();
+            CollectionAssert.AreEquivalent(new[] { WindowPlacements.LeftHalf, WindowPlacements.RightHalf, WindowPlacements.Maximize }, placements);
+        }
     }
 
     /// <summary>
@@ -57,9 +68,9 @@ public class HotkeyProfileStoreTests {
             HotkeyProfile profile = HotkeyProfileStore.LoadOrCreate(path);
             string json = File.ReadAllText(path);
 
-            Assert.AreEqual("EVOMAGIC 4 monitors", profile.ProfileName);
+            Assert.AreEqual("Desktop shortcuts", profile.ProfileName);
             Assert.IsTrue(File.Exists(path));
-            Assert.IsTrue(json.Contains("EVOMAGIC 4 monitors", StringComparison.Ordinal));
+            Assert.IsTrue(json.Contains("Desktop shortcuts", StringComparison.Ordinal));
             Assert.IsTrue(json.Contains("startWithWindows", StringComparison.Ordinal));
             Assert.IsTrue(json.Contains("minimizeToTray", StringComparison.Ordinal));
             Assert.IsTrue(json.Contains("LowLevelKeyboardHook", StringComparison.Ordinal));
@@ -588,11 +599,4 @@ public class HotkeyProfileStoreTests {
         };
     }
 
-    private static void AssertExactRectangle(HotkeyProfile profile, string id, int left, int top, int width, int height) {
-        HotkeyFunctionDefinition function = profile.Functions.Single(item => item.Id == id);
-        Assert.AreEqual(left, function.WindowAction.ExactLeft);
-        Assert.AreEqual(top, function.WindowAction.ExactTop);
-        Assert.AreEqual(width, function.WindowAction.ExactWidth);
-        Assert.AreEqual(height, function.WindowAction.ExactHeight);
-    }
 }

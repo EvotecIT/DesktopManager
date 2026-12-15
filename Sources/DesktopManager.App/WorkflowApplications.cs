@@ -5,6 +5,10 @@ namespace DesktopManager.App;
 // All executable paths originate locally. Commands carry a catalog key, never a path or arguments.
 internal sealed record WorkflowApplication(string Key, string Name, string? Executable) {
     internal static WorkflowApplication Resolve(string key) {
+        if (key.StartsWith('@')) {
+            var app = App.Catalog.Find(key);
+            return new(key, app?.Process ?? key, app != null && WorkspaceApplication.Available(app.Executable) ? app.Executable : null);
+        }
         string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         string x86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -29,7 +33,13 @@ internal sealed record WorkflowApplication(string Key, string Name, string? Exec
         };
     }
 
+    internal string LaunchIdentity => Executable == null ? Key :
+        WorkspaceAppRecovery.CatalogKey(Path.GetFileNameWithoutExtension(Executable)) ?? Executable;
+
     internal void Verify() {
+        if (Key.StartsWith('@') && WorkspaceCatalog.Load(WorkspaceRecoverySettings.GetDirectory(App.WorkspaceDirectory)).Find(Key)?.Executable != Executable) {
+            throw new InvalidOperationException("The approved application changed. Check the app catalog.");
+        }
         if (Executable == null || Resolve(Key).Executable != Executable) {
             throw new InvalidOperationException("The selected installation changed. Review the plan again.");
         }

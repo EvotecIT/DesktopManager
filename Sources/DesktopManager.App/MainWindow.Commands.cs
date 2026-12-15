@@ -44,7 +44,8 @@ public sealed partial class MainWindow {
             var target = LiveTarget();
             if (target != null && !DisplayRecoverySession.EligibleTarget(target)) { target = null; }
             var displays = DisplayTile.Read(_monitors);
-            var input = new TextBox { Header = "Command", PlaceholderText = "Move this window to monitor 3 top right", MaxLength = 1024, TextWrapping = TextWrapping.Wrap, MaxHeight = 126 };
+            var displayNumbers = displays.Select(d => d.Number).Where(n => n is >= 1 and <= 128).ToArray();
+            var input = new TextBox { Header = "Command", PlaceholderText = "Move this window to top right", MaxLength = 1024, TextWrapping = TextWrapping.Wrap, MaxHeight = 126 };
             var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
             var custom = LoadCommands(warning);
             var manage = new Button { Content = "My commands", IsEnabled = !warning.IsOpen };
@@ -65,7 +66,8 @@ public sealed partial class MainWindow {
                 }
             };
             var examples = new TextBlock { TextWrapping = TextWrapping.Wrap,
-                Text = "Try “launch notepad” or “place code monitor 1 left | place msedge monitor 2 right”." };
+                Text = displayNumbers.Length < 2 ? "Try “identify displays” or “center”." :
+                    $"Try “launch notepad” or “place code monitor {displayNumbers[0]} left | place msedge monitor {displayNumbers[1]} right”." };
             var heading = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
             var card = new Border {
                 CornerRadius = new CornerRadius(6), Padding = new Thickness(12),
@@ -183,7 +185,7 @@ public sealed partial class MainWindow {
                 dialog.DefaultButton = ContentDialogButton.None;
                 dialog.CloseButtonText = "Back to preview";
                 command = null;
-                dialog.Content = CommandEditor(custom, labels, (saved, selection) => {
+                dialog.Content = CommandEditor(custom, labels, displayNumbers, (saved, selection) => {
                     custom = saved;
                     dialog.Title = "Desktop commands";
                     dialog.Content = main;
@@ -234,7 +236,7 @@ public sealed partial class MainWindow {
                 ask.Visibility = Visibility.Collapsed;
                 string? error = null;
                 try {
-                    string heard = await Cli.InspectorAssistant.Listen(custom.VoicePhrases(), capture.Token);
+                    string heard = await Cli.InspectorAssistant.Listen(custom.VoicePhrases(displayNumbers), capture.Token);
                     capture.Token.ThrowIfCancellationRequested();
                     if (token.IsCancellationRequested || _exitRequested) { return; }
                     input.Text = heard;

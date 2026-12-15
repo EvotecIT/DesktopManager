@@ -8,7 +8,7 @@ namespace DesktopManager.App;
 internal enum DisplayAction { Remember, Preview, Restore, Undo, Automatic, BackToWork }
 
 public sealed partial class WorkspaceRecoveryPanel {
-    private readonly DisplayRecoverySession _session = new(WorkspaceRecoverySettings.GetDirectory(App.WorkspaceDirectory));
+    private DisplayRecoverySession _session = new(Root);
     private DispatcherQueueTimer? _settleTimer;
     private CancellationTokenSource? _restore;
     private bool _settling;
@@ -101,7 +101,7 @@ public sealed partial class WorkspaceRecoveryPanel {
 
     internal async Task<bool> RunDisplayAction(DisplayAction action, DisplayArrangement? stable = null,
         Action<WindowLayoutMatch, WindowInfo>? onVerified = null) {
-        if (_lifetime.IsCancellationRequested) { return false; }
+        if (_lifetime.IsCancellationRequested || _settingsFailed) { return false; }
         if (_busy || _settling) {
             DisplaySummary.Text = "Wait for the display configuration or active operation to finish.";
             return false;
@@ -133,6 +133,10 @@ public sealed partial class WorkspaceRecoveryPanel {
             }
             var steps = undo ? _session.UndoPlan(arrangement.Key).Select(m => new DisplayRecoveryStep(m, true, "Undo")).ToArray()
                 : _session.Preview(arrangement, automatic);
+            if (action is DisplayAction.BackToWork or DisplayAction.Automatic) {
+                steps = steps.Select(step => step.Move && !Recipe.For(step.Match.SavedWindow.ProcessName).RestoreWindows
+                    ? step with { Move = false, Reason = "Keep current position" } : step).ToArray();
+            }
             var moves = steps.Where(s => s.Move).ToArray();
             var positions = new List<string>();
             foreach (var step in steps) {

@@ -10,6 +10,7 @@ public sealed partial class MainWindow {
     private async Task<AppStep?[]?> ReviewTargets(LocalDesktopCommand[] commands, WindowInfo? target,
         DisplayTile? destination, IReadOnlyList<DisplayTile> displays) {
         var bindings = new AppStep?[commands.Length];
+        var launches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         IReadOnlyList<WorkflowWindow> windows = [];
         string? blocked = null;
         if (commands.Any(step => step.Kind is DesktopCommandKind.PlaceApp or DesktopCommandKind.Place)) {
@@ -61,7 +62,10 @@ public sealed partial class MainWindow {
                 var launch = WorkflowApplication.Resolve(command.Application!);
                 bindings[i] = new(display, launch, null);
                 row.Children.Add(Text(launch.Executable ?? "Installation not found."));
-                if (launch.Key == "charmap" && display != null) {
+                if (!launches.Add(launch.LaunchIdentity)) {
+                    blocked = "Launch each app at most once, including aliases.";
+                }
+                if (launch.LaunchIdentity == "charmap" && display != null) {
                     blocked = "Character Map opens as a dialog. Use “launch charmap” without a placement.";
                 }
                 if (launch.Executable == null) { blocked = $"Could not find {launch.Name} in a supported location."; }

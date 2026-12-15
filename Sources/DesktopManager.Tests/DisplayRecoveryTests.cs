@@ -19,6 +19,77 @@ public sealed class DisplayRecoveryTests {
     }
 
     [TestMethod]
+    public void NamedProfilesKeepLegacyLayoutsSeparateAndExportOnlySettings() {
+        var temp = Directory.CreateTempSubdirectory();
+        try {
+            var root = temp.FullName;
+            var original = WorkspaceProfiles.Load(root);
+            Assert.AreEqual(root, original.Active.DirectoryIn(root));
+            var displays = Full();
+            string path = displays.PathIn(root);
+            var layout = new WindowLayout { DisplayLayoutKey = displays.Key, Windows = [Window(1, -1400)] };
+            WorkspaceRecoveryService.Write(path, layout);
+            new WorkspaceRecoverySettings { RestoreOnStartup = true }.Save(root);
+            var clone = original.Duplicate(root, "Editing");
+            var directory = clone.Active.DirectoryIn(root);
+            Assert.AreEqual("Document 1", WorkspaceRecoveryService.Read(displays.PathIn(directory)).Windows.Single().Title);
+            Assert.IsFalse(WorkspaceRecoverySettings.Load(directory).RestoreOnStartup);
+            var edited = clone.Update(clone.Active.Recipe.WithRule("Editor", new(false, MissingAppPolicy.LeaveClosed)) with { Name = "Focus" });
+            edited.Save(root);
+            var loaded = WorkspaceProfiles.Load(root);
+            Assert.AreEqual(directory, loaded.Active.DirectoryIn(root));
+            var recipe = WorkspaceRecipe.Import(loaded.Active.Recipe.Export());
+            Assert.AreEqual("Focus", recipe.Name);
+            Assert.AreEqual(new RecoveryPolicy(false, MissingAppPolicy.LeaveClosed), recipe.For("editor"));
+            Assert.AreEqual(new RecoveryPolicy(), recipe.For("another"));
+            Assert.IsFalse(recipe.Export().Contains("Document 1"));
+            Assert.ThrowsExactly<InvalidDataException>(() => loaded.Add(WorkspaceRecipe.Create("focus")));
+            Assert.AreEqual(root, loaded.RemoveActive().Active.DirectoryIn(root));
+            Assert.IsTrue(WorkspaceRecoverySettings.Load(root).RestoreOnStartup);
+            using var held = File.Open(Path.Combine(root, "profiles.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+            Assert.ThrowsExactly<IOException>(() => loaded.RemoveActive().Save(root));
+            Assert.ThrowsExactly<IOException>(() => loaded.Duplicate(root, "Cannot save"));
+            Assert.AreEqual(1, Directory.GetDirectories(Path.Combine(root, "Profiles")).Length);
+            held.Dispose();
+            Assert.AreEqual("Focus", WorkspaceProfiles.Load(root).Active.Recipe.Name);
+        } finally { temp.Delete(true); }
+    }
+
+    [TestMethod]
+    public void LocalAliasesRequireApprovalAndRespectPerAppMissingPolicy() {
+        var temp = Directory.CreateTempSubdirectory();
+        try {
+            string path = Path.Combine(temp.FullName, "Some Editor.exe");
+            File.WriteAllText(path, "");
+            var catalog = WorkspaceCatalog.Empty.Approve("notes", path);
+            catalog.Save(temp.FullName);
+            catalog = WorkspaceCatalog.Load(temp.FullName);
+            Assert.AreEqual(path, catalog.Find("@notes")!.Executable);
+            Assert.ThrowsExactly<InvalidDataException>(() => catalog.Approve("other", path));
+            Assert.ThrowsExactly<InvalidDataException>(() => catalog.Approve("bad", path + " /arg"));
+            Assert.ThrowsExactly<InvalidDataException>(() => catalog.Approve("bad", @"\\host\share\app.exe"));
+            Assert.IsNotNull(DesktopWorkflow.Parse("launch @notes monitor 2 right", false));
+            Assert.IsNull(DesktopWorkflow.Parse("launch @notes", true));
+            Assert.IsNull(DesktopWorkflow.Parse("launch @notes.exe", false));
+            var full = Full();
+            var saved = Window(3, -1200);
+            saved.ProcessName = "some editor";
+            var steps = DisplayRecoveryPlan.Create(new WindowLayout { DisplayLayoutKey = full.Key, Windows = [saved] },
+                [], full, null, null, false);
+            var recipe = WorkspaceRecipe.Create("Review");
+            Assert.AreEqual("@notes", WorkspaceAppRecovery.Candidates(steps, full, catalog, recipe).Single().Key);
+            var blocked = recipe.WithRule("Some Editor", new(true, MissingAppPolicy.LeaveClosed));
+            Assert.AreEqual(0, WorkspaceAppRecovery.Candidates(steps, full, catalog, blocked).Count);
+            Assert.AreEqual(0, WorkspaceAppRecovery.Candidates(steps, full, catalog.Remove("@notes"), recipe).Count);
+            Assert.IsTrue(WorkspaceAppRecovery.MatchesLaunch(saved, saved, 99, catalog));
+            Assert.IsFalse(WorkspaceAppRecovery.MatchesLaunch(saved, saved, 98, catalog));
+            File.Delete(path);
+            Assert.AreEqual(path, WorkspaceCatalog.Load(temp.FullName).Find("@notes")!.Executable);
+            Assert.IsFalse(WorkspaceApplication.Available(path));
+        } finally { temp.Delete(true); }
+    }
+
+    [TestMethod]
     public void MissingEditorOffersOneLaunchWithTwoSavedPositionsUntilAnInstanceMatches() {
         var full = Full();
         var left = Window(1, -1400);
@@ -77,6 +148,20 @@ public sealed class DisplayRecoveryTests {
         string limit = string.Join("|", Enumerable.Repeat("identify displays", 8));
         Assert.AreEqual(8, DesktopWorkflow.Parse(limit, true)?.Length);
         Assert.IsNull(DesktopWorkflow.Parse(limit + "|launch edge", true));
+    }
+
+    [TestMethod]
+    public void SpokenPlacementsFollowCurrentDisplayNumbersAndKeepExistingNames() {
+        var saved = CustomCommands.Parse("""{"Monitor six left":"identify displays"}""");
+        var words = saved.VoicePhrases([2, 6, 8, 24]);
+        CollectionAssert.DoesNotContain(words, "monitor one left");
+        Assert.AreEqual(1, words.Count(w => w.Equals("monitor six left", StringComparison.OrdinalIgnoreCase)));
+        Assert.AreEqual("identify displays", saved.Lookup("monitor six left"));
+        CollectionAssert.Contains(words, "monitor eight top right");
+        CollectionAssert.Contains(words, "monitor 24 center");
+        foreach (string text in words) {
+            Assert.IsNotNull(LocalDesktopCommand.Parse(saved.Lookup(text) ?? text), text);
+        }
     }
 
     [TestMethod]

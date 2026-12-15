@@ -13,6 +13,7 @@ public sealed partial class App : Application {
     private Window? _window;
 
     // Explicit alternate workspace keeps recovery snapshots and the hotkey profile together.
+    internal static WorkspaceCatalog Catalog { get; set; } = WorkspaceCatalog.Empty;
     internal static string? WorkspaceDirectory { get; private set; }
 
     /// <summary>

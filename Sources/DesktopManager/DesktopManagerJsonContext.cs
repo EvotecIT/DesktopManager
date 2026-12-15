@@ -13,6 +13,11 @@ namespace DesktopManager;
 [JsonSerializable(typeof(PersonalizationSnapshot))]
 [JsonSerializable(typeof(WindowLayout))]
 [JsonSerializable(typeof(WorkspaceRecoverySettings))]
+#if NET10_0_OR_GREATER && WINDOWS
+[JsonSerializable(typeof(WorkspaceProfiles))]
+[JsonSerializable(typeof(WorkspaceRecipe))]
+[JsonSerializable(typeof(WorkspaceCatalog))]
+#endif
 [JsonSerializable(typeof(WorkstationProfile))]
 [JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(IEnumerable<string>))]
