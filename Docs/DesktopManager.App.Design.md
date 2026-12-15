@@ -257,8 +257,9 @@ Exercise five to one to five displays, staggered reconnects, unchanged logical t
 
 ## Assistant performance
 
-**Diagnostics** includes a repeatable local command parser benchmark. Placement records elapsed
-time through verification. End-to-end voice, model and cross-app timing remain open.
+**Diagnostics** includes a local parser test, [verified action benchmarks and an optional
+IntelligenceX test](Workspace.Recovery.md#benchmark-desktop-actions). Separate model
+response time from desktop verification. Voice and cross-app timing remain open.
 
 Keep common placement and recovery commands local. Use the same typed operations and verification for buttons, shortcuts and approved plans. For unfamiliar wording, [Ask IntelligenceX](Workspace.Recovery.md#preview-a-suggestion-with-intelligencex) keeps an optional host open for the command dialog and suggests one action at a time. Resolve targets locally, show a preview and require explicit permission before changing the desktop. Keep sensitive prompts and unrelated screen content out of the model input.
 

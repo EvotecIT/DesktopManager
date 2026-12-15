@@ -106,6 +106,37 @@ measure parser time only. The app logs placement time through verification separ
 Neither measurement includes a speech recognizer or model request. After a reply,
 Diagnostics also shows the last IntelligenceX request time separately.
 
+### Benchmark desktop actions
+
+Open **Diagnostics → Benchmark actions**. Choose **Run local benchmark** to measure
+the app's placement and control operations. DesktopManager creates a sample window
+and edit box on a temporary Win32 desktop without switching to it. Your windows
+stay in place. Choose **Stop** to interrupt testing between operations.
+
+Each series runs 13 times. Direct and typed placement alternate between opposite
+corners of an 800 × 600 test area. Both use the same grid calculation and placement
+service as the app. Typed placement includes local parsing. The edit test sets and
+reads back the text of the exact control. The two-step test verifies placement
+before editing. These tests run inside the app and exclude UI navigation, user
+confirmation, real application startup, speech and cross-process delays.
+
+Choose **Test IntelligenceX** separately to try six fixed English and Polish requests.
+Expand the examples to see the text before sending. The test uses the same optional
+ChatGPT connection as **Ask IntelligenceX** and can consume account quota.
+It sends only the samples and fixed instructions. It compares replies with the expected
+actions and two expected refusals. It never executes a suggestion. The first request
+includes PowerShell startup. The remaining requests reuse the host with a fresh thread
+for each prompt. If sign-in has expired, sign in again through IntelligenceX and retry.
+An unavailable provider or timeout stops the run. A malformed reply counts as a miss.
+
+**First** shows the first attempt for that series, which can include initialization.
+**Plan** shows median lookup and preparation time, already included in the total.
+For a two-step test it combines both preparation intervals. Local totals end at
+verification. Online totals end at the parsed reply. Warm median and P95 use
+nearest ranks over correct subsequent trials. A failed trial stays in the accuracy
+count. With 12 local or five online warm samples, P95 is the slowest correct warm
+trial. Repeat runs on the same machine before drawing conclusions.
+
 ## Capture, preview and restore
 
 ```powershell

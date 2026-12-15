@@ -36,7 +36,7 @@ public sealed partial class MainWindow {
     }
 
     private async void OpenCommands(object sender, RoutedEventArgs args) {
-        if (_commandOpen) { return; }
+        if (_commandOpen || _benchmarkRun != null) { return; }
         _commandOpen = true;
         try {
             var assistant = new DesktopCommandAssistant();
@@ -137,8 +137,7 @@ public sealed partial class MainWindow {
                 } catch (Exception ex) {
                     if (!token.IsCancellationRequested && !_exitRequested) {
                         UpdatePreview();
-                        preview.Text = ex is OperationCanceledException ? "IntelligenceX timed out. Try again." :
-                            "IntelligenceX unavailable. Check PowerShell 7, Invoke-IntelligenceXChat and your ChatGPT login.";
+                        preview.Text = AssistantError(ex);
                     }
                 } finally {
                     if (!token.IsCancellationRequested && !_exitRequested) {

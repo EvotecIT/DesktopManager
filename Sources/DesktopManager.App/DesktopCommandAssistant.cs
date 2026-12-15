@@ -17,9 +17,16 @@ internal sealed class DesktopCommandAssistant : IDisposable {
         while ($null -ne ($line = [Console]::ReadLine())) {
             $id, $encoded = $line.Split(' ', 2)
             $instruction = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))
-            $turn = Invoke-IntelligenceXChat -Login ChatGpt -NewThread -Text $instruction -Instructions $rules -ApprovalPolicy 'never'
+            try {
+                $turn = Invoke-IntelligenceXChat -Login ChatGpt -NewThread -Text $instruction -Instructions $rules -ApprovalPolicy 'never'
+            } catch {
+                if ($_.Exception.Message -match 'refresh[ _]token|invalid_grant|sign in again') {
+                    [Console]::Write("$id !login`n")
+                }
+                exit 1
+            }
             $reply = ($turn.Outputs.Text -join ' ').Trim()
-            if (@($turn).Count -ne 1 -or @($turn.Outputs.Text).Count -ne 1 -or $reply.Length -gt 160 -or $reply -match '\p{Cc}') { $reply = 'unknown' }
+            if (@($turn).Count -ne 1 -or @($turn.Outputs.Text).Count -ne 1 -or $reply.Length -gt 160 -or $reply -match '\p{Cc}' -or $reply.StartsWith('!')) { $reply = '!invalid' }
             [Console]::Write("$id $reply`n")
         }
         """;
@@ -83,7 +90,13 @@ internal sealed class DesktopCommandAssistant : IDisposable {
             if (line == null || !line.StartsWith(prefix, StringComparison.Ordinal)) {
                 throw new InvalidOperationException();
             }
-            return LocalDesktopCommand.ParseSuggestion(line[prefix.Length..]);
+            string reply = line[prefix.Length..];
+            if (reply == "!login") { throw new AssistantLoginException(); }
+            if (reply.Equals("unknown", StringComparison.OrdinalIgnoreCase)) { return null; }
+            return LocalDesktopCommand.ParseSuggestion(reply) ?? throw new InvalidDataException();
+        } catch (InvalidDataException) {
+            // A complete, correlated but unsupported answer leaves the stream aligned.
+            throw;
         } catch {
             Stop();
             throw;
@@ -109,3 +122,5 @@ internal sealed class DesktopCommandAssistant : IDisposable {
         Stop();
     }
 }
+
+internal sealed class AssistantLoginException : Exception { }
