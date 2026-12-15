@@ -10,17 +10,15 @@ public sealed partial class MainWindow {
     private CancellationTokenSource? _listening;
     private DesktopCommandAssistant? _assistant;
 
-    private static string DescribePlacement(string title, DisplayTile display, string position) {
-        string destination = $"display {display.Number}";
-        if (!string.Equals(display.Label, position, StringComparison.OrdinalIgnoreCase)) {
-            destination += $" ({display.Label})";
-        }
-        return position switch {
-            "Center" => $"Center “{title}” on {destination}.",
-            "Maximize" => $"Maximize “{title}” on {destination}.",
-            _ => $"Move “{title}” to the {position.ToLowerInvariant().Replace(' ', '-')} of {destination}."
-        };
-    }
+    private static string PlacementName(string position) => position switch {
+        "Top" or "Bottom" or "Left" or "Right" => position + " half",
+        "Center" => "Centered",
+        "Maximize" => "Maximized",
+        _ => position.Replace(' ', '-').ToLowerInvariant() + " quarter"
+    };
+
+    private static string DescribePlacement(string title, DisplayTile display, string position) =>
+        $"Move “{title}” to display {display.Number} · {PlacementName(position)}.";
 
     private void MeasureParsing(object sender, RoutedEventArgs args) {
         var result = DesktopCommandBenchmark.Run();
@@ -46,7 +44,7 @@ public sealed partial class MainWindow {
             var target = LiveTarget();
             if (target != null && !DisplayRecoverySession.EligibleTarget(target)) { target = null; }
             var displays = DisplayTile.Read(_monitors);
-            var input = new TextBox { Header = "Command", PlaceholderText = "Move this window to monitor 3 top right", MaxLength = 256 };
+            var input = new TextBox { Header = "Command", PlaceholderText = "Move this window to monitor 3 top right", MaxLength = 1024, TextWrapping = TextWrapping.Wrap, MaxHeight = 126 };
             var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
             var custom = LoadCommands(warning);
             var manage = new Button { Content = "My commands", IsEnabled = !warning.IsOpen };
@@ -67,7 +65,7 @@ public sealed partial class MainWindow {
                 }
             };
             var examples = new TextBlock { TextWrapping = TextWrapping.Wrap,
-                Text = "Try “center”, “check taskbar” or “preview layout”." };
+                Text = "Try “launch notepad” or “place code monitor 1 left | place msedge monitor 2 right”." };
             var heading = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
             var card = new Border {
                 CornerRadius = new CornerRadius(6), Padding = new Thickness(12),
@@ -97,9 +95,10 @@ public sealed partial class MainWindow {
             }
             var main = dialog.Content;
             string? transcript = null;
-            void UpdatePreview(LocalDesktopCommand? suggestion = null) {
+            void UpdatePreview(string[]? proposed = null) {
+                var suggestion = proposed is { Length: 1 } ? LocalDesktopCommand.Parse(proposed[0]) : null;
                 bool spoken = transcript != null && transcript == input.Text;
-                voiceHelp.Visibility = spoken ? Visibility.Collapsed : Visibility.Visible;
+                voiceHelp.Visibility = spoken || proposed != null ? Visibility.Collapsed : Visibility.Visible;
                 if (spoken) {
                     dialog.ClearValue(ContentDialog.PrimaryButtonStyleProperty);
                 } else {
@@ -107,23 +106,30 @@ public sealed partial class MainWindow {
                 }
                 previewInput = input.Text;
                 destination = null;
-                labels = suggestion == null ? custom.Steps(input.Text) : [];
+                labels = proposed ?? custom.Steps(input.Text);
+                if (labels.Length == 0) { labels = DesktopWorkflow.Parse(input.Text, false) ?? []; }
                 sequence = [];
-                if (labels.Length > 1) {
+                if (labels.Length > 1 || (labels.Length == 1 && LocalDesktopCommand.Parse(labels[0])?.Application != null)) {
+                    voiceHelp.Visibility = Visibility.Collapsed;
                     sequence = labels.Select(label => LocalDesktopCommand.Parse(label)!).ToArray();
                     command = null;
                     ask.IsEnabled = false;
                     ask.Visibility = examples.Visibility = Visibility.Collapsed;
                     dialog.DefaultButton = ContentDialogButton.None;
-                    dialog.PrimaryButtonText = "Run sequence";
-                    heading.Text = spoken ? "Voice preview" : "Sequence preview";
+                    bool apps = sequence.Any(step => step.Application != null);
+                    dialog.PrimaryButtonText = apps ? "Review targets" : proposed != null ? "Apply plan" : "Run sequence";
+                    heading.Text = proposed != null ? "IntelligenceX plan" : spoken ? "Voice preview" : "Local workflow";
                     preview.Text = string.Join("\n", sequence.Select((step, index) => $"{index + 1}. " +
                         (step.Kind == DesktopCommandKind.Place ? PlacementPreview(step) :
                          step.Kind == DesktopCommandKind.Restore ? "Review and confirm saved window positions." :
                          step.Kind == DesktopCommandKind.Undo ? "Review and confirm undoing the last restore." : DescribeStep(step))));
                     dialog.IsPrimaryButtonEnabled = !sequence.Any(step => step.Kind == DesktopCommandKind.Place)
                         || (target != null && destination != null);
-                    note.Text = "Runs locally in order. A failure or cancellation stops the sequence. Earlier changes remain.";
+                    note.Text = apps ? "Review the windows and launch paths before running. Use My commands to edit and save these steps."
+                        : "Runs locally in order. A failure or cancellation stops the sequence. Earlier changes remain.";
+                    if (!manage.IsEnabled && warning.IsOpen && apps) {
+                        note.Text = "Review the windows and launch paths before running.";
+                    }
                     if (sequence.Any(CannotVerifyHotkeys)) {
                         dialog.IsPrimaryButtonEnabled = false;
                         note.Text = "The native hotkey host cannot confirm changes. Run pause or resume separately.";
@@ -132,7 +138,7 @@ public sealed partial class MainWindow {
                 }
                 var mapped = custom.Lookup(input.Text);
                 command = suggestion ?? LocalDesktopCommand.Parse(mapped ?? input.Text);
-                ask.IsEnabled = command == null && !string.IsNullOrWhiteSpace(input.Text) && !input.Text.Any(char.IsControl);
+                ask.IsEnabled = input.Text.Length <= 256 && command == null && !input.Text.Contains('|') && !string.IsNullOrWhiteSpace(input.Text) && !input.Text.Any(char.IsControl);
                 bool suggested = suggestion != null;
                 // Keep voice and model suggestions out of the default Enter path.
                 dialog.DefaultButton = suggested || spoken ? ContentDialogButton.None : ContentDialogButton.Primary;
@@ -147,14 +153,15 @@ public sealed partial class MainWindow {
                     : spoken ? "Check what Windows heard before choosing Run."
                     : suggested ? "Edit the command to discard this suggestion and start again."
                     : command != null ? "This command runs locally. No need to ask IntelligenceX."
-                    : ask.IsEnabled ? "Ask IntelligenceX sends your command to ChatGPT. Leave out private information."
+                    : input.Text.Length > 256 ? "Use up to 256 characters for IntelligenceX."
+                    : ask.IsEnabled ? "Ask IntelligenceX sends your text and the command vocabulary to ChatGPT. Leave out private information."
                     : "Enter a command to check it locally before asking IntelligenceX.";
                 if (command?.Kind == DesktopCommandKind.Place) {
                     preview.Text = PlacementPreview(command);
                     dialog.IsPrimaryButtonEnabled = target != null && destination != null;
                 } else {
                     preview.Text = command != null ? DescribeStep(command)
-                        : input.Text.Length == 0 ? "Runs locally. Nothing changes until you choose Run." : "Try a local command or ask IntelligenceX for a suggestion.";
+                        : input.Text.Length == 0 ? "Runs locally. Nothing changes until you choose Run." : input.Text.Contains('|') ? "Check each step. Use up to eight built-in commands separated by |." : "Try a local command or ask IntelligenceX for a plan.";
                     dialog.IsPrimaryButtonEnabled = command != null;
                 }
             }
@@ -172,9 +179,9 @@ public sealed partial class MainWindow {
                 dialog.IsPrimaryButtonEnabled = false;
                 dialog.PrimaryButtonText = "";
                 dialog.DefaultButton = ContentDialogButton.None;
-                dialog.CloseButtonText = "Exit commands";
+                dialog.CloseButtonText = "Back to preview";
                 command = null;
-                dialog.Content = CommandEditor(custom, input.Text, (saved, selection) => {
+                dialog.Content = CommandEditor(custom, labels, (saved, selection) => {
                     custom = saved;
                     dialog.Title = "Desktop commands";
                     dialog.Content = main;
@@ -186,6 +193,17 @@ public sealed partial class MainWindow {
                     UpdatePreview();
                     input.Focus(FocusState.Programmatic);
                 });
+            };
+            dialog.CloseButtonClick += (_, e) => {
+                if (dialog.Content == main) { return; }
+                e.Cancel = true;
+                custom = LoadCommands(warning);
+                manage.IsEnabled = !warning.IsOpen;
+                dialog.Content = main;
+                dialog.Title = "Desktop commands";
+                dialog.CloseButtonText = "Cancel";
+                UpdatePreview();
+                input.Focus(FocusState.Programmatic);
             };
             listen.Click += async (_, _) => {
                 if (_listening != null) {
@@ -257,18 +275,18 @@ public sealed partial class MainWindow {
                 preview.Text = "Waiting for a suggestion. Cancel stops the request.";
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 try {
-                    var suggestion = await assistant.Suggest(instruction, token);
+                    var suggestion = await assistant.Plan(instruction, token);
                     if (token.IsCancellationRequested || _exitRequested || input.Text != instruction) { return; }
                     AssistantTiming.Text = $"Last IntelligenceX request   {clock.ElapsedMilliseconds} ms";
                     AssistantTiming.Visibility = Visibility.Visible;
                     UpdatePreview(suggestion);
                     if (suggestion == null) {
-                        preview.Text = "No supported suggestion. Rephrase as a single action.";
+                        preview.Text = "No supported plan. Name the apps, display numbers and actions more explicitly.";
                     }
                 } catch (Exception ex) {
                     if (!token.IsCancellationRequested && !_exitRequested) {
                         UpdatePreview();
-                        preview.Text = AssistantError(ex);
+                        preview.Text = ex is InvalidDataException ? "IntelligenceX returned an unsupported plan. Try fewer steps or name the apps and displays explicitly." : AssistantError(ex);
                     }
                 } finally {
                     if (!token.IsCancellationRequested && !_exitRequested) {
@@ -294,8 +312,8 @@ public sealed partial class MainWindow {
             _commandsDialog = null;
             _assistant = null;
             if (choice != ContentDialogResult.Primary || _exitRequested || previewInput != input.Text || dialog.Content != main || waiting) { return; }
-            if (sequence.Length > 1) {
-                await RunSequence(sequence, labels, target, destination, sender, args);
+            if (sequence.Length > 0) {
+                await RunSequence(sequence, labels, target, destination, displays, sender, args);
             } else if (command != null) {
                 await RunCommandStep(command, target, destination, sender, args);
             }

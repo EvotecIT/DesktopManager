@@ -173,24 +173,30 @@ public sealed partial class MainWindow {
     private void PlaceActive(object sender, RoutedEventArgs args) =>
         Place((string)((Button)sender).Tag, _selectedDisplay);
 
-    private bool Place(string position, DisplayTile? selection, WindowInfo? expected = null) {
+    private WindowInfo PlacementWindow(DisplayTile? selection, DisplayTile tile, WindowInfo? expected, bool named) {
+        var window = (named ? _desktop.GetWindow(expected!.Handle, false, false, false, false) : LiveTarget())
+            ?? throw new InvalidOperationException("The selected window is unavailable. Preview the command again.");
+        if (expected != null && (window.Handle != expected.Handle || window.ThreadId != expected.ThreadId ||
+            window.ProcessId != expected.ProcessId || window.MonitorIndex != expected.MonitorIndex ||
+            window.Left != expected.Left || window.Top != expected.Top || window.Right != expected.Right ||
+            window.Bottom != expected.Bottom || window.State != expected.State || !DisplayRecoverySession.EligibleTarget(window) ||
+            window.Title != expected.Title || tile.Number != selection?.Number ||
+            tile.Item.Identity.StableKey != selection?.Item.Identity.StableKey)) {
+            throw new InvalidOperationException("Command target changed. Preview the command again.");
+        }
+        return window;
+    }
+
+    private bool Place(string position, DisplayTile? selection, WindowInfo? expected = null, bool named = false) {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try {
             var tile = CurrentDisplay(DisplayTile.Read(_monitors), selection);
-            var window = LiveTarget() ?? throw new InvalidOperationException("Activate another application before moving it.");
-            if (expected != null && (window.Handle != expected.Handle || window.ThreadId != expected.ThreadId ||
-                window.ProcessId != expected.ProcessId || window.MonitorIndex != expected.MonitorIndex ||
-                window.Left != expected.Left || window.Top != expected.Top || window.Right != expected.Right ||
-                window.Bottom != expected.Bottom || window.State != expected.State || !DisplayRecoverySession.EligibleTarget(window) ||
-                window.Title != expected.Title || tile.Number != selection?.Number ||
-                tile.Item.Identity.StableKey != selection?.Item.Identity.StableKey)) {
-                throw new InvalidOperationException("Command target changed. Preview the command again.");
-            }
+            var window = PlacementWindow(selection, tile, expected, named);
             var area = UseWorkArea.IsOn ? tile.Item.Monitor.WorkingArea : tile.Bounds;
             var request = GridPlacement.Create(position, window, area, tile.Item.Monitor.Index);
             var result = new WindowPlacementService().Apply(request);
             AddLog($"{position} • {tile.Label} • {(result.Verified ? "Verified" : "Unverified")} • {clock.Elapsed.TotalMilliseconds:F1} ms");
-            return result.Verified;
+            return result.Verified && result.ResolvedHandle == window.Handle && result.Window.Handle == window.Handle;
         } catch (Exception ex) {
             AddLog($"Window placement failed. {ex.Message}", true);
             return false;

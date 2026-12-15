@@ -6,6 +6,10 @@ namespace DesktopManager.App;
 
 public sealed partial class MainWindow {
     private static string DescribeStep(LocalDesktopCommand command) => command.Kind switch {
+        DesktopCommandKind.Place => $"Move the active window to {(command.Display.HasValue ? $"display {command.Display}" : "its current display")} · {PlacementName(command.Position!)}.",
+        DesktopCommandKind.PlaceApp => $"Move an existing {command.Application} window to display {command.Display} · {PlacementName(command.Position!)}.",
+        DesktopCommandKind.Launch => $"Launch {WorkflowApplication.Resolve(command.Application!).Name}" +
+            (command.Display.HasValue ? $" on display {command.Display} · {PlacementName(command.Position!)}." : "."),
         DesktopCommandKind.CheckTaskbar => "Check the last active window against your Windows taskbar settings.",
         DesktopCommandKind.Remember => "Replace the saved layout for these displays.",
         DesktopCommandKind.Preview => "Show matching windows without moving them.",
@@ -54,24 +58,64 @@ public sealed partial class MainWindow {
     }
 
     private async Task RunSequence(LocalDesktopCommand[] commands, string[] labels, WindowInfo? target,
-        DisplayTile? destination, object sender, RoutedEventArgs args) {
+        DisplayTile? destination, IReadOnlyList<DisplayTile> displays, object sender, RoutedEventArgs args) {
+        AppStep?[]? bindings = null;
+        if (commands.Any(step => step.Application != null)) {
+            bindings = await ReviewTargets(commands, target, destination, displays);
+            if (bindings == null || _exitRequested) { return; }
+        }
         int completed = 0;
         var outcomes = new List<string>();
-        void Moved(WindowLayoutMatch move, WindowInfo previous) {
-            if (destination != null && target != null) { target = AfterRecovery(target, move, previous); }
+        if (bindings != null) {
+            try {
+                VerifyTargets(bindings);
+            } catch (Exception ex) {
+                AddLog($"Workflow unavailable. {ex.Message}", true);
+                outcomes.Add("A window, display or installation changed during review. Preview the workflow again.");
+            }
         }
-        foreach (var command in commands) {
+        bool targetChanged = false;
+        void Moved(WindowLayoutMatch move, WindowInfo previous) {
+            if (bindings == null) {
+                if (destination != null && target != null) { target = AfterRecovery(target, move, previous); }
+                return;
+            }
+            for (int i = completed + 1; i < bindings.Length; i++) {
+                if (bindings[i] is { Existing: { } existing } binding && previous.Handle == existing.Window.Handle) {
+                    var updated = AfterRecovery(existing.Window, move, previous);
+                    if (updated == null) {
+                        targetChanged = true;
+                        return;
+                    }
+                    bindings[i] = binding with { Existing = existing with { Window = updated } };
+                }
+            }
+        }
+        bool ready = outcomes.Count == 0;
+        while (ready && completed < commands.Length) {
             if (_exitRequested) { return; }
+            var command = commands[completed];
             bool success;
             try {
-                success = !CannotVerifyHotkeys(command) && await RunCommandStep(command, target, destination, sender, args, Moved);
+                success = bindings?[completed] is { } binding
+                    ? await RunAppStep(command, binding)
+                    : !CannotVerifyHotkeys(command) && await RunCommandStep(command, target, destination, sender, args, Moved);
             } catch (Exception ex) {
                 AddLog($"Step {completed + 1} failed. {ex.Message}", true);
                 success = false;
             }
             outcomes.Add($"{completed + 1}. {labels[completed]} · {(success ? "Done" : "Stopped")}");
-            if (!success) { break; }
+            if (!success) {
+                if (command.Kind == DesktopCommandKind.Launch) {
+                    outcomes.Add("Check whether the app opened. If it reused another process, choose its existing window in a new plan.");
+                }
+                break;
+            }
             completed++;
+            if (targetChanged) {
+                outcomes.Add("A selected window changed before or during recovery. Review the targets again.");
+                break;
+            }
         }
         if (_exitRequested) { return; }
         bool done = completed == commands.Length;
