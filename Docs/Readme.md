@@ -223,6 +223,9 @@ Removes a stored personalization snapshot.
 ### [Remove-DesktopWorkstationProfile](Remove-DesktopWorkstationProfile.md)
 Removes a stored workstation profile.
 
+### [Resolve-DesktopControl](Resolve-DesktopControl.md)
+Resolve one exact control and inspect its state and direct actions.
+
 ### [Restart-DesktopDevice](Restart-DesktopDevice.md)
 Restarts an exact Plug and Play device without rebooting Windows.
 
@@ -382,6 +385,9 @@ Requests Windows sleep or hibernation.
 ### [Test-DesktopElevation](Test-DesktopElevation.md)
 Tests whether the current DesktopManager host process is elevated.
 
+### [Test-DesktopInteraction](Test-DesktopInteraction.md)
+Check whether a window is ready for foreground interaction.
+
 ### [Test-DesktopWindow](Test-DesktopWindow.md)
 Tests whether a desktop window exists or is currently active.
 
@@ -414,3 +420,6 @@ Waits for a desktop window to become inactive.
 
 ### [Wait-DesktopWindowText](Wait-DesktopWindowText.md)
 Waits until a desktop window exposes the requested observed text.
+
+### [Watch-DesktopControl](Watch-DesktopControl.md)
+Watch one control and emit its initial state, changed fields and stop reason.

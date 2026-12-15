@@ -283,7 +283,7 @@ public static partial class WindowControlService {
         out string failureCode,
         out string observedContentFingerprint,
         bool allowReplacementFallback = true,
-        Action? beforeDispatch = null) {
+        ControlWriteGuard? writeGuard = null) {
         failureCode = string.Empty;
         observedContentFingerprint = string.Empty;
         if (control == null || control.Handle == IntPtr.Zero) {
@@ -297,12 +297,13 @@ public static partial class WindowControlService {
         if (!CheckEditor(out failureCode, out observedContentFingerprint)) {
             return false;
         }
-        if (beforeDispatch != null) {
-            beforeDispatch();
+        if (writeGuard != null) {
+            writeGuard.CheckResult();
             // The result may be a different control whose read let the editor change.
             if (!CheckEditor(out failureCode, out observedContentFingerprint)) {
                 return false;
             }
+            writeGuard.CheckForeground();
         }
         bool accepted = SetTextCore(control, text, allowReplacementFallback);
         failureCode = accepted ? string.Empty : "native-edit-rejected";
@@ -350,7 +351,11 @@ public static partial class WindowControlService {
     /// </summary>
     /// <param name="control">Target control.</param>
     /// <param name="keys">Keys to send.</param>
-    public static void SendKeys(WindowControlInfo control, params VirtualKey[] keys) {
+    public static void SendKeys(WindowControlInfo control, params VirtualKey[] keys) =>
+        SendKeysCore(control, keys, null);
+
+    internal static void SendKeysCore(WindowControlInfo control, VirtualKey[] keys, Action? beforeMessage,
+        Action? onModifierReleaseFailure = null) {
         if (control == null) {
             throw new ArgumentNullException(nameof(control));
         }
@@ -365,11 +370,23 @@ public static partial class WindowControlService {
 
         var heldModifiers = new List<VirtualKey>();
         var printableBuffer = new StringBuilder();
+        void CheckKeyDown() {
+            try {
+                beforeMessage?.Invoke();
+            } catch {
+                // Try every remaining key-up without replacing the original interruption.
+                if (!TryReleaseHeldModifiers(control.Handle, heldModifiers)) {
+                    onModifierReleaseFailure?.Invoke();
+                }
+                throw;
+            }
+        }
         for (int index = 0; index < keys.Length; index++) {
             VirtualKey key = keys[index];
             bool hasTrailingKey = index < keys.Length - 1;
             if (IsModifierKey(key) && hasTrailingKey) {
-                FlushPrintableBuffer(control.Handle, printableBuffer);
+                FlushPrintableBuffer(control.Handle, printableBuffer, beforeMessage);
+                CheckKeyDown();
                 SendMessageWithTimeout(control.Handle, MonitorNativeMethods.WM_KEYDOWN, (uint)key, 0);
                 heldModifiers.Add(key);
                 continue;
@@ -378,7 +395,8 @@ public static partial class WindowControlService {
             if (TryGetPrintableCharacter(key, heldModifiers.Count == 0, out char character)) {
                 printableBuffer.Append(character);
             } else {
-                FlushPrintableBuffer(control.Handle, printableBuffer);
+                FlushPrintableBuffer(control.Handle, printableBuffer, beforeMessage);
+                CheckKeyDown();
                 SendMessageWithTimeout(control.Handle, MonitorNativeMethods.WM_KEYDOWN, (uint)key, 0);
                 SendMessageWithTimeout(control.Handle, MonitorNativeMethods.WM_KEYUP, (uint)key, 0);
             }
@@ -386,7 +404,7 @@ public static partial class WindowControlService {
             ReleaseHeldModifiers(control.Handle, heldModifiers);
         }
 
-        FlushPrintableBuffer(control.Handle, printableBuffer);
+        FlushPrintableBuffer(control.Handle, printableBuffer, beforeMessage);
         ReleaseHeldModifiers(control.Handle, heldModifiers);
     }
 
@@ -482,19 +500,27 @@ public static partial class WindowControlService {
     }
 
     private static void ReleaseHeldModifiers(IntPtr handle, List<VirtualKey> heldModifiers) {
+        if (!TryReleaseHeldModifiers(handle, heldModifiers)) {
+            throw new NativeOperationOutcomeUnknownException("Modifier key-up", MessageTimeoutMilliseconds);
+        }
+    }
+
+    private static bool TryReleaseHeldModifiers(IntPtr handle, List<VirtualKey> heldModifiers) {
+        bool released = true;
         for (int index = heldModifiers.Count - 1; index >= 0; index--) {
-            SendMessageWithTimeout(handle, MonitorNativeMethods.WM_KEYUP, (uint)heldModifiers[index], 0);
+            released &= TrySendMessageWithTimeout(handle, MonitorNativeMethods.WM_KEYUP, (uint)heldModifiers[index], 0);
         }
 
         heldModifiers.Clear();
+        return released;
     }
 
-    private static void FlushPrintableBuffer(IntPtr handle, StringBuilder printableBuffer) {
+    private static void FlushPrintableBuffer(IntPtr handle, StringBuilder printableBuffer, Action? beforeMessage) {
         if (printableBuffer.Length == 0) {
             return;
         }
 
-        ReplaceSelectedText(handle, printableBuffer.ToString(), appendToEnd: true);
+        ReplaceSelectedText(handle, printableBuffer.ToString(), appendToEnd: true, beforeMessage);
         printableBuffer.Clear();
     }
 
@@ -502,14 +528,16 @@ public static partial class WindowControlService {
         ReplaceSelectedText(handle, text, appendToEnd: false);
     }
 
-    private static void ReplaceSelectedText(IntPtr handle, string text, bool appendToEnd) {
+    private static void ReplaceSelectedText(IntPtr handle, string text, bool appendToEnd, Action? beforeMessage = null) {
         EnsureNativeTextMutationAllowed(handle);
         uint start = appendToEnd ? unchecked((uint)0xFFFFFFFF) : 0u;
         uint end = unchecked((uint)0xFFFFFFFF);
+        beforeMessage?.Invoke();
         if (!TrySendMessageWithTimeout(handle, MonitorNativeMethods.EM_SETSEL, start, end)) {
             throw new NativeTextMutationOutcomeUnknownException("EM_SETSEL", MessageTimeoutMilliseconds);
         }
         EnsureNativeTextMutationAllowed(handle);
+        beforeMessage?.Invoke();
         if (!TrySendStringMessageWithTimeout(handle, MonitorNativeMethods.EM_REPLACESEL, new IntPtr(1), text, out _)) {
             throw new NativeTextMutationOutcomeUnknownException("EM_REPLACESEL", MessageTimeoutMilliseconds);
         }

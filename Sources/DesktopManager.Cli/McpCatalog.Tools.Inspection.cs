@@ -15,6 +15,14 @@ internal static partial class McpCatalog {
 
     private static McpToolDefinition[] CreateInspectionAndControlTools() {
         return new McpToolDefinition[] {
+            CreateTool("diagnose_interaction", "Check Foreground Readiness",
+                "Check one window for foreground and input blockers without changing focus or sending input. Reports the first blocker and how to proceed.",
+                CreateObjectSchema(new Dictionary<string, object> {
+                    ["windowHandle"] = CreateStringSchema("Exact top-level window handle in decimal or hexadecimal."),
+                    ["processName"] = CreateStringSchema("Optional exact owner process name without its extension.")
+                }, new[] { "windowHandle" }), readOnly: true),
+            CreateControlObservationTool(watch: false),
+            CreateControlObservationTool(watch: true),
             CreateControlActionTool(),
             CreateTool("get_active_window", "Get Active Window", "Return information about the currently focused window.", CreateObjectSchema(), readOnly: true),
             CreateTool("get_mouse_state", "Get Mouse State", "Return the current desktop mouse position, button state, and cursor visibility.", CreateObjectSchema(), readOnly: true),

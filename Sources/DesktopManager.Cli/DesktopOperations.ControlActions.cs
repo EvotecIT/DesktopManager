@@ -31,7 +31,7 @@ internal static partial class DesktopOperations {
         if (args.GetBoolFlag("json")) {
             OutputFormatter.WriteJson(result);
         } else {
-            Console.WriteLine($"{result.Outcome} reason={result.Reason} applied={result.Applied?.ToString() ?? "unknown"} verified={result.Verified} matchedBefore={result.MatchedBefore} background={result.SupportsBackground}");
+            Console.WriteLine($"{result.Outcome} reason={result.Reason} applied={result.Applied?.ToString() ?? "unknown"} verified={result.Verified} matchedBefore={result.MatchedBefore} background={result.SupportsBackground} interruption={result.InterruptionReason} modifierReleaseFailed={result.ModifierReleaseFailed}");
         }
         return result.Success ? 0 : 1;
     }

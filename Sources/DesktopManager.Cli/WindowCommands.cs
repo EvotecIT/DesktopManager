@@ -9,6 +9,7 @@ internal static class WindowCommands {
     public static int Run(string action, CommandLineArguments arguments) {
         return action switch {
             "list" => List(arguments),
+            "doctor" => DesktopOperations.RunInteractionDoctor(arguments),
             "geometry" => Geometry(arguments),
             "process-info" => ProcessInfo(arguments, owner: false),
             "owner-process-info" => ProcessInfo(arguments, owner: true),
@@ -249,7 +250,7 @@ internal static class WindowCommands {
             if (arguments.GetBoolFlag("json")) {
                 OutputFormatter.WriteJson(guarded);
             } else {
-                Console.WriteLine($"Click: {guarded.Outcome} {guarded.Reason} ({guarded.ScreenX},{guarded.ScreenY})");
+                Console.WriteLine($"Click: {guarded.Outcome} {guarded.Reason} ({guarded.ScreenX},{guarded.ScreenY}) interruption={guarded.InterruptionReason}");
             }
             return guarded.Success ? 0 : 1;
         }

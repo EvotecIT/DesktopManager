@@ -5,6 +5,15 @@ namespace DesktopManager.Cli;
 internal static partial class McpCatalog {
     public static bool TryCallTool(string name, JsonElement arguments, out object result, out string? error, DesktopClickSession? clickSession = null, McpSafetyPolicy? policy = null) {
         try {
+            if (name == "diagnose_interaction") {
+                var report = DiagnoseInteraction(arguments, policy);
+                result = report;
+                error = report.Reason == "process-blocked" ? report.Reason : null;
+                return error == null;
+            }
+            if (name is "resolve_control" or "watch_control") {
+                return ReadControlUpdates(arguments, name == "watch_control", policy, out result, out error);
+            }
             if (name == "perform_control_action") {
                 var response = PerformControlAction(arguments, policy);
                 result = response;

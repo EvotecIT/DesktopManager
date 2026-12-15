@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
 
@@ -22,7 +23,18 @@ public sealed class WindowEventWatcher : IDisposable {
     private readonly ThreadStartup _ready = new();
     private readonly MonitorNativeMethods.WinEventDelegate _callback;
     private readonly List<IntPtr> _hooks = new();
+    private const uint CheckpointMessage = MonitorNativeMethods.WM_APP + 3;
+    private WorkerCompletion? _checkpoint;
     private readonly uint _flags;
+    private readonly uint _processId;
+    private readonly IntPtr _desktop;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr GetThreadDesktop(uint threadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetThreadDesktop(IntPtr desktop);
+
     private uint _threadId;
     private volatile bool _disposed;
 
@@ -35,7 +47,21 @@ public sealed class WindowEventWatcher : IDisposable {
     /// <exception cref="InvalidOperationException">Windows refused a hook.</exception>
     /// <exception cref="TimeoutException">The hook thread did not report readiness within five seconds.
     /// Stop is requested, with up to two more seconds for the thread to exit.</exception>
-    public WindowEventWatcher(WindowEventKinds kinds = WindowEventKinds.All, bool skipOwnProcess = false) {
+    public WindowEventWatcher(WindowEventKinds kinds = WindowEventKinds.All, bool skipOwnProcess = false)
+        : this(kinds, skipOwnProcess, 0, null) { }
+
+    internal WindowEventWatcher(WindowEventKinds kinds, bool skipOwnProcess, uint processId,
+        EventHandler<WindowChangedEventArgs>? handler) {
+        _processId = processId;
+        WindowChanged = handler;
+        if (processId != 0) {
+            // The caller can be observing controls on a non-default desktop. The
+            // worker borrows its desktop handle without changing the input desktop.
+            _desktop = GetThreadDesktop(MonitorNativeMethods.GetCurrentThreadId());
+            if (_desktop == IntPtr.Zero) {
+                throw new InvalidOperationException("The calling thread's desktop is unavailable.");
+            }
+        }
         kinds &= WindowEventKinds.All;
         if (kinds == WindowEventKinds.None) {
             throw new ArgumentException("Select at least one window event to watch.", nameof(kinds));
@@ -63,11 +89,32 @@ public sealed class WindowEventWatcher : IDisposable {
     /// <summary>Gets the events this watcher reports.</summary>
     public WindowEventKinds Kinds { get; }
 
+    // A native watch has one consumer. A timeout ends that watch, so the
+    // worker retains its event ownership until late delivery or shutdown.
+    internal bool Synchronize(int timeoutMilliseconds) {
+        if (_disposed || timeoutMilliseconds <= 0 || Thread.CurrentThread == _thread) {
+            return false;
+        }
+        using var checkpoint = new WorkerCompletion();
+        if (Interlocked.CompareExchange(ref _checkpoint, checkpoint, null) != null) {
+            checkpoint.Complete();
+            return false;
+        }
+        if (_disposed || !MonitorNativeMethods.PostThreadMessage(_threadId, CheckpointMessage, IntPtr.Zero, IntPtr.Zero)) {
+            Interlocked.Exchange(ref _checkpoint, null)?.Complete();
+            return false;
+        }
+        return checkpoint.Wait(timeoutMilliseconds) && !_disposed;
+    }
+
     private void Run() {
         try {
             Exception? startError = null;
             try {
                 _threadId = MonitorNativeMethods.GetCurrentThreadId();
+                if (_desktop != IntPtr.Zero && !SetThreadDesktop(_desktop)) {
+                    throw new InvalidOperationException("The window event thread could not join the observed desktop.");
+                }
                 // Create the queue before readiness; late startup also observes _disposed below.
                 MonitorNativeMethods.PeekMessage(out _, IntPtr.Zero, 0, 0, 0);
                 foreach (WindowEventKinds kind in new[] {
@@ -78,7 +125,7 @@ public sealed class WindowEventWatcher : IDisposable {
                     }
 
                     uint native = ToNative(kind);
-                    IntPtr hook = MonitorNativeMethods.SetWinEventHook(native, native, IntPtr.Zero, _callback, 0, 0, _flags);
+                    IntPtr hook = MonitorNativeMethods.SetWinEventHook(native, native, IntPtr.Zero, _callback, _processId, 0, _flags);
                     if (hook == IntPtr.Zero) {
                         throw new InvalidOperationException($"Windows refused the {kind} window event hook.");
                     }
@@ -102,10 +149,19 @@ public sealed class WindowEventWatcher : IDisposable {
                 if (message.message == MonitorNativeMethods.WM_QUIT) {
                     break;
                 }
+                if (message.hwnd == IntPtr.Zero && message.message == CheckpointMessage) {
+                    // Give pending out-of-context WinEvents another pump turn before
+                    // acknowledging the sample taken by the caller.
+                    MonitorNativeMethods.PeekMessage(out _, IntPtr.Zero, 0, 0, 0);
+                    Interlocked.Exchange(ref _checkpoint, null)?.Complete();
+                    continue;
+                }
                 MonitorNativeMethods.TranslateMessage(ref message);
                 MonitorNativeMethods.DispatchMessage(ref message);
             }
         } finally {
+            _disposed = true;
+            Interlocked.Exchange(ref _checkpoint, null)?.Complete();
             foreach (IntPtr hook in _hooks) {
                 MonitorNativeMethods.UnhookWinEvent(hook);
             }
@@ -126,7 +182,7 @@ public sealed class WindowEventWatcher : IDisposable {
         }
 
         try {
-            handler(this, new WindowChangedEventArgs(kind, hwnd));
+            handler(this, new WindowChangedEventArgs(kind, hwnd, eventTime));
         } catch (Exception ex) {
             // An exception must not unwind into the native WinEvent dispatcher.
             DesktopManagerDiagnostics.Report($"Window event handler failed: {ex.Message}");

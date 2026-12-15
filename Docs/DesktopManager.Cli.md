@@ -274,6 +274,44 @@ desktopmanager mcp serve --dry-run
 - For opaque modern apps, the most reliable fallback flow is now: `screenshot window --json`, inspect `Geometry`, then use ratio-based `window click`, `window drag`, or `window scroll` with `--client-area`.
 - For opaque modern apps, pair that fallback with `window wait-visual-change` for immediate feedback and `visual save` / `visual assert` when the workflow needs a reusable “still looks right” checkpoint across runs.
 
+## Check foreground readiness
+
+Use `window doctor` before a guarded click or a foreground control action. Pass a top-level handle from `window list`. Replace the example value with the current handle.
+
+```powershell
+desktopmanager window doctor --handle 0x1234 --json
+Test-DesktopInteraction -WindowHandle 0x1234
+```
+
+The report contains `Ready`, the first blocking `Reason` and a `Recommendation`. The CLI exits with 0 when ready and 1 when blocked. C# exposes `DesktopAutomationService.DiagnoseInteraction`. The read-only MCP tool `diagnose_interaction` takes `windowHandle` and an optional exact `processName`. It checks the actual window owner against the server's process filters.
+
+For example, `menu-active` means the user has a menu open. Wait for it to close and take a fresh observation. A held Escape key, pressed mouse button, held modifier, move or resize, pointer capture, or new input during the check can also interrupt delivery. Guarded clicks and verified foreground actions expose the specific blocker in `InterruptionReason` alongside the existing `Reason`.
+
+The diagnostic samples current state without changing focus, moving the pointer or sending input. It cannot certify a click point, a control or an earlier screenshot. Each action checks again before delivery. If a foreground key sequence stops after sending a message, the outcome is `outcome-unknown` with reason `key-sequence-interrupted`. If a modifier release could not be confirmed, `ModifierReleaseFailed` is true and `InterruptionReason` still reports the original blocker. Inspect the control before retrying because some keys may have taken effect. Background control actions still require direct provider support and never acquire focus as a fallback.
+
+## Resolve a control and watch it change
+
+Use `control resolve` for one read. Use `control watch` to see which fields change over time. Both use the same exact lookup as `control perform`. Select one window with `--window-handle`, then one child with `--handle` or a unique case-sensitive `--automation-id`. Find these values with `window list` and `control list` first. The following example uses placeholder values.
+
+```powershell
+$target = @('--window-handle', '0x1234', '--automation-id', 'Status')
+desktopmanager control resolve @target --json
+desktopmanager control watch @target --duration-ms 10000 --interval-ms 100 --max-changes 3
+```
+
+The first `resolved` record contains the control identity, current state and direct provider capabilities. A capability indicates a supported delivery path. An application can still reject the action. Missing or ambiguous targets return `unavailable`. Neither command activates the window or sends input.
+
+A watch emits `changed` records only for different samples. `ChangedProperties` lists the fields and `State` provides the new values. A `Text` change means two consecutive complete, unrestricted values differed. No text or fingerprint is returned. If text becomes unavailable or truncated, look for a change to `CanCompareText` instead. A watch samples state and may miss transitions between reads.
+
+The watch ends with `completed` and a reason of `duration` or `change-limit`. A lost or ambiguous target ends the watch with `unavailable` and a nonzero exit code. For a native control, the watch listens for destruction of the control and its parent window. A destruction notification ends the watch with `target-lost` even if the same handle is still present. Resolve again to follow a replacement.
+
+- The duration starts after initial resolution. It defaults to 5000 ms and accepts 1–60000.
+- The polling interval defaults to 100 ms and accepts 25–5000. UI Automation events can trigger earlier samples for controls without native handles.
+- The change limit defaults to 16 and accepts 1–64. Initial and terminal records are separate.
+- Plain CLI output streams records. `--json` returns the complete watch as an array, or a single object for resolve.
+
+PowerShell offers [Resolve-DesktopControl](Resolve-DesktopControl.md) and [Watch-DesktopControl](Watch-DesktopControl.md). In C#, pass a `DesktopControlSelector` to `DesktopAutomationService.ResolveControl` or enumerate `WatchControl`. Cancel the token or dispose the enumerator to stop early.
+
 ## Verify a control action
 
 Use `control perform` when you need evidence that an action changed a control. First identify the window and controls with `window list` and `control list`. Use the real handles from that session in place of these examples.

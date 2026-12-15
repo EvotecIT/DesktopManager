@@ -25,7 +25,11 @@ public sealed partial class DesktopAutomationService {
         bool dispatching = false;
         bool dispatchStarted = false;
         try {
-            uint input = request.Mode == DesktopInteractionMode.Foreground ? DesktopSessionService.GetLastInputTick() : 0;
+            uint input = 0;
+            if (request.Mode == DesktopInteractionMode.Foreground && !ForegroundInteraction.TryStart(out input)) {
+                result.InterruptionReason = "input-unavailable";
+                return result.Finish("interrupted", "input-unavailable");
+            }
             WindowInfo? window = GetWindow(request.WindowHandle, includeHidden: false, includeCloaked: false);
             if (window == null || !MonitorNativeMethods.IsWindowEnabled(window.Handle)) {
                 return result.Finish("rejected", "window-unavailable");
@@ -34,12 +38,12 @@ public sealed partial class DesktopAutomationService {
             if (allowProcess != null && !allowProcess(process.ProcessName)) {
                 return result.Finish("rejected", "process-blocked");
             }
-            WindowControlInfo? target = ResolveActionControl(window, request.ControlHandle, request.AutomationId);
+            WindowControlInfo? target = ResolveExactControl(window, new DesktopControlSelector(window.Handle, request.ControlHandle, request.AutomationId));
             if (target == null || !ActionControlIsEnabled(target)) {
                 return result.Finish("rejected", "target-unavailable");
             }
             WindowControlInfo? expected = request.ResultHandle == IntPtr.Zero && request.ResultAutomationId == null
-                ? target : ResolveActionControl(window, request.ResultHandle, request.ResultAutomationId);
+                ? target : ResolveExactControl(window, new DesktopControlSelector(window.Handle, request.ResultHandle, request.ResultAutomationId));
             if (expected == null) {
                 return result.Finish("rejected", "result-unavailable");
             }
@@ -60,10 +64,10 @@ public sealed partial class DesktopAutomationService {
             }
 
             if (target.Handle == IntPtr.Zero && !ReferenceEquals(target, expected) &&
-                ReadActionState(window, target, null)?.IsEnabled != true) {
+                ReadPinnedControl(window, target, null)?.IsEnabled != true) {
                 return result.Finish("rejected", "target-changed");
             }
-            DesktopControlObservation? before = ReadActionState(window, expected, null);
+            DesktopControlObservation? before = ReadPinnedControl(window, expected, null);
             if (before == null || !request.CanVerify(before) || (ReferenceEquals(target, expected) && before.IsEnabled != true)) {
                 return result.Finish("rejected", "result-unreadable");
             }
@@ -74,16 +78,17 @@ public sealed partial class DesktopAutomationService {
             if (result.MatchedBefore) {
                 return result.Finish("rejected", "expected-state-already-present");
             }
-            if (request.Mode == DesktopInteractionMode.Foreground && MonitorNativeMethods.GetForegroundWindow() != window.Handle) {
-                return result.Finish("interrupted", "foreground-required");
-            }
-            if (process.HasExited || !ActionControlCurrent(window, target) || !ActionControlCurrent(window, expected) ||
+            if (process.HasExited || !IsPinnedControlCurrent(window, target) || !IsPinnedControlCurrent(window, expected) ||
                 !ActionControlIsEnabled(target)) {
                 return result.Finish("rejected", "target-changed");
             }
-            if (request.Mode == DesktopInteractionMode.Foreground && !GuardedPointer.IsIdle(window.Handle, input)) {
-                return result.Finish("interrupted", "user-input");
+            void CheckForeground() {
+                if (request.Mode == DesktopInteractionMode.Foreground &&
+                    ForegroundInteraction.Check(window.Handle, input) is string blocker) {
+                    throw new ControlActionRefusal(blocker == "foreground-required" ? blocker : "user-input", blocker);
+                }
             }
+            CheckForeground();
             result.ValidationMilliseconds = clock.ElapsedMilliseconds;
             clock.Restart();
             dispatchStarted = true;
@@ -92,7 +97,7 @@ public sealed partial class DesktopAutomationService {
                 DispatchControlAction(window, target, request, result, () => {
                     // Providers can spend time resolving patterns or reading edit preconditions.
                     // Check the pinned result again after that preparation, before the first write.
-                    var latest = ReadActionState(window, expected, null);
+                    var latest = ReadPinnedControl(window, expected, null);
                     if (latest == null || !request.CanVerify(latest)) {
                         throw new ControlActionRefusal("result-unreadable");
                     }
@@ -104,15 +109,8 @@ public sealed partial class DesktopAutomationService {
                         (target.Handle != IntPtr.Zero && !IsNativeObservationTargetCurrent(window, target))) {
                         throw new ControlActionRefusal("target-changed");
                     }
-                    if (request.Mode == DesktopInteractionMode.Foreground) {
-                        if (MonitorNativeMethods.GetForegroundWindow() != window.Handle) {
-                            throw new ControlActionRefusal("foreground-required", interrupted: true);
-                        }
-                        if (!GuardedPointer.IsIdle(window.Handle, input)) {
-                            throw new ControlActionRefusal("user-input", interrupted: true);
-                        }
-                    }
-                });
+                    CheckForeground();
+                }, CheckForeground);
             } finally {
                 result.DispatchMilliseconds = clock.ElapsedMilliseconds;
             }
@@ -129,7 +127,8 @@ public sealed partial class DesktopAutomationService {
             }
         } catch (ControlActionRefusal refusal) {
             result.MatchedBefore = refusal.Message == "expected-state-already-present";
-            return result.Finish(refusal.Interrupted ? "interrupted" : "rejected", refusal.Message);
+            result.InterruptionReason = refusal.InterruptionReason;
+            return result.Finish(refusal.InterruptionReason != null ? "interrupted" : "rejected", refusal.Message);
         } catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ArgumentException or
             TimeoutException or NotSupportedException or System.Reflection.TargetInvocationException or System.Runtime.InteropServices.COMException) {
             if (dispatching) {
@@ -145,15 +144,15 @@ public sealed partial class DesktopAutomationService {
     }
 
     private sealed class ControlActionRefusal : InvalidOperationException {
-        internal ControlActionRefusal(string reason, bool interrupted = false) : base(reason) {
-            Interrupted = interrupted;
+        internal ControlActionRefusal(string reason, string? interruptionReason = null) : base(reason) {
+            InterruptionReason = interruptionReason;
         }
 
-        internal bool Interrupted { get; }
+        internal string? InterruptionReason { get; }
     }
 
     private void DispatchControlAction(WindowInfo window, WindowControlInfo target,
-        DesktopControlActionRequest request, DesktopControlActionResult result, Action beforeDispatch) {
+        DesktopControlActionRequest request, DesktopControlActionResult result, Action beforeDispatch, Action checkForeground) {
         switch (request.Action) {
             case DesktopControlAction.Invoke:
                 if (target.Handle == IntPtr.Zero) {
@@ -178,7 +177,8 @@ public sealed partial class DesktopAutomationService {
                         UseUiAutomation = target.Handle == IntPtr.Zero,
                         IncludeNativeFallback = target.Handle != IntPtr.Zero,
                         MaxTextLength = DesktopTextObservationOptions.MaximumTextLength
-                    }, edit.Text.Length), null, allowNativeReplacementFallback: false, beforeDispatch: beforeDispatch);
+                    }, edit.Text.Length), null, allowNativeReplacementFallback: false,
+                    writeGuard: new ControlWriteGuard(beforeDispatch, checkForeground));
                 if (!change.Success) {
                     result.Finish(change.FailureCode == "mutation-outcome-unknown" ? "outcome-unknown" : "rejected", change.FailureCode);
                     return;
@@ -186,7 +186,24 @@ public sealed partial class DesktopAutomationService {
                 break;
             case DesktopControlAction.SendKeys:
                 beforeDispatch();
-                SendControlKeys(window, target, request.Keys!, ensureForegroundWindow: false, allowForegroundInputFallback: false);
+                if (request.Mode == DesktopInteractionMode.Foreground) {
+                    bool started = false;
+                    try {
+                        WindowControlService.SendKeysCore(target, request.Keys!, () => {
+                            if (!IsNativeObservationTargetCurrent(window, target) || !ActionControlIsEnabled(target)) {
+                                throw new ControlActionRefusal("target-changed");
+                            }
+                            checkForeground();
+                            started = true;
+                        }, onModifierReleaseFailure: () => result.ModifierReleaseFailed = true);
+                    } catch (ControlActionRefusal refusal) when (started) {
+                        result.InterruptionReason = refusal.InterruptionReason ?? refusal.Message;
+                        result.Finish("outcome-unknown", "key-sequence-interrupted");
+                        return;
+                    }
+                } else {
+                    SendControlKeys(window, target, request.Keys!, ensureForegroundWindow: false, allowForegroundInputFallback: false);
+                }
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(request));

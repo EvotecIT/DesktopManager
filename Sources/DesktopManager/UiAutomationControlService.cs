@@ -182,10 +182,10 @@ internal sealed partial class UiAutomationControlService {
         string value,
         string expectedContentFingerprint,
         int maxTextLength,
-        Action? beforeDispatch = null) {
+        ControlWriteGuard? writeGuard = null) {
         ValidateTextReadLength(maxTextLength);
         return RunInSta(
-            service => service.TrySetValueCore(window, control, value, expectedContentFingerprint, maxTextLength, beforeDispatch),
+            service => service.TrySetValueCore(window, control, value, expectedContentFingerprint, maxTextLength, writeGuard),
             window.Handle,
             isMutation: true);
     }
@@ -575,7 +575,7 @@ internal sealed partial class UiAutomationControlService {
         string value,
         string? expectedContentFingerprint,
         int maxTextLength,
-        Action? beforeDispatch = null) {
+        ControlWriteGuard? writeGuard = null) {
         UiAutomationElementMatchResult match = ResolveMatchingElement(window.Handle, control);
         object? element = match.Element;
         if (element == null || !IsTextMutationAllowed(element)) {
@@ -588,14 +588,17 @@ internal sealed partial class UiAutomationControlService {
         }
 
         bool PrepareWrite() {
-            beforeDispatch?.Invoke();
+            writeGuard!.CheckResult();
             precondition = IsTextMutationAllowed(element)
                 ? ValidateContentPrecondition(element, expectedContentFingerprint, maxTextLength)
                 : UiAutomationTextEditAttempt.Failed("incomplete-precondition");
+            if (precondition.Applied) {
+                writeGuard.CheckForeground();
+            }
             return precondition.Applied;
         }
 
-        Func<bool>? guard = beforeDispatch == null ? null : PrepareWrite;
+        Func<bool>? guard = writeGuard == null ? null : PrepareWrite;
         bool patternApplied = TryPatternAction(element, "System.Windows.Automation.ValuePattern", "SetValue", true, guard, value);
         if (!patternApplied && precondition.Applied && IsTextMutationAllowed(element)) {
             patternApplied = TryPatternAction(element, "System.Windows.Automation.LegacyIAccessiblePattern", "SetValue", true, guard, value);

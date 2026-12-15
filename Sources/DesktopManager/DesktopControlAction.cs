@@ -49,8 +49,8 @@ public sealed class DesktopControlActionRequest {
     }
 
     internal string? Validate() {
-        if (WindowHandle == IntPtr.Zero || !ValidSelector(ControlHandle, AutomationId) ||
-            ((ResultHandle != IntPtr.Zero || ResultAutomationId != null) && !ValidSelector(ResultHandle, ResultAutomationId))) {
+        if (WindowHandle == IntPtr.Zero || !DesktopControlSelector.ValidSelector(ControlHandle, AutomationId) ||
+            ((ResultHandle != IntPtr.Zero || ResultAutomationId != null) && !DesktopControlSelector.ValidSelector(ResultHandle, ResultAutomationId))) {
             return "invalid-selector";
         }
         if (Mode is not (DesktopInteractionMode.Preview or DesktopInteractionMode.Background or DesktopInteractionMode.Foreground) ||
@@ -72,10 +72,6 @@ public sealed class DesktopControlActionRequest {
         };
         return valid ? null : "invalid-action";
     }
-
-    private static bool ValidSelector(IntPtr handle, string? id) =>
-        id == null ? handle != IntPtr.Zero : handle == IntPtr.Zero && !string.IsNullOrWhiteSpace(id) &&
-            id.IndexOfAny(new[] { '*', '?', '\0' }) < 0;
 
     internal bool CanVerify(DesktopControlObservation state) =>
         (state.Source == "uia" || state.Source == "win32") &&

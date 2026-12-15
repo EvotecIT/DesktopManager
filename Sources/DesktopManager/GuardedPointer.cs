@@ -11,9 +11,8 @@ internal static class GuardedPointer {
     [DllImport("user32.dll")]
     private static extern IntPtr WindowFromPoint(MonitorNativeMethods.POINT point);
 
-    internal static ClickBaseline Describe(IntPtr handle) {
+    internal static ClickBaseline Describe(IntPtr handle, uint? input) {
         DateTime capturedAt = DateTime.UtcNow;
-        uint input = DesktopSessionService.GetLastInputTick();
         uint thread = MonitorNativeMethods.GetWindowThreadProcessId(handle, out uint pid);
         if (thread == 0 || pid == 0 || !MonitorNativeMethods.IsWindowVisible(handle) ||
             MonitorNativeMethods.IsIconic(handle) || !MonitorNativeMethods.IsWindowEnabled(handle) ||
@@ -40,33 +39,21 @@ internal static class GuardedPointer {
         return hit != IntPtr.Zero && MonitorNativeMethods.GetAncestor(hit, MonitorNativeMethods.GA_ROOT) == handle;
     }
 
-    internal static bool IsIdle(IntPtr handle, uint input) {
-        var info = new MonitorNativeMethods.GUITHREADINFO { cbSize = Marshal.SizeOf<MonitorNativeMethods.GUITHREADINFO>() };
-        if (!MonitorNativeMethods.GetGUIThreadInfo(0, ref info) || info.hwndActive != handle ||
-            info.hwndCapture != IntPtr.Zero || info.hwndMenuOwner != IntPtr.Zero || info.hwndMoveSize != IntPtr.Zero) {
-            return false;
-        }
-        const int middleButton = 4, extraButton1 = 5, extraButton2 = 6;
-        foreach (int key in new[] { MonitorNativeMethods.VK_LBUTTON, MonitorNativeMethods.VK_RBUTTON, middleButton, extraButton1, extraButton2 }) {
-            if ((MonitorNativeMethods.GetAsyncKeyState(key) & 0x8000) != 0) {
-                return false;
-            }
-        }
-        return NativeSessionTypingEnvironment.Instance.GetHeldModifiers().Count == 0 &&
-            DesktopSessionService.GetLastInputTick() == input;
-    }
-
     internal static WindowClickResult Dispatch(IntPtr handle, int x, int y, MouseButton button, uint input, WindowClickResult result) {
-        if (!IsIdle(handle, input)) {
+        result.InterruptionReason = ForegroundInteraction.Check(handle, input);
+        if (result.InterruptionReason != null) {
             return result.Reject("user-input", "interrupted");
         }
         if (!MonitorNativeMethods.SetCursorPos(x, y)) {
             return result.Reject("pointer-unavailable");
         }
         result.PointerPositioned = true;
-        if (MonitorNativeMethods.GetForegroundWindow() != handle || !HitsWindow(handle, x, y) ||
-            !MonitorNativeMethods.GetCursorPos(out var cursor) || cursor.x != x || cursor.y != y ||
-            !IsIdle(handle, input)) {
+        if (!HitsWindow(handle, x, y) || !MonitorNativeMethods.GetCursorPos(out var cursor) || cursor.x != x || cursor.y != y) {
+            result.InterruptionReason = "pointer-changed";
+        } else {
+            result.InterruptionReason = ForegroundInteraction.Check(handle, input);
+        }
+        if (result.InterruptionReason != null) {
             return result.Reject("input-changed", "interrupted");
         }
 

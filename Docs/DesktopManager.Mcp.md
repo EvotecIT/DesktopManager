@@ -31,6 +31,8 @@ The stdio transport follows MCP revision `2025-06-18`: each UTF-8 JSON-RPC messa
 - `control_exists`
 - `assert_control_value`
 - `wait_for_control`
+- `resolve_control`
+- `watch_control`
 - `perform_control_action`
 - `move_window`
 - `click_window_point`
@@ -259,6 +261,26 @@ desktopmanager mcp serve --allow-mutations --deny-process teams
 desktopmanager mcp serve --allow-mutations --allow-foreground-input
 desktopmanager mcp serve --dry-run
 ```
+
+## Inspect one control over time
+
+Use `resolve_control` for a single snapshot or `watch_control` to collect a bounded sequence. Both are read-only and use the exact selectors accepted by `perform_control_action`. The server validates the actual process against any allow and deny filters. You can also supply `processName` to require an exact owner name without the extension.
+
+For example, replace the window handle and status ID below with the values from the application and pass this object to `watch_control`.
+
+```json
+{
+  "windowHandle": "0x1234",
+  "automationId": "Status",
+  "durationMs": 5000,
+  "intervalMs": 100,
+  "maxChanges": 2
+}
+```
+
+Use either `handle` or `automationId` for the child. Omit the three numeric options for `resolve_control`. The watch returns one `updates` array after it ends. An initial `resolved` record is followed by any `changed` records and a terminal status. Inspect `ChangedProperties` and `State` for the difference. Content and fingerprints are omitted. On target loss the tool returns an error with the records collected so far. Reinspect the window before selecting another target.
+
+See [control watch limits and sampling](DesktopManager.Cli.md#resolve-a-control-and-watch-it-change).
 
 ## Verify a control action
 

@@ -159,7 +159,7 @@ public sealed partial class DesktopAutomationService {
         DesktopControlObservationOptions settings,
         string? priorEditContextFingerprint,
         bool allowNativeReplacementFallback = true,
-        Action? beforeDispatch = null) {
+        ControlWriteGuard? writeGuard = null) {
         DesktopControlObservation? before = ObserveResolvedControl(window, control, settings);
         if (before == null) {
             return CreateTextEditFailure("observation-unavailable", "The control could not be observed before editing.");
@@ -244,7 +244,7 @@ public sealed partial class DesktopAutomationService {
                         request.Text,
                         before.Text.ContentFingerprint,
                         settings.MaxTextLength,
-                        beforeDispatch);
+                        writeGuard);
                     if (attempt.Applied) {
                         applied = true;
                         method = "uia.value";
@@ -266,7 +266,7 @@ public sealed partial class DesktopAutomationService {
                             settings.MaxTextLength,
                             out string nativeFailureCode,
                             out string nativeObservedFingerprint,
-                            allowNativeReplacementFallback, beforeDispatch)) {
+                            allowNativeReplacementFallback, writeGuard)) {
                             applied = true;
                             method = "win32.message";
                         } else if (IsMutationPreconditionFailure(nativeFailureCode)) {
@@ -276,7 +276,7 @@ public sealed partial class DesktopAutomationService {
                         }
                     } catch (NativeTextMutationOutcomeUnknownException) {
                         throw;
-                    } catch when (beforeDispatch == null) {
+                    } catch when (writeGuard == null) {
                         applied = false;
                     }
                 }
