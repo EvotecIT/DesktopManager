@@ -291,9 +291,31 @@ public static partial class WindowControlService {
             return false;
         }
 
+        bool CheckEditor(out string failure, out string observed) =>
+            ValidateNativeEditor(control, expectedContentFingerprint, maxTextLength, out failure, out observed);
+
+        if (!CheckEditor(out failureCode, out observedContentFingerprint)) {
+            return false;
+        }
+        if (beforeDispatch != null) {
+            beforeDispatch();
+            // The result may be a different control whose read let the editor change.
+            if (!CheckEditor(out failureCode, out observedContentFingerprint)) {
+                return false;
+            }
+        }
+        bool accepted = SetTextCore(control, text, allowReplacementFallback);
+        failureCode = accepted ? string.Empty : "native-edit-rejected";
+        return accepted;
+    }
+
+    private static bool ValidateNativeEditor(WindowControlInfo control, string expectedContentFingerprint,
+        int maxTextLength, out string failureCode, out string observedContentFingerprint) {
+        failureCode = string.Empty;
+        observedContentFingerprint = string.Empty;
         EnsureNativeTextMutationAllowed(control.Handle);
         if (string.IsNullOrWhiteSpace(expectedContentFingerprint)) {
-            return TryApplyNativeText(control, text, allowReplacementFallback, beforeDispatch, out failureCode);
+            return true;
         }
 
         var liveControl = new WindowControlInfo {
@@ -320,14 +342,7 @@ public static partial class WindowControlService {
             return false;
         }
 
-        return TryApplyNativeText(control, text, allowReplacementFallback, beforeDispatch, out failureCode);
-    }
-
-    private static bool TryApplyNativeText(WindowControlInfo control, string text, bool allowReplacementFallback, Action? beforeDispatch, out string failureCode) {
-        beforeDispatch?.Invoke();
-        bool accepted = SetTextCore(control, text, allowReplacementFallback);
-        failureCode = accepted ? string.Empty : "native-edit-rejected";
-        return accepted;
+        return true;
     }
 
     /// <summary>

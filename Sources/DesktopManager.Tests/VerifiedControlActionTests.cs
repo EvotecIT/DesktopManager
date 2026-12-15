@@ -190,6 +190,28 @@ public class VerifiedControlActionTests {
         Assert.AreEqual(2, changes);
     }
 
+    [TestMethod]
+    [TestCategory("UITest")]
+    public void EditingDuringTheFinalStatusReadPreservesTheNewerText() {
+        TestHelper.RequireOwnedWindowMutationTests();
+        var editor = new RejectableTextBox { Text = "draft" };
+        var status = new RejectableTextBox { Text = "saving", Top = 60 };
+        using var harness = WinFormsWindowHarness.Create("Concurrent edit", form => {
+            form.Controls.Add(editor);
+            form.Controls.Add(status);
+        });
+        editor.OnRead = () => status.OnRead = () => editor.Text = "newer edit";
+        var result = new DesktopAutomationService().PerformControlAction(new DesktopControlActionRequest {
+            WindowHandle = harness.Window.Handle, ControlHandle = editor.Handle, ResultHandle = status.Handle,
+            Mode = DesktopInteractionMode.Background, Action = DesktopControlAction.SetText,
+            Text = "replacement", ExpectedText = "saved"
+        });
+
+        Assert.AreEqual("content-changed", result.Reason);
+        Assert.AreEqual(false, result.Applied);
+        Assert.AreEqual("newer edit", editor.Text);
+    }
+
     private sealed class RejectableTextBox : TextBox {
         internal bool RejectWrites;
         internal Action? OnRead;

@@ -515,8 +515,13 @@ internal sealed partial class UiAutomationControlService {
             return false;
         }
 
+        bool PrepareInvoke() {
+            beforeDispatch?.Invoke();
+            return true;
+        }
+
         bool Invoke(string pattern, string method) =>
-            TryPatternAction(element, pattern, method, true, beforeDispatch);
+            TryPatternAction(element, pattern, method, true, PrepareInvoke);
 
         return Invoke("System.Windows.Automation.InvokePattern", "Invoke") ||
             Invoke("System.Windows.Automation.SelectionItemPattern", "Select") ||
@@ -582,9 +587,21 @@ internal sealed partial class UiAutomationControlService {
             return precondition;
         }
 
-        bool patternApplied = TryPatternAction(element, "System.Windows.Automation.ValuePattern", "SetValue", true, beforeDispatch, value);
-        if (!patternApplied && IsTextMutationAllowed(element)) {
-            patternApplied = TryPatternAction(element, "System.Windows.Automation.LegacyIAccessiblePattern", "SetValue", true, beforeDispatch, value);
+        bool PrepareWrite() {
+            beforeDispatch?.Invoke();
+            precondition = IsTextMutationAllowed(element)
+                ? ValidateContentPrecondition(element, expectedContentFingerprint, maxTextLength)
+                : UiAutomationTextEditAttempt.Failed("incomplete-precondition");
+            return precondition.Applied;
+        }
+
+        Func<bool>? guard = beforeDispatch == null ? null : PrepareWrite;
+        bool patternApplied = TryPatternAction(element, "System.Windows.Automation.ValuePattern", "SetValue", true, guard, value);
+        if (!patternApplied && precondition.Applied && IsTextMutationAllowed(element)) {
+            patternApplied = TryPatternAction(element, "System.Windows.Automation.LegacyIAccessiblePattern", "SetValue", true, guard, value);
+        }
+        if (!precondition.Applied) {
+            return precondition;
         }
         if (!patternApplied) {
             return UiAutomationTextEditAttempt.Failed("provider-unavailable");

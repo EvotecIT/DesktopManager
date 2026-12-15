@@ -18,13 +18,15 @@ internal sealed partial class UiAutomationControlService {
         string patternTypeName,
         string methodName,
         bool mutation,
-        Action? beforeDispatch,
+        Func<bool>? beforeDispatch,
         params object[] parameters) {
 #if NET8_0_OR_GREATER
         var type = ResolveAutomationType(patternTypeName);
         UiaPattern? pattern = type == null ? null : GetCurrentPattern(element, type) as UiaPattern;
         if (pattern == null) { return false; }
-        beforeDispatch?.Invoke();
+        if (beforeDispatch?.Invoke() == false) {
+            return false;
+        }
         try {
             switch (methodName) {
                 case "Invoke": pattern.Invoke(); break;
@@ -59,7 +61,9 @@ internal sealed partial class UiAutomationControlService {
         }
 
         if (mutation) {
-            beforeDispatch?.Invoke();
+            if (beforeDispatch?.Invoke() == false) {
+                return false;
+            }
             InvokeProviderMutation(pattern, method, parameters, patternTypeName, methodName);
             return true;
         }
