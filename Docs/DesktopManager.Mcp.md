@@ -9,7 +9,7 @@ DesktopManager exposes two automation surfaces:
 
 For agent-driven desktop automation, prefer MCP first and use CLI as fallback.
 
-The MCP server starts in read-only inspection mode. Use `desktopmanager mcp serve --allow-mutations` when you intentionally want mutating tools. System-wide state changes also require `--allow-system-settings`; the undocumented global airplane-mode tools require `--allow-experimental`. Add `--allow-process <pattern>` or `--deny-process <pattern>` when a session should be constrained to specific apps, add `--allow-foreground-input` only when zero-handle UIA text or key actions may need focused fallback, and use `--dry-run` for mutation previews.
+The MCP server starts in read-only inspection mode. Use `desktopmanager mcp serve --allow-mutations` when you intentionally want mutating tools. System-wide state changes also require `--allow-system-settings`; the undocumented global airplane-mode tools require `--allow-experimental`. Add `--allow-process <pattern>` or `--deny-process <pattern>` when a session should be constrained to specific apps, add `--allow-foreground-input` for explicitly authorized foreground actions, and use `--dry-run` for mutation previews.
 
 Device management remains inventory-only in MCP. `list_devices`, `get_device`, `list_device_drivers`, `list_driver_packages`, `list_device_classes`, and `list_device_containers` are always read-only; native device and driver mutations stay on the confirmation-aware CLI and PowerShell surfaces. See [DesktopManager.DeviceManagement.md](DesktopManager.DeviceManagement.md).
 
@@ -31,6 +31,7 @@ The stdio transport follows MCP revision `2025-06-18`: each UTF-8 JSON-RPC messa
 - `control_exists`
 - `assert_control_value`
 - `wait_for_control`
+- `perform_control_action`
 - `move_window`
 - `click_window_point`
 - `drag_window_points`
@@ -258,6 +259,28 @@ desktopmanager mcp serve --allow-mutations --deny-process teams
 desktopmanager mcp serve --allow-mutations --allow-foreground-input
 desktopmanager mcp serve --dry-run
 ```
+
+## Verify a control action
+
+Call `perform_control_action` with a single window and an exact control selector. This example previews pressing a Save button and checking a separate label. Substitute the current window handle and application-specific IDs from inspection.
+
+```json
+{
+  "windowHandle": "0x1234",
+  "automationId": "Save",
+  "action": "invoke",
+  "mode": "preview",
+  "resultAutomationId": "Status",
+  "expectedText": "Saved",
+  "timeoutMs": 5000
+}
+```
+
+- Omit `mode` for preview. Use `background` with `--allow-mutations` for direct control actions. Use `foreground` only with both `--allow-mutations` and `--allow-foreground-input` and an already active, idle window. Verified actions require a direct control provider in both modes. They never simulate typing. Server dry-run skips execution. When process filters are configured, supply the exact `processName` without its extension. The server checks the window owner as well.
+- Use `handle` or `automationId` for the target. An optional `resultHandle` or `resultAutomationId` selects another control in the same window. Supported actions are `invoke`, `set-text` with `text`, and `send-keys` with a `keys` array.
+- Supply at least one of `expectedText` (complete, case-sensitive text), `expectedChecked` and `expectedEnabled`. All must match. A match before dispatch prevents the action. `Verified` records a fresh match after dispatch. Read the structured result even on error. If `Applied` is true or null and verification failed, inspect the current state before proceeding. Never replay the action automatically.
+
+See [control action outcomes and timeouts](DesktopManager.Cli.md#verify-a-control-action).
 
 ## Guard a click with a screenshot
 

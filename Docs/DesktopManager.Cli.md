@@ -274,6 +274,26 @@ desktopmanager mcp serve --dry-run
 - For opaque modern apps, the most reliable fallback flow is now: `screenshot window --json`, inspect `Geometry`, then use ratio-based `window click`, `window drag`, or `window scroll` with `--client-area`.
 - For opaque modern apps, pair that fallback with `window wait-visual-change` for immediate feedback and `visual save` / `visual assert` when the workflow needs a reusable “still looks right” checkpoint across runs.
 
+## Verify a control action
+
+Use `control perform` when you need evidence that an action changed a control. First identify the window and controls with `window list` and `control list`. Use the real handles from that session in place of these examples.
+
+```powershell
+$save = @('control', 'perform', '--window-handle', '0x1234', '--handle', '0x2345',
+    '--action', 'invoke', '--result-handle', '0x3456', '--expected-text', 'Saved', '--json')
+desktopmanager @save --mode preview
+```
+
+Preview is the default. Inspect `Success`, `MatchedBefore` and `SupportsBackground` before deciding to run `desktopmanager @save --mode background`. The command checks again on each call. If the status already reads `Saved`, it refuses to press Save. For an edit, use `--action set-text --text hello --expected-text hello`. For keys, use `--action send-keys` with a `--key` option for each virtual key.
+
+Select the target with either a native child `--handle` or a unique exact `--automation-id`. Omit the result selector to observe the target itself, or choose another control in the same window with `--result-handle` or `--result-automation-id`. Combine `--expected-text`, `--expected-enabled true|false` and `--expected-checked true|false` to require all supplied conditions. Text must be complete, readable and case-sensitive, up to 4096 characters.
+
+The same modes apply to guarded screenshot clicks and verified controls. Background forbids physical input and refuses requests that need it. Foreground requires an already active, idle window. Verified control actions use direct providers in both modes. Controls requiring simulated typing return `unsupported`. Neither mode activates a window. An observed point click reports dispatch only.
+
+A verified action returns exit code 0 and `Verified=true`. Successful previews also return 0 with `Applied=false`. A timeout after delivery returns a nonzero exit code with `Applied=true` and `Verified=false`. Unknown delivery has `Applied=null`. Inspect the current state before deciding what to do next. Never retry automatically. The observation budget (`--timeout-ms`, default 5000, range 1–60000) starts after dispatch. A matching change demonstrates the observed state, without proving what caused it.
+
+PowerShell exposes [Invoke-DesktopControlAction](Invoke-DesktopControlAction.md) with the same result and supports `-WhatIf`. In C#, call `DesktopAutomationService.PerformControlAction` with a `DesktopControlActionRequest`.
+
 ## Preview a click against a recent window screenshot
 
 The CLI uses a separate observation file because each invocation starts a new process. Choose unused paths for both the PNG and the observation file in a private directory. The observation file contains window and process metadata and tile hashes. Keep it together with its matching PNG and treat both as private. This PowerShell example uses the test application and sends no input.

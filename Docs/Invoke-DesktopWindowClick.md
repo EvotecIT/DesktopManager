@@ -11,12 +11,12 @@ Clicks a point relative to a desktop window.
 ## SYNTAX
 ### ByName
 ```powershell
-Invoke-DesktopWindowClick [-Name] <string> [-X <Int32>] [-Y <Int32>] [-XRatio <Double>] [-YRatio <Double>] [-TargetName <string>] [-Button <MouseButton>] [-Activate] [-ClientArea] [-Verify] [-VerificationTolerancePixels <int>] [-PassThru] [-ObservationId <string>] [-Mode <WindowClickMode>] [-WhatIf] [-Confirm] [<CommonParameters>]
+Invoke-DesktopWindowClick [-Name] <string> [-X <Int32>] [-Y <Int32>] [-XRatio <Double>] [-YRatio <Double>] [-TargetName <string>] [-Button <MouseButton>] [-Activate] [-ClientArea] [-Verify] [-VerificationTolerancePixels <int>] [-PassThru] [-ObservationId <string>] [-Mode <DesktopInteractionMode>] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ### ActiveWindow
 ```powershell
-Invoke-DesktopWindowClick -ActiveWindow [-X <Int32>] [-Y <Int32>] [-XRatio <Double>] [-YRatio <Double>] [-TargetName <string>] [-Button <MouseButton>] [-Activate] [-ClientArea] [-Verify] [-VerificationTolerancePixels <int>] [-PassThru] [-ObservationId <string>] [-Mode <WindowClickMode>] [-WhatIf] [-Confirm] [<CommonParameters>]
+Invoke-DesktopWindowClick -ActiveWindow [-X <Int32>] [-Y <Int32>] [-XRatio <Double>] [-YRatio <Double>] [-TargetName <string>] [-Button <MouseButton>] [-Activate] [-ClientArea] [-Verify] [-VerificationTolerancePixels <int>] [-PassThru] [-ObservationId <string>] [-Mode <DesktopInteractionMode>] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -109,7 +109,7 @@ Accept wildcard characters: False
 Preview checks the point without input. Foreground permits a physical click. Background refuses physical input. Requires ObservationId.
 
 ```yaml
-Type: WindowClickMode
+Type: DesktopInteractionMode
 Parameter Sets: ByName, ActiveWindow
 Aliases: None
 Possible values: Preview, Background, Foreground

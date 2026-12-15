@@ -5,6 +5,7 @@ using System.Globalization;
 namespace DesktopManager.Cli;
 
 internal sealed class CommandLineArguments {
+    private readonly HashSet<string> _implicitFlags = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _commandParts;
     private readonly Dictionary<string, List<string>> _options;
 
@@ -21,6 +22,7 @@ internal sealed class CommandLineArguments {
         var commandParts = new List<string>();
         var options = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
+        var parsed = new CommandLineArguments(commandParts, options);
         for (int index = 0; index < args.Length; index++) {
             string current = args[index];
             if (!current.StartsWith("--", StringComparison.Ordinal)) {
@@ -44,10 +46,26 @@ internal sealed class CommandLineArguments {
                 options[optionName] = values;
             }
 
+            if (value == null) {
+                parsed._implicitFlags.Add(optionName);
+            }
             values.Add(value ?? "true");
         }
 
-        return new CommandLineArguments(commandParts, options);
+        return parsed;
+    }
+
+    internal void ValidateActionOptions(params string[] allowed) {
+        if (_commandParts.Count != 2) {
+            throw new CommandLineException("Unexpected positional arguments for the control action.");
+        }
+        foreach (var option in _options) {
+            if (!Array.Exists(allowed, name => name.Equals(option.Key, StringComparison.OrdinalIgnoreCase)) ||
+                (option.Value.Count > 1 && !option.Key.Equals("key", StringComparison.OrdinalIgnoreCase)) ||
+                (_implicitFlags.Contains(option.Key) && !option.Key.Equals("json", StringComparison.OrdinalIgnoreCase))) {
+                throw new CommandLineException($"Unknown, repeated or incomplete option '--{option.Key}'.");
+            }
+        }
     }
 
     public string? GetCommandPart(int index) {

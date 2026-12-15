@@ -815,6 +815,14 @@ internal sealed partial class UiAutomationControlService {
     }
 
     private UiAutomationElementMatchResult ResolveMatchingElement(IntPtr windowHandle, WindowControlInfo control) {
+        if (control.ActionProcessId is uint pid) {
+            var match = FindActionElement(windowHandle, pid, control.AutomationId);
+            return new UiAutomationElementMatchResult {
+                Element = MatchesActionIdentity(control, match.Control) ? match.Element : null,
+                SearchMode = "ExactActionIdentity"
+            };
+        }
+
         var enumerator = new ControlEnumerator();
         List<WindowControlInfo> win32Controls = enumerator.EnumerateControlMetadata(windowHandle);
         IReadOnlyList<IntPtr> fallbackRootHandles = GetFallbackRootHandles(windowHandle, win32Controls);

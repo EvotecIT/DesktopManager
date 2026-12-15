@@ -1,15 +1,5 @@
 namespace DesktopManager;
 
-/// <summary>Interaction policy for an observed screenshot point.</summary>
-public enum WindowClickMode {
-    /// <summary>Resolve and check the target without moving the pointer or sending input.</summary>
-    Preview,
-    /// <summary>Prohibit physical input. Raw points require foreground interaction.</summary>
-    Background,
-    /// <summary>Allow physical input only on the already foreground window.</summary>
-    Foreground
-}
-
 /// <summary>Result of one guarded point request. Dispatch does not prove the application's response.</summary>
 public sealed class WindowClickResult {
     /// <summary>Whether the preview passed or the full click was dispatched.</summary>

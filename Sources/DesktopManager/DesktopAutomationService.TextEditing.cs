@@ -157,7 +157,8 @@ public sealed partial class DesktopAutomationService {
         WindowControlInfo control,
         DesktopTextEditRequest request,
         DesktopControlObservationOptions settings,
-        string? priorEditContextFingerprint) {
+        string? priorEditContextFingerprint,
+        bool allowNativeReplacementFallback = true) {
         DesktopControlObservation? before = ObserveResolvedControl(window, control, settings);
         if (before == null) {
             return CreateTextEditFailure("observation-unavailable", "The control could not be observed before editing.");
@@ -262,11 +263,14 @@ public sealed partial class DesktopAutomationService {
                             before.Text.ContentFingerprint,
                             settings.MaxTextLength,
                             out string nativeFailureCode,
-                            out string nativeObservedFingerprint)) {
+                            out string nativeObservedFingerprint,
+                            allowNativeReplacementFallback)) {
                             applied = true;
                             method = "win32.message";
                         } else if (IsMutationPreconditionFailure(nativeFailureCode)) {
                             return CreateMutationPreconditionFailure(before, nativeFailureCode, nativeObservedFingerprint);
+                        } else if (!allowNativeReplacementFallback) {
+                            lastFailureCode = nativeFailureCode;
                         }
                     } catch (NativeTextMutationOutcomeUnknownException) {
                         throw;

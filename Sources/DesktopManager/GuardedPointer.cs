@@ -40,7 +40,7 @@ internal static class GuardedPointer {
         return hit != IntPtr.Zero && MonitorNativeMethods.GetAncestor(hit, MonitorNativeMethods.GA_ROOT) == handle;
     }
 
-    private static bool IsIdle(IntPtr handle, uint input) {
+    internal static bool IsIdle(IntPtr handle, uint input) {
         var info = new MonitorNativeMethods.GUITHREADINFO { cbSize = Marshal.SizeOf<MonitorNativeMethods.GUITHREADINFO>() };
         if (!MonitorNativeMethods.GetGUIThreadInfo(0, ref info) || info.hwndActive != handle ||
             info.hwndCapture != IntPtr.Zero || info.hwndMenuOwner != IntPtr.Zero || info.hwndMoveSize != IntPtr.Zero) {

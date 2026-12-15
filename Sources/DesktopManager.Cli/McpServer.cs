@@ -204,7 +204,7 @@ internal sealed class McpServer {
             return;
         }
 
-        bool success = McpCatalog.TryCallTool(name, arguments, out object result, out string? error, _clickSession);
+        bool success = McpCatalog.TryCallTool(name, arguments, out object result, out string? error, _clickSession, _safetyPolicy);
         WriteSuccess(output, id, new {
             content = new[] {
                 new {
