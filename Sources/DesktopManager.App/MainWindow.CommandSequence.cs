@@ -40,7 +40,14 @@ public sealed partial class MainWindow {
         var live = _desktop.GetWindow(expected.Handle, false, false, false, false);
         if (live == null || live.ProcessId != expected.ProcessId || live.ThreadId != expected.ThreadId ||
             live.Title != expected.Title) { return null; }
-        var position = new WindowManager().GetWindowPosition(live);
+        WindowPosition position;
+        try {
+            position = new WindowManager().GetWindowPosition(live);
+        } catch (InvalidOperationException) when (
+            MonitorNativeMethods.GetWindowThreadProcessId(live.Handle, out uint pid) != live.ThreadId || pid != live.ProcessId) {
+            // The window closed or was replaced between the identity and geometry reads.
+            return null;
+        }
         position.ThreadId = live.ThreadId;
         return WorkspaceWindowPlacement.TryCapture(position) && DisplayRecoveryPlan.SameWindow(before, position) &&
             DisplayRecoveryPlan.SamePlacement(move.SavedWindow, position) ? live : null;
