@@ -134,6 +134,50 @@ public class ControlWatchTests {
 
     [TestMethod]
     [TestCategory("UITest")]
+    public void AutomationIdWatchRejectsDestructionDuringLookupOnlyForTheSelectedControl() {
+        TestHelper.RequireOwnedWindowMutationTests();
+        var button = new LookupButton { Name = "WatchSave", Text = "Save" };
+        var sibling = new Label { Text = "Status", Top = 60 };
+        using var harness = WinFormsWindowHarness.Create("Watch lookup", form => {
+            form.Controls.Add(button);
+            form.Controls.Add(sibling);
+        });
+        var service = new DesktopAutomationService();
+        var selector = new DesktopControlSelector(harness.Window.Handle, automationId: button.Name);
+        foreach (bool selected in new[] { false, true }) {
+            IntPtr destroyed = selected ? button.Handle : sibling.Handle;
+            button.OnQuery = () => NotifyWinEvent(MonitorNativeMethods.EVENT_OBJECT_DESTROY, destroyed, 0, 0);
+            using var stream = service.WatchControl(selector).GetEnumerator();
+            Assert.IsTrue(stream.MoveNext());
+            Assert.IsNull(button.OnQuery, "The provider must query the button during resolution.");
+            if (selected) {
+                Assert.AreEqual("unavailable", stream.Current.Kind);
+                Assert.AreEqual("target-lost", stream.Current.Reason);
+                Assert.IsNull(stream.Current.State);
+                Assert.IsFalse(stream.MoveNext());
+            } else {
+                Assert.AreEqual("resolved", stream.Current.Kind, stream.Current.Reason);
+                Assert.AreEqual($"0x{button.Handle.ToInt64():X}", stream.Current.State!.Handle);
+            }
+        }
+    }
+
+    private sealed class LookupButton : Button {
+        internal Action? OnQuery;
+
+        protected override void WndProc(ref Message message) {
+            const int WmGetObject = 0x003D;
+            if (message.Msg == WmGetObject && OnQuery != null) {
+                var query = OnQuery;
+                OnQuery = null;
+                query();
+            }
+            base.WndProc(ref message);
+        }
+    }
+
+    [TestMethod]
+    [TestCategory("UITest")]
     public void DelayedConsumerDistinguishesLossDuringAndAfterTheWatch() {
         TestHelper.RequireOwnedWindowMutationTests();
         var editor = new TextBox();

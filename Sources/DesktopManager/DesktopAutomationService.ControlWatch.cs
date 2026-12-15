@@ -67,12 +67,12 @@ public sealed partial class DesktopAutomationService {
                     } else {
                         // Start before reading native metadata. A reused HWND may have the
                         // same class, dialog ID and owner as its predecessor.
-                        if (trackLifetime && selector.ControlHandle != IntPtr.Zero) {
+                        if (trackLifetime) {
                             lifetime = new NativeControlLifetime(window, selector.ControlHandle, signal);
                         }
                         control = ResolveExactControl(window, selector, InitialBudget);
-                        if (trackLifetime && lifetime == null && control != null && control.Handle != IntPtr.Zero) {
-                            lifetime = new NativeControlLifetime(window, control.Handle, signal);
+                        if (control != null && lifetime != null && !lifetime.TryPin(control.Handle)) {
+                            failure = "target-lost";
                         }
                     }
                 }
