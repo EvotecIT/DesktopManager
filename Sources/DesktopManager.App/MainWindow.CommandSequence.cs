@@ -26,27 +26,32 @@ public sealed partial class MainWindow {
 
     // Only rebase the reviewed window on a verified move made by this sequence.
     // The following placement still compares against this snapshot at execution time.
-    private WindowInfo AfterRecovery(WindowInfo expected, WindowLayoutMatch move) {
+    private WindowInfo? AfterRecovery(WindowInfo expected, WindowLayoutMatch move, WindowInfo previous) {
         var before = move.Window;
+        if (previous.Handle != expected.Handle) { return expected; }
+        // Invalidate a stale target even if recovery happens to put it back at the reviewed coordinates.
         if (before == null || before.Handle != expected.Handle || before.ThreadId != expected.ThreadId ||
-            before.ProcessId != expected.ProcessId || before.Title != expected.Title) {
-            return expected;
+            before.ProcessId != expected.ProcessId || before.Title != expected.Title || before.State != expected.State ||
+            previous.MonitorIndex != expected.MonitorIndex || previous.State != expected.State ||
+            previous.Left != expected.Left || previous.Top != expected.Top ||
+            previous.Right != expected.Right || previous.Bottom != expected.Bottom) {
+            return null;
         }
         var live = _desktop.GetWindow(expected.Handle, false, false, false, false);
         if (live == null || live.ProcessId != expected.ProcessId || live.ThreadId != expected.ThreadId ||
-            live.Title != expected.Title) { return expected; }
+            live.Title != expected.Title) { return null; }
         var position = new WindowManager().GetWindowPosition(live);
         position.ThreadId = live.ThreadId;
         return WorkspaceWindowPlacement.TryCapture(position) && DisplayRecoveryPlan.SameWindow(before, position) &&
-            DisplayRecoveryPlan.SamePlacement(move.SavedWindow, position) ? live : expected;
+            DisplayRecoveryPlan.SamePlacement(move.SavedWindow, position) ? live : null;
     }
 
     private async Task RunSequence(LocalDesktopCommand[] commands, string[] labels, WindowInfo? target,
         DisplayTile? destination, object sender, RoutedEventArgs args) {
         int completed = 0;
         var outcomes = new List<string>();
-        void Moved(WindowLayoutMatch move) {
-            if (destination != null && target != null) { target = AfterRecovery(target, move); }
+        void Moved(WindowLayoutMatch move, WindowInfo previous) {
+            if (destination != null && target != null) { target = AfterRecovery(target, move, previous); }
         }
         foreach (var command in commands) {
             if (_exitRequested) { return; }
@@ -79,7 +84,7 @@ public sealed partial class MainWindow {
     }
 
     private async Task<bool> RunCommandStep(LocalDesktopCommand command, WindowInfo? target,
-        DisplayTile? destination, object sender, RoutedEventArgs args, Action<WindowLayoutMatch>? onVerified = null) {
+        DisplayTile? destination, object sender, RoutedEventArgs args, Action<WindowLayoutMatch, WindowInfo>? onVerified = null) {
         DisplayRecoverySession.RequireUnlocked();
         switch (command.Kind) {
             case DesktopCommandKind.CheckTaskbar:
