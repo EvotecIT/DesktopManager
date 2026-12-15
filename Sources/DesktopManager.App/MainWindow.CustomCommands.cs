@@ -22,18 +22,41 @@ public sealed partial class MainWindow {
 
     private ScrollViewer CommandEditor(CustomCommands initial, string instruction, Action<CustomCommands, string?> done) {
         var saved = initial;
-        var phrase = new TextBox { Header = "Your phrase", PlaceholderText = "Back to work", MaxLength = 60 };
-        var action = new TextBox { Header = "Built-in command", PlaceholderText = "Restore displays", MaxLength = 160,
+        var phrase = new TextBox { Header = "Your phrase", PlaceholderText = "Name this shortcut", MaxLength = 60 };
+        var action = new TextBox { Header = "Built-in command", PlaceholderText = "restore displays", MaxLength = 160,
             Text = LocalDesktopCommand.Parse(instruction) != null ? instruction : "" };
+        var options = new MenuFlyout();
+        var placements = new Dictionary<string, MenuFlyoutSubItem>();
+        foreach (var instructionText in new CustomCommands().VoicePhrases()) {
+            var option = new MenuFlyoutItem { Text = instructionText };
+            option.Click += (_, _) => action.Text = instructionText;
+            if (!instructionText.StartsWith("monitor ", StringComparison.Ordinal)) {
+                options.Items.Add(option);
+                continue;
+            }
+            string group = instructionText[..instructionText.IndexOf(' ', "monitor ".Length)];
+            if (!placements.TryGetValue(group, out var submenu)) {
+                submenu = new MenuFlyoutSubItem { Text = group };
+                placements.Add(group, submenu);
+            }
+            submenu.Items.Add(option);
+        }
+        foreach (var group in placements.Values) { options.Items.Add(group); }
+        var pick = new Button { Content = "Choose", Flyout = options, VerticalAlignment = VerticalAlignment.Bottom };
+        AutomationProperties.SetName(pick, "Choose built-in command");
+        var commandRow = new Grid { ColumnSpacing = 8, ColumnDefinitions = {
+            new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }
+        }, Children = { action, pick } };
+        Grid.SetColumn(pick, 1);
         var add = new Button { Content = "Save phrase", Style = (Style)Shell.Resources["ConfirmAction"],
             Background = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["AccentFillColorDefaultBrush"],
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["TextOnAccentFillColorPrimaryBrush"] };
-        var back = new Button { Content = "Back to commands" };
+        var back = new Button { Content = "Back" };
         var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
         var list = new StackPanel { Spacing = 8 };
         var body = new StackPanel { Spacing = 10, Children = {
             new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Save a name for one built-in command in this workspace. Select a saved phrase to preview it, or say it with Listen once." },
-            phrase, action, warning,
+            phrase, commandRow, warning,
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, back } },
             list
         } };

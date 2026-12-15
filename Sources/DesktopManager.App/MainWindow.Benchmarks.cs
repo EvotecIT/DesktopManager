@@ -16,12 +16,12 @@ public sealed partial class MainWindow {
     };
 
     private static Grid BenchmarkTable(IEnumerable<(string Name, CommandMeasurements Report)> rows, bool online) {
-        var grid = new Grid { ColumnSpacing = 10, RowSpacing = 5, MinWidth = 316 };
-        string[] columns = online ? ["First", "Median", "Slowest"] : ["First", "Plan", "Median", "Slowest"];
+        var grid = new Grid { ColumnSpacing = 8, RowSpacing = 4, MinWidth = 396 };
+        string[] columns = online ? ["Test (ms)", "First", "Median", "Slowest"] : ["Test (ms)", "First", "Plan", "Median", "Slowest"];
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         void Cell(int index, string text, string? heading = null) {
             var cell = new TextBlock { Text = text, HorizontalAlignment = HorizontalAlignment.Stretch,
-                TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+                TextAlignment = index == 0 ? TextAlignment.Left : TextAlignment.Right, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             if (heading == null) {
                 cell.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             } else {
@@ -32,7 +32,7 @@ public sealed partial class MainWindow {
             grid.Children.Add(cell);
         }
         for (int i = 0; i < columns.Length; i++) {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(i == 0 ? 2.8 : 1, GridUnitType.Star) });
             Cell(i, columns[i]);
         }
 
@@ -40,20 +40,19 @@ public sealed partial class MainWindow {
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             string counts = $"{result.Correct}/{result.Samples} correct · {result.WrongTargets} wrong targets";
             if (online) { counts += $" · {result.UnexpectedAccepts} unexpected accepts"; }
-            var caption = new StackPanel { Margin = new Thickness(0, 5, 0, 0), Children = {
-                new TextBlock { Text = name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
-                new TextBlock { Text = $"{counts} · {result.WarmSamples} warm", TextWrapping = TextWrapping.Wrap }
-            } };
-            Grid.SetColumnSpan(caption, columns.Length);
-            Grid.SetRow(caption, grid.RowDefinitions.Count - 1);
-            grid.Children.Add(caption);
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Cell(0, name);
             string Value(double? ms) => ms.HasValue ? $"{ms:F1}" : "—";
-            Cell(0, result.First.Correct ? Value(result.First.Total) : "Miss", name);
-            if (!online) { Cell(1, Value(result.MedianPlan), name); }
+            Cell(1, result.First.Correct ? Value(result.First.Total) : "Miss", name);
+            if (!online) { Cell(2, Value(result.MedianPlan), name); }
             Cell(columns.Length - 2, Value(result.MedianTotal), name);
             // With at most twelve warm trials the nearest-rank 95th percentile is the maximum.
             Cell(columns.Length - 1, Value(result.P95Total), name);
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var caption = new TextBlock { Text = $"{counts} · {result.WarmSamples} warm", TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8), Opacity = 0.85 };
+            Grid.SetColumnSpan(caption, columns.Length);
+            Grid.SetRow(caption, grid.RowDefinitions.Count - 1);
+            grid.Children.Add(caption);
         }
         return grid;
     }
@@ -80,13 +79,14 @@ public sealed partial class MainWindow {
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
             var choices = new StackPanel { Spacing = 10, Children = {
-                new TextBlock { Text = "On this PC", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
-                Label("Move a sample window and edit text on a private desktop. Each action includes verification."),
+                new TextBlock { Text = "In one app", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                Label("Move a sample window and edit text on a private desktop. Verify each action."),
                 local,
-                Label("Find two sample apps on a private desktop, transfer text and verify both editors. The second test also moves the receiving window."),
+                new TextBlock { Text = "Between two apps", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                Label("Transfer text between two sample apps on a private desktop. Repeat with window placement. Verify both editors."),
                 crossApp,
                 new TextBlock { Text = "IntelligenceX (online)", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
-                Label("Send six English and Polish examples and a fixed command list to ChatGPT. No window titles, layouts or monitor details are sent. Suggestions never run. Account limits may apply."),
+                Label("IntelligenceX sends six English and Polish examples and a fixed command list to ChatGPT. No window titles, layouts or monitor details are sent. Suggestions never run. Account limits may apply."),
                 samples, warning, online
             } };
             var back = new Button { Content = "Back to tests", Visibility = Visibility.Collapsed };
@@ -135,7 +135,7 @@ public sealed partial class MainWindow {
                         var result = await AssistantBenchmark.Run(host, progress, run.Token);
                         run.Token.ThrowIfCancellationRequested();
                         report.Content = BenchmarkTable(new[] { (Name: "IntelligenceX", Report: result) }, true);
-                        status.Text = "Time from request to parsed reply in milliseconds. First includes PowerShell startup. Warm times count correct replies only.";
+                        status.Text = "First reply includes PowerShell startup. Warm times include only correct replies.";
                     } else {
                         var progress = new Progress<string>(value => {
                             if (!closed && _benchmarkRun == run && !run.IsCancellationRequested) {
@@ -145,8 +145,8 @@ public sealed partial class MainWindow {
                         var reports = cross ? await CrossAppBenchmark.Run(progress, run.Token) : await LocalActionBenchmark.Run(progress, run.Token);
                         run.Token.ThrowIfCancellationRequested();
                         status.Text = cross
-                            ? "Times in milliseconds include discovery and verification. Sample app startup is excluded. Plan shows median preparation time, including discovery. Warm times count correct runs only."
-                            : "Times in milliseconds include verification. First may include startup. Warm times count correct runs only. Plan is the median time spent preparing the action.";
+                            ? "Includes discovery and verification. Excludes app startup. Plan is median preparation time. Warm times use correct runs only."
+                            : "Includes verification. First may include startup. Plan is median preparation time. Warm times use correct runs only.";
                         report.Content = BenchmarkTable(reports, false);
                     }
                 } catch (OperationCanceledException) when (run.IsCancellationRequested) {

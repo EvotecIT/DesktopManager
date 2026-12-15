@@ -65,7 +65,7 @@ identify a running window.
 ## Local desktop commands
 
 Open **Commands** from the tray or press **Ctrl+K** in the app. Preview one command, then choose
-**Run**. Use **Identify displays** to check DesktopManager's display numbers. Placement
+**Run** or **Review moves** for restore and undo. Use **Identify displays** to check DesktopManager's display numbers. Placement
 uses the last eligible external window. The preview shows its title and destination.
 
 - `move this window to monitor 3 top right` places it in the top-right quarter.
@@ -81,7 +81,7 @@ choose **Ask IntelligenceX**.
 
 ### Save a command and use voice
 
-Open **My commands** and give one built-in command a short name. For example, save
+Open **My commands** and type a phrase. Type a built-in command or select one with **Choose**. For example, save
 `Back to work` for `restore displays` or `Signing desk` for `monitor five center`.
 Select the saved phrase to preview it, or type the phrase in **Commands**. A restore
 still shows the proposed moves for confirmation. Use **Remove** to forget a phrase.
@@ -99,7 +99,7 @@ For other displays, save a phrase for a numbered placement.
 
 The recognizer waits up to five seconds for speech. Choose **Stop listening** or
 close the dialog to cancel. Check the recognized words and the target, then choose
-**Run**. Speech never starts an action or an online request on its own.
+**Run**. For restore and undo, **Review moves** opens the plan for a separate confirmation. Speech never starts an action or an online request on its own.
 
 ### Preview a suggestion with IntelligenceX
 

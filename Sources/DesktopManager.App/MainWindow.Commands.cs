@@ -57,16 +57,18 @@ public sealed partial class MainWindow {
             var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             var ask = new Button { Content = "Ask IntelligenceX", IsEnabled = false };
             var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            var busy = new ProgressBar { IsIndeterminate = false, Visibility = Visibility.Collapsed };
+            var busy = new ProgressRing { Width = 18, Height = 18, IsActive = false, Visibility = Visibility.Collapsed };
             var examples = new TextBlock { TextWrapping = TextWrapping.Wrap,
                 Text = "Try “center”, “check taskbar”, “identify displays”, “remember layout”, “preview layout” or “undo restore”." };
             var heading = new TextBlock { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
             var card = new Border {
                 CornerRadius = new CornerRadius(6), Padding = new Thickness(12),
                 Background = DisplayMap.Brush(0x1266B7, 18),
-                Child = new StackPanel { Spacing = 4, Children = { heading, preview } }
+                Child = new StackPanel { Spacing = 4, Children = {
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { busy, heading } }, preview
+                } }
             };
-            var content = new StackPanel { Spacing = 12, Children = { input, toolbar, voiceHelp, warning, card, busy, examples, note, ask } };
+            var content = new StackPanel { Spacing = 12, MinWidth = 412, Children = { input, toolbar, voiceHelp, warning, card, examples, note, ask } };
             var dialog = new ContentDialog {
                 XamlRoot = Shell.XamlRoot, Title = "Desktop commands", Content = new ScrollViewer { Content = content, MaxHeight = 460 },
                 RequestedTheme = Shell.ActualTheme, DefaultButton = ContentDialogButton.Primary,
@@ -85,12 +87,14 @@ public sealed partial class MainWindow {
                 bool suggested = suggestion != null;
                 // Keep voice and model suggestions out of the default Enter path.
                 dialog.DefaultButton = suggested || spoken ? ContentDialogButton.None : ContentDialogButton.Primary;
-                dialog.PrimaryButtonText = suggested ? "Apply suggestion" : "Run";
+                bool reviewMoves = command?.Kind is DesktopCommandKind.Restore or DesktopCommandKind.Undo;
+                dialog.PrimaryButtonText = suggested ? "Apply suggestion" : reviewMoves ? "Review moves" : "Run";
                 heading.Text = suggested ? "IntelligenceX suggestion" : spoken ? "Voice preview" : mapped != null ? "Saved command" : command != null ? "Local preview" :
                     string.IsNullOrWhiteSpace(input.Text) ? "Getting started" : "No local match";
                 ask.Visibility = suggested || spoken || mapped != null ? Visibility.Collapsed : Visibility.Visible;
                 examples.Visibility = command == null ? Visibility.Visible : Visibility.Collapsed;
-                note.Text = mapped != null ? $"Runs “{mapped}” locally. Check the preview and choose Run."
+                note.Text = reviewMoves && !suggested ? (mapped == null ? "" : $"Saved command “{mapped}”. ") + "No windows move until you confirm."
+                    : mapped != null ? $"Runs “{mapped}” locally. Check the preview and choose Run."
                     : spoken ? "Check what Windows heard before choosing Run."
                     : suggested ? "Edit the command to discard this suggestion and start again."
                     : command != null ? "This command runs locally. No need to ask IntelligenceX."
@@ -109,8 +113,8 @@ public sealed partial class MainWindow {
                         DesktopCommandKind.CheckTaskbar => "Check the last active window against your Windows taskbar settings.",
                         DesktopCommandKind.Remember => "Replace the saved layout for these displays.",
                         DesktopCommandKind.Preview => "Show matching windows without moving them.",
-                        DesktopCommandKind.Restore => "Review window moves before restoring.",
-                        DesktopCommandKind.Undo => "Review the last restore before undoing it.",
+                        DesktopCommandKind.Restore => "See which windows would return to their saved positions.",
+                        DesktopCommandKind.Undo => "See which windows would return to their positions before the last restore.",
                         DesktopCommandKind.Detect => "Refresh the monitor map.",
                         DesktopCommandKind.Identify => "Show display numbers briefly.",
                         DesktopCommandKind.PauseHotkeys => "Disable hotkeys in the current profile.",
@@ -135,7 +139,7 @@ public sealed partial class MainWindow {
                 dialog.IsPrimaryButtonEnabled = false;
                 dialog.PrimaryButtonText = "";
                 dialog.DefaultButton = ContentDialogButton.None;
-                dialog.CloseButtonText = "Close commands";
+                dialog.CloseButtonText = "Exit commands";
                 command = null;
                 dialog.Content = CommandEditor(custom, input.Text, (saved, selection) => {
                     custom = saved;
@@ -164,12 +168,13 @@ public sealed partial class MainWindow {
                 dialog.IsPrimaryButtonEnabled = false;
                 ask.IsEnabled = manage.IsEnabled = false;
                 input.IsReadOnly = true;
+                input.Opacity = 0.5;
                 listen.Content = "Stop listening";
                 heading.Text = "Listening locally";
                 preview.Text = "Say one command. You can review it before running.";
                 note.Text = "Audio stays on this PC.";
                 busy.Visibility = Visibility.Visible;
-                busy.IsIndeterminate = true;
+                busy.IsActive = true;
                 voiceHelp.Text = "Speak now or choose Stop listening.";
                 ask.Visibility = Visibility.Collapsed;
                 string? error = null;
@@ -190,9 +195,10 @@ public sealed partial class MainWindow {
                     if (!token.IsCancellationRequested && !_exitRequested) {
                         waiting = false;
                         input.IsReadOnly = false;
+                        input.Opacity = 1;
                         listen.Content = "Listen once";
                         manage.IsEnabled = !warning.IsOpen;
-                        busy.IsIndeterminate = false;
+                        busy.IsActive = false;
                         busy.Visibility = Visibility.Collapsed;
                         UpdatePreview();
                         voiceHelp.Text = error ?? guidance;
@@ -211,7 +217,7 @@ public sealed partial class MainWindow {
                 note.Text = "Only the command you entered is sent with the command vocabulary.";
                 examples.Visibility = Visibility.Collapsed;
                 busy.Visibility = Visibility.Visible;
-                busy.IsIndeterminate = true;
+                busy.IsActive = true;
                 preview.Text = "Waiting for a suggestion. Cancel stops the request.";
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 try {
@@ -234,7 +240,7 @@ public sealed partial class MainWindow {
                         listen.IsEnabled = true;
                         manage.IsEnabled = !warning.IsOpen;
                         input.IsReadOnly = false;
-                        busy.IsIndeterminate = false;
+                        busy.IsActive = false;
                         busy.Visibility = Visibility.Collapsed;
                     }
                 }
