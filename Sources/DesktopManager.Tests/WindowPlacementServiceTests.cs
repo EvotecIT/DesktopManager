@@ -48,6 +48,18 @@ public class WindowPlacementServiceTests {
     }
 
     [TestMethod]
+    public void ResolveCornerMonitor_StaggeredRows_UsesLowestEdgeRegardlessOfRowStart() {
+        Monitor wide = CreateMonitor(0, 0, 0, 3840, 2160);
+        Monitor middle = CreateMonitor(1, 3840, 1400, 4920, 3320);
+        Monitor bridge = CreateMonitor(2, 4920, 1500, 6840, 2580);
+        Monitor lowest = CreateMonitor(3, 6840, 2000, 7920, 3920);
+        Monitor[] displays = { middle, lowest, wide, bridge };
+
+        Assert.AreSame(lowest, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.BottomRight));
+        Assert.AreSame(wide, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.TopLeft));
+    }
+
+    [TestMethod]
     public void ResolveCornerMonitor_SingleAndAlignedDisplays_UseEndsOfRow() {
         Monitor left = CreateMonitor(5, -1200, 0, 0, 900);
         Monitor right = CreateMonitor(2, 0, 0, 1200, 900);
