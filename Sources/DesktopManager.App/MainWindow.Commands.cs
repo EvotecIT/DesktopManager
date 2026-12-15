@@ -95,6 +95,7 @@ public sealed partial class MainWindow {
             }
             var main = dialog.Content;
             string? transcript = null;
+            string[]? proposal = null;
             void UpdatePreview(string[]? proposed = null) {
                 var suggestion = proposed is { Length: 1 } ? LocalDesktopCommand.Parse(proposed[0]) : null;
                 bool spoken = transcript != null && transcript == input.Text;
@@ -104,6 +105,7 @@ public sealed partial class MainWindow {
                 } else {
                     dialog.PrimaryButtonStyle = (Style)Shell.Resources["ConfirmAction"];
                 }
+                proposal = proposed;
                 previewInput = input.Text;
                 destination = null;
                 labels = proposed ?? custom.Steps(input.Text);
@@ -136,7 +138,7 @@ public sealed partial class MainWindow {
                     }
                     return;
                 }
-                var mapped = custom.Lookup(input.Text);
+                var mapped = proposed == null ? custom.Lookup(input.Text) : null;
                 command = suggestion ?? LocalDesktopCommand.Parse(mapped ?? input.Text);
                 ask.IsEnabled = input.Text.Length <= 256 && command == null && !input.Text.Contains('|') && !string.IsNullOrWhiteSpace(input.Text) && !input.Text.Any(char.IsControl);
                 bool suggested = suggestion != null;
@@ -190,7 +192,7 @@ public sealed partial class MainWindow {
                         input.Text = selection;
                         transcript = null;
                     }
-                    UpdatePreview();
+                    UpdatePreview(selection == null && input.Text == previewInput ? proposal : null);
                     input.Focus(FocusState.Programmatic);
                 });
             };
@@ -202,7 +204,7 @@ public sealed partial class MainWindow {
                 dialog.Content = main;
                 dialog.Title = "Desktop commands";
                 dialog.CloseButtonText = "Cancel";
-                UpdatePreview();
+                UpdatePreview(input.Text == previewInput ? proposal : null);
                 input.Focus(FocusState.Programmatic);
             };
             listen.Click += async (_, _) => {

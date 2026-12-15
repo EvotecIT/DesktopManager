@@ -68,17 +68,29 @@ public sealed partial class MainWindow {
             options.Items.Add(launch);
             var arrange = new MenuFlyoutSubItem { Text = "Place existing window" };
             options.Items.Add(arrange);
-            options.Opening += (_, _) => {
+            CancellationTokenSource? discovery = null;
+            options.Closed += (_, _) => discovery?.Cancel();
+            options.Opening += async (_, _) => {
+                discovery?.Cancel();
+                using var pending = new CancellationTokenSource();
+                discovery = pending;
                 arrange.Items.Clear();
+                arrange.Items.Add(new MenuFlyoutItem { Text = "Checking windows…", IsEnabled = false });
                 try {
-                    var windows = WorkflowWindow.Read();
+                    var windows = await WorkflowWindow.ReadAsync(pending.Token);
+                    if (pending.IsCancellationRequested) { return; }
+                    arrange.Items.Clear();
                     foreach (string name in windows.Select(w => w.Identity.ProcessName).Where(DesktopWorkflow.IsProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Order()) {
                         var item = new MenuFlyoutItem { Text = name };
                         item.Click += (_, _) => action.Text = $"place {name} monitor 1 center";
                         arrange.Items.Add(item);
                     }
                 } catch (Exception) {
-                    // Failure to list current windows still permits typing a process name.
+                    if (pending.IsCancellationRequested) { return; }
+                    arrange.Items.Clear();
+                    arrange.Items.Add(new MenuFlyoutItem { Text = "Could not check windows", IsEnabled = false });
+                } finally {
+                    if (discovery == pending) { discovery = null; }
                 }
                 if (arrange.Items.Count == 0) {
                     arrange.Items.Add(new MenuFlyoutItem { Text = "No eligible windows", IsEnabled = false });

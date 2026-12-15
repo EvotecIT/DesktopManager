@@ -187,13 +187,18 @@ public sealed partial class MainWindow {
         return window;
     }
 
-    private bool Place(string position, DisplayTile? selection, WindowInfo? expected = null, bool named = false) {
+    private bool Place(string position, DisplayTile? selection, WindowInfo? expected = null, bool named = false,
+        WindowPosition? identity = null) {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try {
             var tile = CurrentDisplay(DisplayTile.Read(_monitors), selection);
             var window = PlacementWindow(selection, tile, expected, named);
             var area = UseWorkArea.IsOn ? tile.Item.Monitor.WorkingArea : tile.Bounds;
             var request = GridPlacement.Create(position, window, area, tile.Item.Monitor.Index);
+            if (expected != null) {
+                var pinned = new WorkflowWindow(expected, identity ?? new WindowManager().GetWindowPosition(window));
+                request.VerifyTarget = pinned.VerifyPlacement;
+            }
             var result = new WindowPlacementService().Apply(request);
             AddLog($"{position} • {tile.Label} • {(result.Verified ? "Verified" : "Unverified")} • {clock.Elapsed.TotalMilliseconds:F1} ms");
             return result.Verified && result.ResolvedHandle == window.Handle && result.Window.Handle == window.Handle;

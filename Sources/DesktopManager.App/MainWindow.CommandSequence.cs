@@ -67,11 +67,16 @@ public sealed partial class MainWindow {
         int completed = 0;
         var outcomes = new List<string>();
         if (bindings != null) {
+            bool unlocked = false;
             try {
+                DisplayRecoverySession.RequireUnlocked();
+                unlocked = true;
                 VerifyTargets(bindings);
             } catch (Exception ex) {
                 AddLog($"Workflow unavailable. {ex.Message}", true);
-                outcomes.Add("A window, display or installation changed during review. Preview the workflow again.");
+                outcomes.Add(unlocked
+                    ? "A window, display or installation changed during review. Preview the workflow again."
+                    : "Return to the active Windows session, unlock it and review the workflow again.");
             }
         }
         bool targetChanged = false;
@@ -121,7 +126,7 @@ public sealed partial class MainWindow {
         bool done = completed == commands.Length;
         string status = $"{completed} of {commands.Length} steps completed";
         AddLog(status, !done);
-        if (!done) {
+        if (!done && ready) {
             outcomes.Add("A step was cancelled, unavailable or could not be verified. No further steps ran. Earlier changes remain.");
         }
         _commandsDialog = new ContentDialog {

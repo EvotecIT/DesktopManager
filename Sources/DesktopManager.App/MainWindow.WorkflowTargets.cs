@@ -1,7 +1,6 @@
 using DesktopManager.App.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using System.Diagnostics;
 
 namespace DesktopManager.App;
 
@@ -11,8 +10,17 @@ public sealed partial class MainWindow {
     private async Task<AppStep?[]?> ReviewTargets(LocalDesktopCommand[] commands, WindowInfo? target,
         DisplayTile? destination, IReadOnlyList<DisplayTile> displays) {
         var bindings = new AppStep?[commands.Length];
-        var windows = commands.Any(step => step.Kind is DesktopCommandKind.PlaceApp or DesktopCommandKind.Place)
-            ? WorkflowWindow.Read() : Array.Empty<WorkflowWindow>();
+        IReadOnlyList<WorkflowWindow> windows = [];
+        string? blocked = null;
+        if (commands.Any(step => step.Kind is DesktopCommandKind.PlaceApp or DesktopCommandKind.Place)) {
+            try {
+                windows = await WorkflowWindow.ReadAsync();
+            } catch (Exception ex) {
+                AddLog($"Workflow discovery failed. {ex.Message}", true);
+                blocked = "Could not finish checking open windows. Review the workflow again.";
+            }
+            if (_exitRequested) { return null; }
+        }
         var body = new StackPanel { Spacing = 12 };
         TextBlock Text(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         body.Children.Add(Text(commands.Count(step => step.Kind is DesktopCommandKind.Place or DesktopCommandKind.PlaceApp) > 1
@@ -25,7 +33,6 @@ public sealed partial class MainWindow {
         };
         StyleConfirmation(dialog);
         var warning = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning };
-        string? blocked = null;
         void Validate() {
             var selected = new HashSet<nint>();
             string? problem = blocked;
@@ -83,7 +90,7 @@ public sealed partial class MainWindow {
                 }
                 if (matches.Length == 0 || (active && initial < 0)) {
                     row.Children.Add(Text("No matching window."));
-                    blocked = active ? "The active window changed. Review the plan again."
+                    blocked ??= active ? "The active window changed. Review the plan again."
                         : $"Open a window for {command.Application} and review the plan again.";
                 } else if (matches.Length == 1) {
                     row.Children.Add(Text(Label(matches[0], 1)));
@@ -126,7 +133,6 @@ public sealed partial class MainWindow {
 
     // Reject changes made during review before starting even an unrelated first step.
     private void VerifyTargets(AppStep?[] bindings) {
-        DisplayRecoverySession.RequireUnlocked();
         var displays = DisplayTile.Read(_monitors);
         foreach (var binding in bindings) {
             binding?.Launch?.Verify();
@@ -144,7 +150,7 @@ public sealed partial class MainWindow {
         if (binding.Display != null) { WorkflowDisplay(DisplayTile.Read(_monitors), binding.Display); }
         if (binding.Existing is { } selected) {
             selected.Verify();
-            return Place(command.Position!, binding.Display, selected.Window, named: true);
+            return Place(command.Position!, binding.Display, selected.Window, named: true, identity: selected.Identity);
         }
         var app = binding.Launch!;
         var progress = new ContentDialog {
@@ -152,39 +158,19 @@ public sealed partial class MainWindow {
             Content = "Waiting for a window from the new process. Stopping leaves the app open.",
             CloseButtonText = "Stop", DefaultButton = ContentDialogButton.None
         };
-        bool stopped = false;
-        progress.Closing += (_, _) => stopped = true;
+        using var stop = new CancellationTokenSource();
+        progress.Closing += (_, _) => stop.Cancel();
         _commandsDialog = progress;
         var closing = progress.ShowAsync();
         try {
             using var child = app.Start();
-            int pid = child.Id;
-            var timer = Stopwatch.StartNew();
-            nint previous = 0;
-            TimeSpan firstSeen = default;
-            while (!stopped && !_exitRequested && timer.Elapsed < TimeSpan.FromSeconds(10)) {
-                await Task.Delay(150);
-                if (stopped || _exitRequested) { return false; }
-                if (child.HasExited) { break; }
-                var matches = _desktop.GetWindows(new WindowQueryOptions {
-                    ProcessId = pid, IncludeCloaked = false, IncludeEmptyTitles = false, IncludeOwned = false, IsVisible = true
-                });
-                if (matches.Count != 1 || matches[0].ProcessId != pid) { previous = 0; continue; }
-                var window = matches[0];
-                if (previous != window.Handle) {
-                    previous = window.Handle;
-                    firstSeen = timer.Elapsed;
-                    continue;
-                }
-                // Give short-lived splash windows time to yield to the main window.
-                if (timer.Elapsed - firstSeen < TimeSpan.FromMilliseconds(600)) { continue; }
-                if (child.HasExited) { break; }
-                DisplayRecoverySession.RequireUnlocked();
-                return binding.Display == null || Place(command.Position!, binding.Display, window, named: true);
-            }
+            var window = await WorkflowApplication.WaitForWindow(child, stop.Token);
+            return window != null && !stop.IsCancellationRequested && !_exitRequested &&
+                (binding.Display == null || Place(command.Position!, binding.Display, window, named: true));
+        } catch (OperationCanceledException) when (stop.IsCancellationRequested) {
             return false;
         } finally {
-            if (!stopped) { progress.Hide(); }
+            if (!stop.IsCancellationRequested) { progress.Hide(); }
             await closing;
             _commandsDialog = null;
         }

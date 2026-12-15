@@ -35,6 +35,45 @@ internal sealed record WorkflowApplication(string Key, string Name, string? Exec
         }
     }
 
+    internal static Task<WindowInfo?> SingleWindowAsync(int pid, Stopwatch elapsed, CancellationToken token) =>
+        Task.Run(() => {
+            var matches = new WindowManager().ObserveWindows(new WindowQueryOptions {
+                ProcessId = pid, IncludeCloaked = false, IncludeEmptyTitles = false, IncludeOwned = false, IsVisible = true
+            }, elapsed, 10000, token);
+            return matches.Count == 1 && matches[0].ProcessId == pid ? matches[0] : null;
+        }, token).WaitAsync(TimeSpan.FromMilliseconds(Math.Max(0, 10000 - elapsed.ElapsedMilliseconds)), token);
+
+    internal static async Task<WindowInfo?> WaitForWindow(Process child, CancellationToken token) {
+        int pid = child.Id;
+        var timer = Stopwatch.StartNew();
+        nint previous = 0;
+        TimeSpan firstSeen = default;
+        while (timer.ElapsedMilliseconds < 10000) {
+            await Task.Delay((int)Math.Clamp(10000 - timer.ElapsedMilliseconds, 1, 150), token);
+            if (child.HasExited) { break; }
+            WindowInfo? window;
+            try {
+                window = await SingleWindowAsync(pid, timer, token);
+            } catch (TimeoutException) {
+                break;
+            }
+            token.ThrowIfCancellationRequested();
+            if (timer.ElapsedMilliseconds >= 10000) { break; }
+            if (window == null) { previous = 0; continue; }
+            if (previous != window.Handle) {
+                previous = window.Handle;
+                firstSeen = timer.Elapsed;
+                continue;
+            }
+            // Give short-lived splash windows time to yield to the main window.
+            if (timer.Elapsed - firstSeen < TimeSpan.FromMilliseconds(600)) { continue; }
+            if (child.HasExited) { break; }
+            DisplayRecoverySession.RequireUnlocked();
+            return window;
+        }
+        return null;
+    }
+
     internal Process Start() {
         Verify();
         DisplayRecoverySession.RequireUnlocked();
@@ -45,12 +84,21 @@ internal sealed record WorkflowApplication(string Key, string Name, string? Exec
 }
 
 internal sealed record WorkflowWindow(WindowInfo Window, WindowPosition Identity) {
-    internal static IReadOnlyList<WorkflowWindow> Read() {
+    internal static async Task<IReadOnlyList<WorkflowWindow>> ReadAsync(CancellationToken token = default) {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        var elapsed = Stopwatch.StartNew();
+        var budget = limit.Token;
+        return await Task.Run(() => Read(elapsed, budget), budget).WaitAsync(budget);
+    }
+
+    private static IReadOnlyList<WorkflowWindow> Read(Stopwatch elapsed, CancellationToken token) {
         var manager = new WindowManager();
         var result = new List<WorkflowWindow>();
-        foreach (var window in manager.GetWindows(new WindowQueryOptions {
+        foreach (var window in manager.ObserveWindows(new WindowQueryOptions {
             IncludeCloaked = false, IncludeOwned = false, IncludeEmptyTitles = false, IsVisible = true
-        })) {
+        }, elapsed, 10000, token)) {
+            token.ThrowIfCancellationRequested();
             if (window.ProcessId == Environment.ProcessId) { continue; }
             try {
                 var identity = manager.GetWindowPosition(window);
@@ -63,6 +111,14 @@ internal sealed record WorkflowWindow(WindowInfo Window, WindowPosition Identity
             }
         }
         return result;
+    }
+
+    internal void VerifyPlacement(WindowInfo current) {
+        if (current.Handle != Window.Handle || current.ThreadId != Window.ThreadId || current.ProcessId != Window.ProcessId ||
+            current.Title != Window.Title || !current.IsVisible || current.IsOwned || current.IsCloaked) {
+            throw new InvalidOperationException("The selected window changed during placement.");
+        }
+        Verify();
     }
 
     internal void Verify() => new WorkspaceWindowApi().VerifyIdentity(Identity);
