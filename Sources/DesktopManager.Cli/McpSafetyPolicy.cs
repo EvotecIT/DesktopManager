@@ -140,6 +140,15 @@ internal sealed class McpSafetyPolicy {
             }
         }
 
+        if (name == "click_window_point" && McpCatalog.IsObservedClick(arguments)) {
+            if (McpCatalog.IsNonPhysicalObservedClick(arguments)) {
+                return McpToolSafetyDecision.Allow();
+            }
+            if (!DryRun && !AllowForegroundInput) {
+                return McpToolSafetyDecision.Deny("Guarded physical clicks require --allow-foreground-input and --allow-mutations.");
+            }
+        }
+
         bool requestsForegroundInput = McpCatalog.RequestsForegroundInputFallback(name, arguments);
         if (requestsForegroundInput && !AllowForegroundInput && !DryRun) {
             return McpToolSafetyDecision.Deny("This MCP server blocks focused foreground input fallback. Restart with --allow-foreground-input to permit this request.");
@@ -167,6 +176,11 @@ internal sealed class McpSafetyPolicy {
 
         return McpToolSafetyDecision.Allow();
     }
+
+    internal bool AllowsObservedProcess(string name) =>
+        !HasProcessFilters || (!string.IsNullOrWhiteSpace(name) &&
+            !MatchesAnyPattern(name, DeniedProcessPatterns) &&
+            (AllowedProcessPatterns.Count == 0 || MatchesAnyPattern(name, AllowedProcessPatterns)));
 
     private string BuildProcessScopeInstructions() {
         if (!HasProcessFilters) {

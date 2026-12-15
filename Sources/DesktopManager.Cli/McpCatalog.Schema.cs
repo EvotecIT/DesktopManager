@@ -176,8 +176,33 @@ internal static partial class McpCatalog {
         return properties;
     }
 
-    private static object CallClickWindowPoint(JsonElement arguments) {
+    internal static bool IsObservedClick(JsonElement arguments) =>
+        TryReadProperty(arguments, "observationId", out _) || TryReadProperty(arguments, "mode", out _);
+
+    internal static bool IsNonPhysicalObservedClick(JsonElement arguments) =>
+        ReadOptionalString(arguments, "mode")?.ToLowerInvariant() is null or "preview" or "background";
+
+    private static object CallClickWindowPoint(JsonElement arguments, DesktopClickSession? clickSession) {
         WindowSelectionCriteria criteria = ReadWindowCriteria(arguments, true);
+        // Reject unknown/duplicate keys before choosing between guarded and legacy input.
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (arguments.ValueKind == JsonValueKind.Object) {
+            foreach (JsonProperty property in arguments.EnumerateObject()) {
+                if (!seen.Add(property.Name) || (!ClickProperties.ContainsKey(property.Name) &&
+                    property.Name is not ("includeHidden" or "excludeCloaked" or "excludeOwned" or "includeEmpty"))) {
+                    throw new CommandLineException($"Unknown or repeated click property '{property.Name}'.");
+                }
+            }
+        }
+        if (IsObservedClick(arguments)) {
+            return DesktopOperations.ClickObservedPoint(criteria, ReadOptionalString(arguments, "observationId"), null,
+                ReadInt(arguments, "x"), ReadInt(arguments, "y"), ReadOptionalString(arguments, "button"),
+                ReadOptionalString(arguments, "mode"),
+                TryReadProperty(arguments, "targetName", out _) || TryReadProperty(arguments, "visualBaselineName", out _) ||
+                TryReadProperty(arguments, "ocrText", out _) || TryReadProperty(arguments, "xRatio", out _) ||
+                TryReadProperty(arguments, "yRatio", out _) || ReadBool(arguments, "activate") ||
+                ReadBool(arguments, "clientArea") || ReadMutationArtifactOptions(arguments) != null, clickSession);
+        }
         string? visualBaselineName = ReadOptionalString(arguments, "visualBaselineName");
         if (!string.IsNullOrWhiteSpace(visualBaselineName)) {
             return DesktopOperations.ClickWindowVisualBaseline(

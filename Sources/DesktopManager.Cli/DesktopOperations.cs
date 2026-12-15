@@ -2612,6 +2612,10 @@ internal static partial class DesktopOperations {
     private static ScreenshotResult SaveScreenshot(DesktopCapture capture, string prefix, string? outputPath) {
         string path = DesktopStateStore.ResolveCapturePath(prefix, outputPath);
         capture.Save(path);
+        return DescribeScreenshot(capture, path);
+    }
+
+    private static ScreenshotResult DescribeScreenshot(DesktopCapture capture, string path) {
         return new ScreenshotResult {
             CaptureBackend = capture.CaptureBackend?.ToString(),
             CaptureFallbackReason = capture.CaptureFallbackReason,

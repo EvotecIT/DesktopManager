@@ -188,6 +188,8 @@ Window commands:
   desktopmanager window active-matches [selector] [--json]
   desktopmanager window move [selector] [--monitor <index>] [--x <value>] [--y <value>] [--width <value>] [--height <value>] [--activate] [--capture-before] [--capture-after] [--artifact-directory <path>] [--verify] [--verify-tolerance-px <value>] [--all] [--json]
   desktopmanager window place [selector] --placement <restore|maximize|left-half|right-half|exact-rectangle> [--monitor <index> | --monitor-target <current|top-left|top-right|bottom-left|bottom-right>] [--x <value>] [--y <value>] [--width <value>] [--height <value>] [--capture-before] [--capture-after] [--artifact-directory <path>] [--verify] [--verify-tolerance-px <value>] [--all] [--json]
+  desktopmanager window click [selector] --observation-file <path> --observation-id <id> --x <px> --y <px> [--mode preview|background|foreground] [--button left|right] [--json]
+  Guarded clicks default to preview. Physical input requires foreground mode and an already foreground window.
   desktopmanager window click [selector] ((--x <value> --y <value> | --x-ratio <value> --y-ratio <value>) | --target <name> | --visual-baseline <name> | --ocr-text <text>) [--button <left|right>] [--activate] [--client-area] [--ocr-target <name>] [--ocr-contains] [--ocr-language <tag>] [--baseline-max-average-difference <value>] [--baseline-difference-threshold <value>] [--baseline-scan-step <value>] [--capture-before] [--capture-after] [--artifact-directory <path>] [--verify] [--verify-tolerance-px <value>] [--all] [--json]
   desktopmanager window drag [selector] (((--start-x <value> --start-y <value>) | (--start-x-ratio <value> --start-y-ratio <value>)) ((--end-x <value> --end-y <value>) | (--end-x-ratio <value> --end-y-ratio <value>)) | (--start-target <name> --end-target <name>) | (--start-visual-baseline <name> --end-visual-baseline <name>) | (--start-ocr-text <text> --end-ocr-text <text>)) [--button <left|right>] [--step-delay-ms <value>] [--activate] [--client-area] [--start-ocr-target <name>] [--end-ocr-target <name>] [--ocr-contains] [--ocr-language <tag>] [--baseline-max-average-difference <value>] [--baseline-difference-threshold <value>] [--baseline-scan-step <value>] [--capture-before] [--capture-after] [--artifact-directory <path>] [--verify] [--verify-tolerance-px <value>] [--all] [--json]
   desktopmanager window scroll [selector] ((--x <value> --y <value> | --x-ratio <value> --y-ratio <value>) | --target <name> | --visual-baseline <name> | --ocr-text <text>) --delta <value> [--activate] [--client-area] [--ocr-target <name>] [--ocr-contains] [--ocr-language <tag>] [--baseline-max-average-difference <value>] [--baseline-difference-threshold <value>] [--baseline-scan-step <value>] [--capture-before] [--capture-after] [--artifact-directory <path>] [--verify] [--verify-tolerance-px <value>] [--all] [--json]
@@ -629,7 +631,7 @@ Examples:
         return """
 Screenshot commands:
   desktopmanager screenshot desktop [--monitor <index>] [--device-id <value>] [--device-name <value>] [--left <value> --top <value> --width <value> --height <value>] [--output <path>] [--json]
-  desktopmanager screenshot window [selector] [--target <name>] [--active] [--output <path>] [--json]
+  desktopmanager screenshot window [selector] [--target <name> | --observation-file <new path>] [--active] [--output <path>] [--json]
   desktopmanager screenshot target <name> [selector] [--active] [--output <path>] [--json]
 
 Examples:

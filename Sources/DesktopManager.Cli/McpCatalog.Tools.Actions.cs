@@ -3,6 +3,34 @@ using System.Collections.Generic;
 namespace DesktopManager.Cli;
 
 internal static partial class McpCatalog {
+    private static readonly Dictionary<string, object> ClickProperties = AddMutationArtifactProperties(new Dictionary<string, object> {
+        ["observationId"] = CreateStringSchema("Reference from screenshot_window with observe=true. Expires after 30 seconds."),
+        ["mode"] = CreateStringSchema("Guarded mode: preview (default), foreground (explicit physical click), or background (refuse physical input)."),
+        ["windowTitle"] = CreateStringSchema("Window title filter."),
+        ["processName"] = CreateStringSchema("Process name filter."),
+        ["className"] = CreateStringSchema("Window class filter."),
+        ["processId"] = CreateIntegerSchema("Process identifier."),
+        ["handle"] = CreateStringSchema("Window handle in decimal or hexadecimal format."),
+        ["activeWindow"] = CreateBooleanSchema("Target only the current foreground window."),
+        ["targetName"] = CreateStringSchema("Saved reusable target name."),
+        ["visualBaselineName"] = CreateStringSchema("Saved visual baseline name used as a reusable anchor."),
+        ["ocrText"] = CreateStringSchema("Visible text to resolve through Windows OCR before clicking."),
+        ["ocrTargetName"] = CreateStringSchema("Optional saved target name that narrows the OCR search region."),
+        ["ocrContains"] = CreateBooleanSchema("Treat the OCR text query as a substring instead of requiring an exact match."),
+        ["ocrLanguageTag"] = CreateStringSchema("Optional OCR language tag such as en-US."),
+        ["x"] = CreateIntegerSchema("Horizontal coordinate relative to the window bounds."),
+        ["y"] = CreateIntegerSchema("Vertical coordinate relative to the window bounds."),
+        ["xRatio"] = CreateNumberSchema("Horizontal coordinate ratio from 0 to 1."),
+        ["yRatio"] = CreateNumberSchema("Vertical coordinate ratio from 0 to 1."),
+        ["button"] = CreateStringSchema("Mouse button: left or right."),
+        ["activate"] = CreateBooleanSchema("Activate the window before clicking."),
+        ["clientArea"] = CreateBooleanSchema("Interpret coordinates relative to the window client area."),
+        ["baselineMaxAverageDifference"] = CreateNumberSchema("Maximum sampled average difference allowed when resolving a saved visual baseline."),
+        ["baselineDifferenceThreshold"] = CreateIntegerSchema("Per-sample average channel difference that counts as a changed pixel while resolving a saved visual baseline."),
+        ["baselineScanStep"] = CreateIntegerSchema("Coarse scan step used while resolving a saved visual baseline."),
+        ["all"] = CreateBooleanSchema("Apply to all matching windows instead of the first match.")
+    });
+
     private static McpToolDefinition[] CreateWindowAndStorageTools() {
         return new McpToolDefinition[] {
             CreateTool("move_window", "Move Window", "Move and optionally resize a window by title, process, pid, class, or handle.", CreateObjectSchema(
@@ -38,32 +66,8 @@ internal static partial class McpCatalog {
                     ["height"] = CreateIntegerSchema("Exact rectangle height."),
                     ["all"] = CreateBooleanSchema("Apply to all matching windows instead of the first match.")
                 }), new[] { "placement" }), readOnly: false, destructive: false, idempotent: true),
-            CreateTool("click_window_point", "Click Window Point", "Click a point relative to a matching window.", CreateObjectSchema(
-                AddMutationArtifactProperties(new Dictionary<string, object> {
-                    ["windowTitle"] = CreateStringSchema("Window title filter."),
-                    ["processName"] = CreateStringSchema("Process name filter."),
-                    ["className"] = CreateStringSchema("Window class filter."),
-                    ["processId"] = CreateIntegerSchema("Process identifier."),
-                    ["handle"] = CreateStringSchema("Window handle in decimal or hexadecimal format."),
-                    ["activeWindow"] = CreateBooleanSchema("Target only the current foreground window."),
-                    ["targetName"] = CreateStringSchema("Saved reusable target name."),
-                    ["visualBaselineName"] = CreateStringSchema("Saved visual baseline name used as a reusable anchor."),
-                    ["ocrText"] = CreateStringSchema("Visible text to resolve through Windows OCR before clicking."),
-                    ["ocrTargetName"] = CreateStringSchema("Optional saved target name that narrows the OCR search region."),
-                    ["ocrContains"] = CreateBooleanSchema("Treat the OCR text query as a substring instead of requiring an exact match."),
-                    ["ocrLanguageTag"] = CreateStringSchema("Optional OCR language tag such as en-US."),
-                    ["x"] = CreateIntegerSchema("Horizontal coordinate relative to the window bounds."),
-                    ["y"] = CreateIntegerSchema("Vertical coordinate relative to the window bounds."),
-                    ["xRatio"] = CreateNumberSchema("Horizontal coordinate ratio from 0 to 1."),
-                    ["yRatio"] = CreateNumberSchema("Vertical coordinate ratio from 0 to 1."),
-                    ["button"] = CreateStringSchema("Mouse button: left or right."),
-                    ["activate"] = CreateBooleanSchema("Activate the window before clicking."),
-                    ["clientArea"] = CreateBooleanSchema("Interpret coordinates relative to the window client area."),
-                    ["baselineMaxAverageDifference"] = CreateNumberSchema("Maximum sampled average difference allowed when resolving a saved visual baseline."),
-                    ["baselineDifferenceThreshold"] = CreateIntegerSchema("Per-sample average channel difference that counts as a changed pixel while resolving a saved visual baseline."),
-                    ["baselineScanStep"] = CreateIntegerSchema("Coarse scan step used while resolving a saved visual baseline."),
-                    ["all"] = CreateBooleanSchema("Apply to all matching windows instead of the first match.")
-                })), readOnly: false, destructive: false, idempotent: false),
+            CreateTool("click_window_point", "Click Window Point", "Click a point relative to a matching window. With observationId use only full-window pixel x/y and a mode.", CreateObjectSchema(
+                ClickProperties), readOnly: false, destructive: false, idempotent: false),
             CreateTool("drag_window_points", "Drag Window Points", "Drag between two points relative to a matching window.", CreateObjectSchema(
                 AddMutationArtifactProperties(new Dictionary<string, object> {
                     ["windowTitle"] = CreateStringSchema("Window title filter."),
@@ -302,6 +306,7 @@ internal static partial class McpCatalog {
                     ["processId"] = CreateIntegerSchema("Process identifier."),
                     ["handle"] = CreateStringSchema("Window handle in decimal or hexadecimal format."),
                     ["activeWindow"] = CreateBooleanSchema("Target only the current foreground window."),
+                    ["observe"] = CreateBooleanSchema("Return a short-lived click observation for exactly one full window, without desktop fallback."),
                     ["targetName"] = CreateStringSchema("Optional named target area to capture within the window."),
                     ["outputPath"] = CreateStringSchema("Optional PNG output path.")
                 }), readOnly: false, destructive: false, idempotent: false),

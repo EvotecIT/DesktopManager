@@ -22,7 +22,7 @@ internal static class AtomicFileWriter {
     /// <summary>
     /// Writes a file without exposing a partially written destination file.
     /// </summary>
-    internal static void Write(string path, Action<Stream> write) {
+    internal static void Write(string path, Action<Stream> write, bool overwrite = true) {
         if (string.IsNullOrWhiteSpace(path)) {
             throw new ArgumentException("A destination path is required.", nameof(path));
         }
@@ -46,7 +46,11 @@ internal static class AtomicFileWriter {
                 stream.Flush(flushToDisk: true);
             }
 
-            ReplaceDestination(tempPath, fullPath);
+            if (overwrite) {
+                ReplaceDestination(tempPath, fullPath);
+            } else {
+                File.Move(tempPath, fullPath);
+            }
         } finally {
             if (File.Exists(tempPath)) {
                 File.Delete(tempPath);

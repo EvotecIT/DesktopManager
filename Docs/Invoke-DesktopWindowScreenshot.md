@@ -11,7 +11,7 @@ Takes a screenshot of a window or control.
 ## SYNTAX
 ### Window
 ```powershell
-Invoke-DesktopWindowScreenshot [-Window] <WindowInfo> [[-Path] <string>] [<CommonParameters>]
+Invoke-DesktopWindowScreenshot [-Window] <WindowInfo> [[-Path] <string>] [-Observe] [<CommonParameters>]
 ```
 
 ### Control
@@ -20,7 +20,7 @@ Invoke-DesktopWindowScreenshot [-Control] <WindowControlInfo> [[-Path] <string>]
 ```
 
 ## DESCRIPTION
-Returns a DesktopFrame when no path is specified. With a path, saves a PNG and returns the path.
+Returns a DesktopFrame by default or the PNG path when supplied. With Observe, returns a WindowClickObservation instead.
 
 Captures a screenshot of a window or control.
 
@@ -32,6 +32,14 @@ $wnd = Get-DesktopWindow -Name "*Notepad*" | Select-Object -First 1
 Invoke-DesktopWindowScreenshot -Window $wnd -Path "window.png"
 ```
 
+
+### EXAMPLE 2
+```powershell
+PS> $wnd = Get-DesktopWindow -Name "*Notepad*" | Select-Object -First 1
+$shot = Invoke-DesktopWindowScreenshot -Window $wnd -Path "review.png" -Observe
+```
+
+Record a short-lived observation of the specified window and save its image for inspection.
 
 ## PARAMETERS
 
@@ -46,6 +54,22 @@ Possible values:
 
 Required: True
 Position: 0
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Observe
+Return a full window observation valid for guarded clicks in this process for 30 seconds. Optionally save the PNG with Path.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: Window
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
 Default value: None
 Accept pipeline input: False
 Accept wildcard characters: False

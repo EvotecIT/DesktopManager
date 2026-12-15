@@ -10,6 +10,14 @@ namespace DesktopManager.PowerShell;
 /// <example>
 ///   <code>Invoke-DesktopWindowClick -Name "*Notepad*" -X 200 -Y 200</code>
 /// </example>
+/// <example>
+///   <summary>Preview a click against a recent window screenshot</summary>
+///   <prefix>PS&gt; </prefix>
+///   <code>$wnd = Get-DesktopWindow -Name "*Notepad*" | Select-Object -First 1
+/// $shot = Invoke-DesktopWindowScreenshot -Window $wnd -Observe
+/// Invoke-DesktopWindowClick -Name $wnd.Title -ObservationId $shot.ObservationId -X 120 -Y 80 -Mode Preview</code>
+///   <para>Check an outer-window screenshot point without sending input. Use Foreground only for an already active window.</para>
+/// </example>
 [Cmdlet(VerbsLifecycle.Invoke, "DesktopWindowClick", SupportsShouldProcess = true)]
 public sealed class CmdletInvokeDesktopWindowClick : PSCmdlet {
     /// <summary>
@@ -90,6 +98,15 @@ public sealed class CmdletInvokeDesktopWindowClick : PSCmdlet {
     [Parameter]
     public SwitchParameter PassThru { get; set; }
 
+    /// <para type="description">Require a current full-window screenshot from Invoke-DesktopWindowScreenshot -Observe. Use integer X and Y in screenshot pixels.</para>
+    [Parameter]
+    [ValidateNotNullOrEmpty]
+    public string ObservationId { get; set; }
+
+    /// <para type="description">Preview checks the point without input. Foreground permits a physical click. Background refuses physical input. Requires ObservationId.</para>
+    [Parameter]
+    public WindowClickMode Mode { get; set; } = WindowClickMode.Preview;
+
     /// <inheritdoc />
     protected override void BeginProcessing() {
         var automation = new DesktopAutomationService();
@@ -101,6 +118,17 @@ public sealed class CmdletInvokeDesktopWindowClick : PSCmdlet {
             IncludeOwned = true,
             IncludeEmptyTitles = ActiveWindow ? true : null
         };
+
+        if (MyInvocation.BoundParameters.ContainsKey(nameof(ObservationId)) || MyInvocation.BoundParameters.ContainsKey(nameof(Mode))) {
+            if (string.IsNullOrWhiteSpace(ObservationId) || !X.HasValue || !Y.HasValue || XRatio.HasValue || YRatio.HasValue ||
+                !string.IsNullOrEmpty(TargetName) || Activate || ClientArea || Verify) {
+                throw new ArgumentException("Supply ObservationId and full-window X and Y without other targets, activation, client area or verification.");
+            }
+            if (Mode != WindowClickMode.Foreground || ShouldProcess(ActiveWindow ? "active window" : Name, $"Click observed point {X},{Y}")) {
+                WriteObject(CmdletInvokeDesktopWindowScreenshot.ClickSession.Click(options, ObservationId, X.Value, Y.Value, Mode, Button));
+            }
+            return;
+        }
 
         string targetText = !string.IsNullOrWhiteSpace(TargetName)
             ? $"target '{TargetName}'"

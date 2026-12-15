@@ -114,6 +114,11 @@ public sealed partial class DesktopSessionService {
     /// </remarks>
     /// <exception cref="Win32Exception">Windows could not report the last input time.</exception>
     public static TimeSpan GetIdleTime() {
+        uint lastInput = GetLastInputTick();
+        return TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - lastInput));
+    }
+
+    internal static uint GetLastInputTick() {
         var info = new LastInputInfo {
             Size = (uint)Marshal.SizeOf<LastInputInfo>()
         };
@@ -121,8 +126,7 @@ public sealed partial class DesktopSessionService {
             throw new Win32Exception(Marshal.GetLastWin32Error());
         }
 
-        uint elapsed = unchecked((uint)Environment.TickCount) - info.Time;
-        return TimeSpan.FromMilliseconds(elapsed);
+        return info.Time;
     }
 
     [StructLayout(LayoutKind.Sequential)]

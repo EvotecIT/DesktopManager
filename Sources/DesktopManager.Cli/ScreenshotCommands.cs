@@ -29,6 +29,16 @@ internal static class ScreenshotCommands {
 
     private static int Window(CommandLineArguments arguments) {
         string? targetName = arguments.GetOption("target");
+        if (arguments.HasFlag("observation-file")) {
+            if (arguments.GetOptions("observation-file").Count != 1 || arguments.GetOption("observation-file") == "true") {
+                throw new CommandLineException("Supply one new path for --observation-file.");
+            }
+            if (!string.IsNullOrWhiteSpace(targetName) || arguments.HasFlag("all")) {
+                throw new CommandLineException("Observe a full window without --target or --all.");
+            }
+            return WriteScreenshotResult(arguments, DesktopOperations.ObserveWindow(CreateWindowCriteria(arguments),
+                arguments.GetOption("output"), arguments.GetRequiredOption("observation-file")));
+        }
         if (!string.IsNullOrWhiteSpace(targetName)) {
             ScreenshotResult targetResult = DesktopOperations.CaptureWindowTargetScreenshot(
                 CreateWindowCriteria(arguments),
@@ -64,6 +74,9 @@ internal static class ScreenshotCommands {
         writer.WriteLine($"screenshot: {result.Kind}");
         writer.WriteLine($"- Path: {result.Path}");
         writer.WriteLine($"- Size: {result.Width}x{result.Height}");
+        if (result.ObservationId != null) {
+            writer.WriteLine($"- Observation: {result.ObservationId} (valid for 30 seconds)");
+        }
         if (result.Window != null) {
             writer.WriteLine($"- Window: {result.Window.Title}");
         }
