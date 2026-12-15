@@ -38,8 +38,8 @@ public static class DesktopWorkflow {
                 LocalDesktopCommand.ParseSuggestion(action) == null) {
                 throw new ArgumentException("Unsupported suggestion.");
             }
-            if (steps.Length > 1 && command.Kind is DesktopCommandKind.Remember or DesktopCommandKind.CheckTaskbar) {
-                throw new ArgumentException("Save Remember layout and Check taskbar as separate shortcuts.");
+            if (steps.Length > 1 && command.Kind is DesktopCommandKind.Remember or DesktopCommandKind.CheckTaskbar or DesktopCommandKind.BackToWork) {
+                throw new ArgumentException("Save Remember layout, Back to work and Check taskbar as separate shortcuts.");
             }
             if (command.Kind == DesktopCommandKind.Place) {
                 if (placement) { throw new ArgumentException("Use one placement for the last active window. Choose an app for other placements."); }

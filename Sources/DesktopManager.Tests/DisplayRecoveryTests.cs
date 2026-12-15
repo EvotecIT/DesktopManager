@@ -8,6 +8,39 @@ namespace DesktopManager.Tests;
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.10240.0")]
 public sealed class DisplayRecoveryTests {
     [TestMethod]
+    public void BackToWorkKeepsExistingShortcutsAndRequiresAStandaloneLocalReview() {
+        var saved = CustomCommands.Parse("""{"Back to work":["detect displays","restore displays"]}""");
+        CollectionAssert.AreEqual(new[] { "detect displays", "restore displays" }, saved.Steps("back to work"));
+        Assert.AreEqual(1, saved.VoicePhrases().Count(p => p.ToLowerInvariant() == "back to work"));
+        Assert.AreEqual(DesktopCommandKind.BackToWork, LocalDesktopCommand.Parse("Back  to work")!.Kind);
+        Assert.IsNull(DesktopWorkflow.Parse("back to work", true));
+        Assert.IsNull(DesktopWorkflow.Parse("back to work | launch paint", false));
+        CollectionAssert.Contains(new CustomCommands().VoicePhrases(), "back to work");
+    }
+
+    [TestMethod]
+    public void MissingEditorOffersOneLaunchWithTwoSavedPositionsUntilAnInstanceMatches() {
+        var full = Full();
+        var left = Window(1, -1400);
+        var right = Window(2, 6050);
+        left.ProcessName = "Code";
+        right.ProcessName = "code";
+        var layout = new WindowLayout { DisplayLayoutKey = full.Key, Windows = [left, right, Window(3, 10)] };
+        var missing = DisplayRecoveryPlan.Create(layout, [], full, null, null, false);
+        var app = WorkspaceAppRecovery.Candidates(missing, full).Single();
+        Assert.AreEqual("vscode", app.Key);
+        CollectionAssert.AreEquivalent(new[] { left, right }, app.Positions.ToArray());
+        var partial = DisplayRecoveryPlan.Create(layout, [left], full, null, null, false);
+        Assert.AreEqual(0, WorkspaceAppRecovery.Candidates(partial, full).Count);
+        var opened = Window(4, 10);
+        opened.ProcessName = "Code";
+        Assert.IsTrue(WorkspaceAppRecovery.MatchesLaunch(right, opened, 99));
+        Assert.IsFalse(WorkspaceAppRecovery.MatchesLaunch(right, opened, 123));
+        opened.ClassName = "Splash";
+        Assert.IsFalse(WorkspaceAppRecovery.MatchesLaunch(right, opened, 99));
+    }
+
+    [TestMethod]
     public void WorkflowPreservesNamedTargetsAndLegacyShortcutMeanings() {
         var steps = DesktopWorkflow.Parse("place Code monitor 3 left | place code monitor 3 right | launch Edge monitor 5 maximize", true);
         Assert.IsNotNull(steps);

@@ -59,9 +59,9 @@ public sealed class CustomCommands {
             throw new ArgumentException("Use letters, numbers and spaces with at least one letter.");
         }
         phrase = Normalize(phrase);
-        // Before app actions, names like "launch paint" were valid shortcuts. Keep their saved meaning.
+        // Keep existing names that became built-ins after the shortcut was saved.
         var reserved = LocalDesktopCommand.Parse(phrase);
-        if ((reserved != null && (!keepExistingName || reserved.Application == null)) || _entries.ContainsKey(phrase)) {
+        if ((reserved != null && (!keepExistingName || (reserved.Application == null && reserved.Kind != DesktopCommandKind.BackToWork))) || _entries.ContainsKey(phrase)) {
             throw new ArgumentException("That phrase is already in use. Choose a different name.");
         }
         var steps = DesktopWorkflow.Validate(actions, false);
@@ -109,6 +109,7 @@ public sealed class CustomCommands {
                 phrases.Add($"monitor {number} {position.ToLowerInvariant()}");
             }
         }
+        if (!_entries.ContainsKey("back to work")) { phrases.Add("back to work"); }
         phrases.AddRange(Phrases);
         return phrases.ToArray();
     }

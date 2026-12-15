@@ -224,7 +224,7 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
 
     private void SetBusy(bool value) {
         _busy = value;
-        RemainingDisplay.IsEnabled = RememberButton.IsEnabled = DisplayRestoreButton.IsEnabled = DisplayPreviewButton.IsEnabled = !value;
+        BackToWorkButton.IsEnabled = RemainingDisplay.IsEnabled = RememberButton.IsEnabled = DisplayRestoreButton.IsEnabled = DisplayPreviewButton.IsEnabled = !value;
         DisplayUndoButton.IsEnabled = !value && _session.CanUndo;
         DisplayStopButton.IsEnabled = value && _restore != null;
         CaptureButton.IsEnabled = PreviewButton.IsEnabled = RestoreButton.IsEnabled = InspectDesktopsButton.IsEnabled = !value;

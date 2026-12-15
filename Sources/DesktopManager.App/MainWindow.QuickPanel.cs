@@ -236,7 +236,13 @@ public sealed partial class MainWindow {
             HorizontalAlignment = HorizontalAlignment.Right });
         rules.Content = row;
         rules.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        Add(rules, 4, 0);
+        var back = QuickButton("Back to work", "\uE80F", async () => {
+            Open("Workspace");
+            await WorkspacePanel.RunDisplayAction(DisplayAction.BackToWork);
+        }, 0x71BFFF);
+        Add(back, 4, 0);
+        Grid.SetColumnSpan(back, 2);
+        Add(rules, 5, 0);
         Grid.SetColumnSpan(rules, 2);
         body.Children.Add(actions);
         var recent = new Grid { Children = { new TextBlock { Text = "Recent", VerticalAlignment = VerticalAlignment.Center, FontSize = 13 } } };
