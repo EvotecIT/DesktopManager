@@ -20,7 +20,7 @@ public sealed partial class MainWindow {
         }
     }
 
-    private ScrollViewer CommandEditor(CustomCommands initial, string[] instructions, Action<CustomCommands, string?> done) {
+    private ScrollViewer CommandEditor(CustomCommands initial, string[] instructions, IReadOnlyList<int> displayNumbers, Action<CustomCommands, string?> done) {
         var saved = initial;
         var phrase = new TextBox { Header = "Your phrase", PlaceholderText = "Name this shortcut", MaxLength = 60 };
         var steps = new StackPanel { Spacing = 8 };
@@ -59,14 +59,15 @@ public sealed partial class MainWindow {
             };
             var options = new MenuFlyout();
             var launch = new MenuFlyoutSubItem { Text = "Launch app" };
-            foreach (string key in DesktopWorkflow.AppKeys) {
+            foreach (string key in DesktopWorkflow.AppKeys.Concat(App.Catalog.Apps.Select(app => app.Key))) {
                 var app = WorkflowApplication.Resolve(key);
-                var item = new MenuFlyoutItem { Text = app.Name, IsEnabled = app.Executable != null };
+                var label = key.StartsWith('@') ? $"{app.Name} · {key}" : app.Name;
+                var item = new MenuFlyoutItem { Text = label, IsEnabled = app.Executable != null };
                 item.Click += (_, _) => action.Text = $"launch {key}";
                 launch.Items.Add(item);
             }
             options.Items.Add(launch);
-            var arrange = new MenuFlyoutSubItem { Text = "Place existing window" };
+            var arrange = new MenuFlyoutSubItem { Text = "Place existing window", IsEnabled = displayNumbers.Count > 0 };
             options.Items.Add(arrange);
             CancellationTokenSource? discovery = null;
             options.Closed += (_, _) => discovery?.Cancel();
@@ -78,11 +79,11 @@ public sealed partial class MainWindow {
                 arrange.Items.Add(new MenuFlyoutItem { Text = "Checking windows…", IsEnabled = false });
                 try {
                     var windows = await WorkflowWindow.ReadAsync(pending.Token);
-                    if (pending.IsCancellationRequested) { return; }
+                    if (pending.IsCancellationRequested || displayNumbers.Count == 0) { return; }
                     arrange.Items.Clear();
                     foreach (string name in windows.Select(w => w.Identity.ProcessName).Where(DesktopWorkflow.IsProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Order()) {
                         var item = new MenuFlyoutItem { Text = name };
-                        item.Click += (_, _) => action.Text = $"place {name} monitor 1 center";
+                        item.Click += (_, _) => action.Text = $"place {name} monitor {displayNumbers[0]} center";
                         arrange.Items.Add(item);
                     }
                 } catch (Exception) {
@@ -97,7 +98,7 @@ public sealed partial class MainWindow {
                 }
             };
             var placements = new Dictionary<string, MenuFlyoutSubItem>();
-            foreach (var instructionText in new CustomCommands().VoicePhrases()) {
+            foreach (var instructionText in new CustomCommands().VoicePhrases(displayNumbers)) {
                 var option = new MenuFlyoutItem { Text = instructionText };
                 option.Click += (_, _) => action.Text = instructionText;
                 if (!instructionText.StartsWith("monitor ", StringComparison.Ordinal)) {

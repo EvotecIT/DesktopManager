@@ -5,6 +5,33 @@ assignments, window and application pins, Explorer folder paths and per-desktop
 wallpapers. Restoration reports missing, ambiguous and failed targets instead of
 guessing which window or desktop to use.
 
+## Named workspace profiles
+
+Open **Workspace → Manage → New profile**. Name the profile, arrange your windows
+and choose **Remember layout**. A profile can hold several display configurations.
+Two profiles can remember different layouts for exactly the same displays.
+
+The profile selector switches the active workspace and remembers it across restarts.
+Switching profiles leaves windows in place and clears the previous session's undo
+history. Save any pending recovery settings before switching. Remember the layout
+again to arm automatic reconnect for the active session.
+
+- **Duplicate profile** copies the layouts, action label and app rules. Automatic
+  recovery and capture start off in the copy.
+- **Rename profile** keeps its layouts. **Remove profile** switches to the original
+  profile and leaves the removed profile's files on disk. Keep the original profile
+  to access layouts saved before profiles were introduced.
+- **Export settings** lets you copy the profile name, action label, defaults and
+  app rules as JSON. **Import settings** creates a profile with a unique name.
+  Layouts, window titles, executable paths and automatic actions stay local.
+  Remember a layout and approve any additional apps on the destination computer.
+
+The original profile keeps its existing files. New profiles use separate folders
+under `Profiles` in the workspace directory. The profile list is in `profiles.json`.
+Hotkeys, saved phrases and the local app catalog are shared. New hotkey profiles
+use relative display corners and work areas. Previously saved shortcuts keep
+their chosen monitors and positions.
+
 ## When you turn some monitors off
 
 1. Arrange your windows with all displays on. Open **Workspace** and select the display
@@ -12,7 +39,7 @@ guessing which window or desktop to use.
    your displays can trigger recovery. Choosing a specific display limits automatic
    recovery to a session where only that display remained connected.
 2. Turn the monitors off and work as usual. If Windows reports one display, you can
-   remember a separate layout for it without replacing the five-display layout.
+   remember a separate layout for it without replacing the full layout.
 3. When the monitors return, wait for the display configuration to settle. Choose
    **Preview layout** to see saved and current positions. **Restore displays** asks
    before moving windows. The tray also has **Remember layout** and **Restore displays**.
@@ -40,10 +67,10 @@ manually. Locking, unlocking and monitor power are outside the recovery workflow
 
 ## Back to work
 
-After all five monitors return, open **Back to work** in the tray or **Workspace**.
+Once Windows detects the displays you want, open **Back to work** in the tray or **Workspace**.
 You can also type `back to work` in **Commands** (Ctrl+K) or use **Listen once**.
 The review uses the layout you remembered for the displays currently connected.
-If you see only one display, cancel and wait for Windows to detect the others.
+If any expected display is missing, cancel and wait for Windows to detect it.
 
 1. Check the display count and proposed moves. Windows already in place stay put.
 2. Missing apps default to **Leave closed**. To open one, choose its saved position
@@ -53,7 +80,7 @@ If you see only one display, cancel and wait for Windows to detect the others.
    selected apps one at a time. **Stop** cancels remaining actions. **Undo restore**
    reverses verified moves of existing windows. Apps you opened stay open.
 
-Only apps in the [launch list](#arrange-several-windows-and-launch-apps) are eligible.
+Missing apps need a [built-in launcher](#arrange-several-windows-and-launch-apps) or an approved [catalog entry](#app-catalog).
 An existing process in your session, even in the background, can prevent a launch.
 DesktopManager checks again before starting each app. It opens the app without
 passing a document, URL or arguments. The app controls whether it reopens previous work.
@@ -63,6 +90,37 @@ check the results before retrying. Later launches are skipped.
 Automatic reconnect only restores existing windows. App launches always need review.
 A previously saved **Back to work** shortcut keeps its original steps in Commands
 and voice. The tray and Workspace always open the built-in review.
+
+### Configure recovery
+
+In **Workspace → Configure recovery**, give the action a label for the tray and
+Workspace. The command `back to work` still opens the active profile's review.
+To use another typed or spoken name, save a phrase for that command in **My commands**.
+
+Choose whether to restore existing windows. For missing apps, **Ask during review**
+starts each choice at **Leave closed**. **Leave closed** omits the app from the
+choices. **Preselect if there’s one saved position** selects that position for
+review. You still confirm before any app opens.
+
+Use **Choose app** or type a process name without its `.exe` extension. Choose
+**Add rule**, adjust the settings for that app, then **Save changes**. **Remove rule**
+returns the app to the profile defaults. The existing-window setting also applies to
+automatic display reconnect. The separate **Restore displays** command still
+reviews all matching windows.
+
+### App catalog
+
+Open **Workspace → App catalog**. Choose a running app or a registered Windows
+App Paths entry, browse to a local executable, or paste its full path. Review the
+path and choose a short alias such as `editor`. Select **Approve app** only for
+an executable you trust. DesktopManager stores the approval in `applications.json`
+on this PC. Discovery alone grants no permission.
+
+Use `launch @editor` in Commands or a saved workflow. For missing windows the
+approved path takes precedence over a built-in launcher for the same app.
+Removing an entry invalidates its alias. Update any saved phrases that use it.
+A built-in launcher can still be available. IntelligenceX cannot propose a local
+alias. Only local executable files on fixed drives are supported.
 
 ## When the window is on the right display but the button is elsewhere
 
@@ -95,7 +153,7 @@ Open **Commands** from the tray or press **Ctrl+K** in the app. Preview the comm
 uses the last eligible external window. The preview shows its title and destination.
 
 - `move this window to monitor 3 top right` places it in the top-right quarter.
-- `display five` centers the window on display 5. `center` uses its current display.
+- `display two` centers the window on display 2. `center` uses its current display.
 - `check taskbar` opens the thumbnail check. Moving a window requires a separate click.
 - `identify displays`, `detect displays`, `pause hotkeys` and `resume hotkeys` use the
   same app operations as the corresponding controls.
@@ -121,7 +179,7 @@ windows. Missing displays, unavailable apps and duplicate targets block **Run wo
 The app checks the reviewed targets before starting and again before each move.
 If a window moved or closed, review the workflow again.
 
-Use **Actions → Launch app** for supported installations. The keys are `notepad`,
+Use **Actions → Launch app** for supported installations. The built-in keys are `notepad`,
 `calculator`, `paint`, `charmap`, `edge`, `chrome`, `firefox`, `vscode` and
 `visualstudio`. Check the local installation path shown before starting.
 A launch accepts no files, command-line options or URLs. To open and place a new
@@ -139,7 +197,7 @@ completed moves in place.
 ### Save a command and use voice
 
 Open **My commands** and type a phrase. Type a built-in command or select one with **Actions**. For example, save
-`Desk layout` for `restore displays` or `Signing desk` for `monitor five center`.
+`Desk layout` for `restore displays` or `Focus` for `center`.
 Select the saved phrase to preview it, or type the phrase in **Commands**. Use **Edit**
 to change a name or its steps, or **Remove** to forget a phrase.
 
@@ -169,8 +227,8 @@ meaning until renamed or removed. Saved names stay local.
 **Listen once** uses Windows PowerShell and the installed local Windows speech
 recognizer. Check microphone access and the recognizer language first. Speak a
 saved phrase or try `monitor three top right`, `center`, `identify displays`,
-`check taskbar` or `preview layout`. Say numbers one through five for placement.
-For other displays, save a phrase for a numbered placement.
+`check taskbar` or `preview layout`. The action picker and speech vocabulary use the
+current display map. You can also save a phrase for a numbered placement.
 
 The recognizer waits up to five seconds for speech. Choose **Stop listening** or
 close the dialog to cancel. Check the recognized words and the target, then choose

@@ -55,6 +55,12 @@ public sealed partial class MainWindow : Window {
             LastSettingsError.Text = $"Last automatic restore settings error   {error.Message}";
             LastSettingsError.Visibility = Visibility.Visible;
         };
+        WorkspacePanel.OwnerHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        WorkspacePanel.StyleEditor = dialog => {
+            StyleConfirmation(dialog);
+            dialog.Resources["CheckBoxCheckBackgroundFillChecked"] = Shell.Resources["AccentFillColorDefaultBrush"];
+            dialog.Resources["CheckBoxCheckGlyphForegroundChecked"] = Shell.Resources["TextOnAccentFillColorPrimaryBrush"];
+        };
         WorkspacePanel.StartRuntime();
     }
 

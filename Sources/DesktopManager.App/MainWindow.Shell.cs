@@ -130,7 +130,7 @@ public sealed partial class MainWindow {
     private void RefreshStatus() {
         HotkeyStatus.Text = !_profile.Enabled ? "Hotkeys paused" : _runtime.RegisteredCount > 0
             ? $"Hotkeys active • {_runtime.RegisteredCount}" : "No hotkeys registered";
-        ProfileStatus.Text = $"Profile   {_profile.ProfileName}";
+        ProfileStatus.Text = $"Hotkey profile   {_profile.ProfileName}";
     }
 
     private void ToggleSidebar(object sender, RoutedEventArgs args) => SetRail(!_compactRail);

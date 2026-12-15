@@ -236,10 +236,11 @@ public sealed partial class MainWindow {
             HorizontalAlignment = HorizontalAlignment.Right });
         rules.Content = row;
         rules.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        var back = QuickButton("Back to work", "\uE80F", async () => {
+        var back = QuickButton(WorkspacePanel.ActionName, "\uE80F", async () => {
             Open("Workspace");
             await WorkspacePanel.RunDisplayAction(DisplayAction.BackToWork);
         }, 0x71BFFF);
+        ToolTipService.SetToolTip(back, WorkspacePanel.ProfileHint);
         Add(back, 4, 0);
         Grid.SetColumnSpan(back, 2);
         Add(rules, 5, 0);

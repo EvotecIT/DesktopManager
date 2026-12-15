@@ -61,7 +61,10 @@ public sealed class CustomCommands {
         phrase = Normalize(phrase);
         // Keep existing names that became built-ins after the shortcut was saved.
         var reserved = LocalDesktopCommand.Parse(phrase);
-        if ((reserved != null && (!keepExistingName || (reserved.Application == null && reserved.Kind != DesktopCommandKind.BackToWork))) || _entries.ContainsKey(phrase)) {
+        bool legacyName = keepExistingName && reserved != null &&
+            (reserved.Application != null || reserved.Kind == DesktopCommandKind.BackToWork ||
+                (reserved.Display.HasValue && !phrase.Any(char.IsDigit)));
+        if ((reserved != null && !legacyName) || _entries.ContainsKey(phrase)) {
             throw new ArgumentException("That phrase is already in use. Choose a different name.");
         }
         var steps = DesktopWorkflow.Validate(actions, false);
@@ -97,16 +100,21 @@ public sealed class CustomCommands {
         return JsonSerializer.Serialize(items, CustomCommandsJson.Default.DictionaryStringJsonElement);
     }
 
-    /// <summary>Finite local speech grammar. Display numbers above five are available through saved phrases.</summary>
-    public string[] VoicePhrases() {
+    /// <summary>List portable commands and saved phrases without assuming connected displays.</summary>
+    public string[] VoicePhrases() => VoicePhrases([]);
+
+    /// <summary>Include numbered placements for the current display map.</summary>
+    public string[] VoicePhrases(IEnumerable<int> displays) {
+        var numbers = displays.Where(n => n is >= 1 and <= 128).Distinct().Select(LocalDesktopCommand.DisplayNumber).ToArray();
         var phrases = new List<string> {
             "detect displays", "identify displays", "pause hotkeys", "resume hotkeys", "remember layout",
             "preview layout", "restore displays", "undo restore", "check taskbar"
         };
         foreach (string position in LocalDesktopCommand.Placements) {
             phrases.Add(position.ToLowerInvariant());
-            foreach (string number in new[] { "one", "two", "three", "four", "five" }) {
-                phrases.Add($"monitor {number} {position.ToLowerInvariant()}");
+            foreach (string number in numbers) {
+                string phrase = $"monitor {number} {position.ToLowerInvariant()}";
+                if (!_entries.ContainsKey(phrase)) { phrases.Add(phrase); }
             }
         }
         if (!_entries.ContainsKey("back to work")) { phrases.Add("back to work"); }

@@ -9,31 +9,34 @@ namespace DesktopManager.App;
 public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
     private readonly WorkspaceRecoveryService _service = new();
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly string _snapshotPath = WorkspaceRecoverySettings.GetSnapshotPath(App.WorkspaceDirectory);
+    private string _snapshotPath => WorkspaceRecoverySettings.GetSnapshotPath(ProfileRoot);
     private WorkspaceRecoverySettings _settings = new();
     private DispatcherQueueTimer? _timer;
     private bool _busy;
     private bool _started;
     private bool _automaticCaptureReady;
     private bool _settingsFailed;
+    private bool _catalogFailed;
     internal event Action<Exception>? PreferenceSaveFailed;
 
     /// <summary>Loads settings without enabling recovery or changing startup registration.</summary>
     public WorkspaceRecoveryPanel() {
         InitializeComponent();
-        SnapshotPathText.Text = _snapshotPath;
         try {
-            _settings = WorkspaceRecoverySettings.Load(App.WorkspaceDirectory);
-            VirtualDesktopsCheck.IsChecked = _settings.IncludeVirtualDesktops;
-            ExplorerFoldersCheck.IsChecked = _settings.IncludeExplorerFolders;
-            ReopenExplorerCheck.IsChecked = _settings.ReopenExplorerFolders;
-            ApplicationPinsCheck.IsChecked = _settings.RestoreApplicationPins;
-            RestoreOnStartupCheck.IsChecked = _settings.RestoreOnStartup;
-            RestoreOnReconnectCheck.IsChecked = _settings.RestoreOnReconnect;
-            AutoCaptureCheck.IsChecked = _settings.AutoCapture;
-            RefreshSnapshotStatus();
+            // Commands can use approved aliases even when the active workspace cannot load.
+            _catalog = WorkspaceCatalog.Load(Root);
+        } catch (Exception ex) {
+            _catalog = WorkspaceCatalog.Empty;
+            _catalogFailed = true;
+            CatalogButton.IsEnabled = false;
+            ShowStatus("The app catalog could not be loaded. Custom launches are unavailable. " + ex.Message, InfoBarSeverity.Warning);
+        }
+
+        try {
+            ApplyProfiles(WorkspaceProfiles.Load(Root), persist: false);
         } catch (Exception ex) {
             _settingsFailed = true;
+            IsEnabled = false;
             RestoreOnReconnectCheck.IsEnabled = SaveSettingsButton.IsEnabled = false;
             ShowStatus("Recovery settings could not be loaded. The existing file is preserved. " + ex.Message, InfoBarSeverity.Error);
         }
@@ -152,9 +155,9 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
         }
         try {
             // Save only this preference. Other workspace options may still have unsaved edits.
-            var saved = WorkspaceRecoverySettings.Load(App.WorkspaceDirectory);
+            var saved = WorkspaceRecoverySettings.Load(ProfileRoot);
             saved.RestoreOnReconnect = RestoreOnReconnectCheck.IsChecked == true;
-            saved.Save(App.WorkspaceDirectory);
+            saved.Save(ProfileRoot);
             _settings.RestoreOnReconnect = saved.RestoreOnReconnect;
             DisplaySummary.Text = !saved.RestoreOnReconnect ? "Automatic restore is off." :
                 _session.Armed ? "Automatic restore is on for layouts remembered in this session." :
@@ -188,7 +191,7 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
                 ShowStatus("Application pins also require virtual desktop capture and restoration.", InfoBarSeverity.Warning);
                 return;
             }
-            settings.Save(App.WorkspaceDirectory);
+            settings.Save(ProfileRoot);
             _settings = settings;
             ShowStatus("Recovery settings saved. Startup recovery applies on the next app launch.", InfoBarSeverity.Success);
         } catch (Exception ex) { ShowStatus(ex.Message, InfoBarSeverity.Error); }
@@ -224,6 +227,8 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
 
     private void SetBusy(bool value) {
         _busy = value;
+        ProfileChoice.IsEnabled = ProfileMenu.IsEnabled = PolicyButton.IsEnabled = !value;
+        CatalogButton.IsEnabled = !value && !_catalogFailed;
         BackToWorkButton.IsEnabled = RemainingDisplay.IsEnabled = RememberButton.IsEnabled = DisplayRestoreButton.IsEnabled = DisplayPreviewButton.IsEnabled = !value;
         DisplayUndoButton.IsEnabled = !value && _session.CanUndo;
         DisplayStopButton.IsEnabled = value && _restore != null;

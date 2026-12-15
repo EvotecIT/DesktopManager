@@ -135,7 +135,7 @@ public sealed class MonitorTopologySnapshot {
         return $"Row {row + 1} Column {column + 1}";
     }
 
-    private static bool VerticallyOverlaps(Monitor first, Monitor second) {
+    internal static bool VerticallyOverlaps(Monitor first, Monitor second) {
         int firstCenter = first.PositionTop + ((first.PositionBottom - first.PositionTop) / 2);
         int secondCenter = second.PositionTop + ((second.PositionBottom - second.PositionTop) / 2);
 

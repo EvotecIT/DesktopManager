@@ -10,6 +10,68 @@ namespace DesktopManager.Tests;
 /// </summary>
 public class WindowPlacementServiceTests {
     [TestMethod]
+    public void ResolveCornerMonitor_OffsetRows_UsesVisualCornersRegardlessOfEnumerationOrder() {
+        Monitor leftTop = CreateMonitor(7, -1920, 20, 0, 1100);
+        Monitor rightTop = CreateMonitor(4, 0, 0, 1920, 1080);
+        Monitor leftBottom = CreateMonitor(2, -1920, 1100, 0, 2180);
+        Monitor rightBottom = CreateMonitor(5, 0, 1089, 1920, 2169);
+        Monitor[] displays = { rightBottom, leftTop, leftBottom, rightTop };
+
+        Assert.AreSame(leftTop, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.TopLeft));
+        Assert.AreSame(rightTop, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.TopRight));
+        Assert.AreSame(leftBottom, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.BottomLeft));
+        Assert.AreSame(rightBottom, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.BottomRight));
+    }
+
+    [TestMethod]
+    public void ResolveCornerMonitor_WiderLowerDisplayBesideTallNeighbor_PreservesBothRightCorners() {
+        Monitor spanning = CreateMonitor(0, 0, 0, 1200, 2000);
+        Monitor upper = CreateMonitor(1, 1200, 0, 2300, 1000);
+        Monitor lower = CreateMonitor(2, 1200, 1000, 3100, 2000);
+        Monitor[] displays = { lower, upper, spanning };
+
+        Assert.AreSame(upper, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.TopRight));
+        Assert.AreSame(lower, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.BottomRight));
+        Assert.AreSame(spanning, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.BottomLeft));
+    }
+
+    [TestMethod]
+    public void ResolveCornerMonitor_SpanningNeighborDoesNotExtendTopRowAcrossLowerDisplays() {
+        Monitor spanning = CreateMonitor(0, 0, 0, 1200, 2000);
+        Monitor upper = CreateMonitor(1, 1200, 0, 2300, 1000);
+        Monitor lower = CreateMonitor(2, 1200, 1000, 2300, 2000);
+        Monitor farRight = CreateMonitor(3, 2300, 985, 3400, 1985);
+        Monitor[] displays = { spanning, lower, farRight, upper };
+
+        Assert.AreSame(upper, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.TopRight));
+        Assert.AreSame(farRight, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.BottomRight));
+    }
+
+    [TestMethod]
+    public void ResolveCornerMonitor_StaggeredRows_UsesLowestEdgeRegardlessOfRowStart() {
+        Monitor wide = CreateMonitor(0, 0, 0, 3840, 2160);
+        Monitor middle = CreateMonitor(1, 3840, 1400, 4920, 3320);
+        Monitor bridge = CreateMonitor(2, 4920, 1500, 6840, 2580);
+        Monitor lowest = CreateMonitor(3, 6840, 2000, 7920, 3920);
+        Monitor[] displays = { middle, lowest, wide, bridge };
+
+        Assert.AreSame(lowest, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.BottomRight));
+        Assert.AreSame(wide, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.TopLeft));
+    }
+
+    [TestMethod]
+    public void ResolveCornerMonitor_SingleAndAlignedDisplays_UseEndsOfRow() {
+        Monitor left = CreateMonitor(5, -1200, 0, 0, 900);
+        Monitor right = CreateMonitor(2, 0, 0, 1200, 900);
+        foreach (var target in new[] { WindowMonitorTargetKind.TopLeft, WindowMonitorTargetKind.TopRight,
+            WindowMonitorTargetKind.BottomLeft, WindowMonitorTargetKind.BottomRight }) {
+            Assert.AreSame(left, WindowPlacementService.ResolveCornerMonitor(new[] { left }, target));
+            var expected = target is WindowMonitorTargetKind.TopLeft or WindowMonitorTargetKind.BottomLeft ? left : right;
+            Assert.AreSame(expected, WindowPlacementService.ResolveCornerMonitor(new[] { right, left }, target));
+        }
+    }
+
+    [TestMethod]
     public void CurrentMonitor_CenterInStaggeredGap_UsesLargestIntersectionInsteadOfStaleIndex() {
         Monitor first = CreateMonitor(0, 0, 0, 1920, 1080);
         Monitor second = CreateMonitor(1, 1920, 900, 3840, 1980);
