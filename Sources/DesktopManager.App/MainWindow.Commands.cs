@@ -51,24 +51,32 @@ public sealed partial class MainWindow {
             var custom = LoadCommands(warning);
             var manage = new Button { Content = "My commands", IsEnabled = !warning.IsOpen };
             var listen = new Button { Content = "Listen once" };
-            const string guidance = "Listen once uses your microphone locally. Start within 5 seconds. Try “monitor three top right” or a saved phrase.";
+            const string guidance = "Listen once uses your microphone locally. Start speaking within 5 seconds.";
             var voiceHelp = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = guidance };
             var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { listen, manage } };
             var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             var ask = new Button { Content = "Ask IntelligenceX", IsEnabled = false };
             var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            var busy = new ProgressRing { Width = 18, Height = 18, IsActive = false, Visibility = Visibility.Collapsed };
+            var busy = new ProgressRing { Width = 24, Height = 24, IsActive = false,
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["AccentFillColorDefaultBrush"] };
+            var activity = new Grid { VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed,
+                Children = {
+                    new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 21, Height = 21, StrokeThickness = 2,
+                        Stroke = busy.Foreground, Opacity = 0.25 },
+                    busy
+                }
+            };
             var examples = new TextBlock { TextWrapping = TextWrapping.Wrap,
-                Text = "Try “center”, “check taskbar”, “identify displays”, “remember layout”, “preview layout” or “undo restore”." };
-            var heading = new TextBlock { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+                Text = "Try “center”, “check taskbar” or “preview layout”." };
+            var heading = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
             var card = new Border {
                 CornerRadius = new CornerRadius(6), Padding = new Thickness(12),
                 Background = DisplayMap.Brush(0x1266B7, 18),
                 Child = new StackPanel { Spacing = 4, Children = {
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { busy, heading } }, preview
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { activity, heading } }, preview, examples
                 } }
             };
-            var content = new StackPanel { Spacing = 12, MinWidth = 412, Children = { input, toolbar, voiceHelp, warning, card, examples, note, ask } };
+            var content = new StackPanel { Spacing = 12, MinWidth = 412, Children = { input, toolbar, voiceHelp, warning, card, note, ask } };
             var dialog = new ContentDialog {
                 XamlRoot = Shell.XamlRoot, Title = "Desktop commands", Content = new ScrollViewer { Content = content, MaxHeight = 460 },
                 RequestedTheme = Shell.ActualTheme, DefaultButton = ContentDialogButton.Primary,
@@ -173,9 +181,10 @@ public sealed partial class MainWindow {
                 heading.Text = "Listening locally";
                 preview.Text = "Say one command. You can review it before running.";
                 note.Text = "Audio stays on this PC.";
-                busy.Visibility = Visibility.Visible;
+                activity.Visibility = Visibility.Visible;
                 busy.IsActive = true;
                 voiceHelp.Text = "Speak now or choose Stop listening.";
+                examples.Visibility = Visibility.Collapsed;
                 ask.Visibility = Visibility.Collapsed;
                 string? error = null;
                 try {
@@ -199,7 +208,7 @@ public sealed partial class MainWindow {
                         listen.Content = "Listen once";
                         manage.IsEnabled = !warning.IsOpen;
                         busy.IsActive = false;
-                        busy.Visibility = Visibility.Collapsed;
+                        activity.Visibility = Visibility.Collapsed;
                         UpdatePreview();
                         voiceHelp.Text = error ?? guidance;
                     }
@@ -216,7 +225,7 @@ public sealed partial class MainWindow {
                 heading.Text = "Asking IntelligenceX";
                 note.Text = "Only the command you entered is sent with the command vocabulary.";
                 examples.Visibility = Visibility.Collapsed;
-                busy.Visibility = Visibility.Visible;
+                activity.Visibility = Visibility.Visible;
                 busy.IsActive = true;
                 preview.Text = "Waiting for a suggestion. Cancel stops the request.";
                 var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -241,7 +250,7 @@ public sealed partial class MainWindow {
                         manage.IsEnabled = !warning.IsOpen;
                         input.IsReadOnly = false;
                         busy.IsActive = false;
-                        busy.Visibility = Visibility.Collapsed;
+                        activity.Visibility = Visibility.Collapsed;
                     }
                 }
             };

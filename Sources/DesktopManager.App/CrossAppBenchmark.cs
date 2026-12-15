@@ -38,6 +38,16 @@ internal static class CrossAppBenchmark {
             }
         }
 
+        // SetWindowPos may be waiting for this process to pump messages. Terminate only
+        // this owned sample on the cancelling thread so the worker can finish unwinding.
+        internal void Interrupt() {
+            try {
+                Child.Kill();
+            } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) {
+                // Already exiting or unavailable. Dispose still closes the pipe and waits for exit.
+            }
+        }
+
         public void Dispose() {
             using (Child) {
                 Child.StandardInput.Close();
@@ -54,7 +64,9 @@ internal static class CrossAppBenchmark {
         await BenchmarkDesktop.Run(desktop => {
             var windows = new WindowManager();
             using var source = new Sample(desktop, "Source", token);
+            using var stopSource = token.Register(source.Interrupt);
             using var destination = new Sample(desktop, "Destination", token);
+            using var stopDestination = token.Register(destination.Interrupt);
 
             // Discover by title and PID on every trial. The handshake handles are independent
             // ground truth, never selectors. Refuse ambiguous or mismatched controls before writing.

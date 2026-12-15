@@ -66,11 +66,16 @@ public sealed partial class MainWindow {
             if (!saved.Phrases.Any()) { return; }
             list.Children.Add(new TextBlock { Text = "Saved phrases", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             foreach (string key in saved.Phrases) {
-                var use = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
-                    Content = new StackPanel { Children = {
+                var chevron = new FontIcon { Glyph = "\uE76C", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(chevron, 1);
+                var use = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    BorderThickness = new Thickness(0), Background = DisplayMap.Brush(0x1266B7, 18),
+                    Content = new Grid { ColumnSpacing = 8, ColumnDefinitions = {
+                        new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }
+                    }, Children = { new StackPanel { Children = {
                         new TextBlock { Text = key, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap },
                         new TextBlock { Text = saved.Lookup(key), TextWrapping = TextWrapping.Wrap, Opacity = 0.8 }
-                    } }
+                    } }, chevron } }
                 };
                 var remove = new Button { Content = "Remove" };
                 AutomationProperties.SetName(use, $"Preview {key}");
