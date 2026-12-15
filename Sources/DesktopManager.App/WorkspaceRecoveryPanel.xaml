@@ -27,8 +27,8 @@
                             <Button x:Name="DisplayStopButton" Content="Stop" IsEnabled="False" Click="DisplayStopClick"/>
                         </StackPanel>
                     </StackPanel>
-                    <CheckBox x:Name="RestoreOnReconnectCheck" Content="Automatically restore remembered displays"/>
-                    <TextBlock TextWrapping="Wrap" Text="For automatic restore, choose Save recovery settings below. Remember the layout each time DesktopManager starts." Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <CheckBox x:Name="RestoreOnReconnectCheck" Content="Automatically restore remembered displays" Click="SaveReconnectPreference"/>
+                    <TextBlock TextWrapping="Wrap" Text="This setting saves immediately. For automatic restore, remember the layout each time DesktopManager starts." Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <TextBlock x:Name="DisplaySummary" FontWeight="SemiBold" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                     <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Disabled">
                         <TextBlock x:Name="DisplayResults" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>

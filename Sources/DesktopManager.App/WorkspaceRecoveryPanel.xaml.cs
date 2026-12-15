@@ -33,7 +33,7 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
             RefreshSnapshotStatus();
         } catch (Exception ex) {
             _settingsFailed = true;
-            SaveSettingsButton.IsEnabled = false;
+            RestoreOnReconnectCheck.IsEnabled = SaveSettingsButton.IsEnabled = false;
             ShowStatus("Recovery settings could not be loaded. The existing file is preserved. " + ex.Message, InfoBarSeverity.Error);
         }
     }
@@ -143,12 +143,32 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
         }
     }
 
+    private void SaveReconnectPreference(object sender, RoutedEventArgs args) {
+        if (_busy || _settingsFailed) {
+            RestoreOnReconnectCheck.IsChecked = _settings.RestoreOnReconnect;
+            return;
+        }
+        try {
+            // Save only this preference. Other workspace options may still have unsaved edits.
+            var saved = WorkspaceRecoverySettings.Load(App.WorkspaceDirectory);
+            saved.RestoreOnReconnect = RestoreOnReconnectCheck.IsChecked == true;
+            saved.Save(App.WorkspaceDirectory);
+            _settings.RestoreOnReconnect = saved.RestoreOnReconnect;
+            DisplaySummary.Text = !saved.RestoreOnReconnect ? "Automatic restore is off." :
+                _session.Armed ? "Automatic restore is on for layouts remembered in this session." :
+                "Automatic restore is on. Choose Remember layout to start.";
+        } catch (Exception ex) {
+            RestoreOnReconnectCheck.IsChecked = _settings.RestoreOnReconnect;
+            DisplaySummary.Text = $"Could not save automatic restore. {ex.Message}";
+        }
+    }
+
     private void SaveSettingsButton_Click(object sender, RoutedEventArgs e) {
         if (_busy || _settingsFailed) { return; }
         try {
             var settings = new WorkspaceRecoverySettings {
                 RestoreOnStartup = RestoreOnStartupCheck.IsChecked == true,
-                RestoreOnReconnect = RestoreOnReconnectCheck.IsChecked == true,
+                RestoreOnReconnect = _settings.RestoreOnReconnect,
                 AutoCapture = AutoCaptureCheck.IsChecked == true,
                 IncludeVirtualDesktops = VirtualDesktopsCheck.IsChecked == true,
                 IncludeExplorerFolders = ExplorerFoldersCheck.IsChecked == true,
@@ -199,7 +219,7 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
         DisplayUndoButton.IsEnabled = !value && _session.CanUndo;
         DisplayStopButton.IsEnabled = value && _restore != null;
         CaptureButton.IsEnabled = PreviewButton.IsEnabled = RestoreButton.IsEnabled = InspectDesktopsButton.IsEnabled = !value;
-        SaveSettingsButton.IsEnabled = !value && !_settingsFailed;
+        RestoreOnReconnectCheck.IsEnabled = SaveSettingsButton.IsEnabled = !value && !_settingsFailed;
     }
 
     private void ShowStatus(string message, InfoBarSeverity severity) {

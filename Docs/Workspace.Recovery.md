@@ -20,8 +20,8 @@ guessing which window or desktop to use.
    the last restore in this app session. A window that has changed since the move is
    skipped. The original saved layout is still available.
 
-**Automatically restore remembered displays** is off by default. Enable it and choose
-**Save recovery settings**. Remember the layout once during each app session to
+**Automatically restore remembered displays** is off by default. Changing the checkbox
+saves that preference immediately. Remember the layout once during each app session to
 authorize automatic moves. Files from an earlier session are available for manual
 review. If Windows never reports a disconnect, use the manual commands.
 

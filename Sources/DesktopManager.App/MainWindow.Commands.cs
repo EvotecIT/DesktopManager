@@ -44,6 +44,10 @@ public sealed partial class MainWindow {
                 RequestedTheme = Shell.ActualTheme, DefaultButton = ContentDialogButton.Primary,
                 PrimaryButtonText = "Run", CloseButtonText = "Cancel", IsPrimaryButtonEnabled = false
             };
+            // The default action uses WinUI's accent style inside a separate popup.
+            dialog.Resources["AccentButtonBackground"] = Shell.Resources["AccentFillColorDefaultBrush"];
+            dialog.Resources["AccentButtonBackgroundPointerOver"] = Shell.Resources["AccentFillColorSecondaryBrush"];
+            dialog.Resources["AccentButtonForeground"] = Shell.Resources["TextOnAccentFillColorPrimaryBrush"];
             LocalDesktopCommand? command = null;
             DisplayTile? destination = null;
             void UpdatePreview() {
