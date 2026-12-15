@@ -15,6 +15,8 @@ internal static partial class McpCatalog {
 
     private static McpToolDefinition[] CreateInspectionAndControlTools() {
         return new McpToolDefinition[] {
+            CreateControlObservationTool(watch: false),
+            CreateControlObservationTool(watch: true),
             CreateControlActionTool(),
             CreateTool("get_active_window", "Get Active Window", "Return information about the currently focused window.", CreateObjectSchema(), readOnly: true),
             CreateTool("get_mouse_state", "Get Mouse State", "Return the current desktop mouse position, button state, and cursor visibility.", CreateObjectSchema(), readOnly: true),

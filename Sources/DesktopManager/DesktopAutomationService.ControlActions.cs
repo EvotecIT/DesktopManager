@@ -34,12 +34,12 @@ public sealed partial class DesktopAutomationService {
             if (allowProcess != null && !allowProcess(process.ProcessName)) {
                 return result.Finish("rejected", "process-blocked");
             }
-            WindowControlInfo? target = ResolveActionControl(window, request.ControlHandle, request.AutomationId);
+            WindowControlInfo? target = ResolveExactControl(window, new DesktopControlSelector(window.Handle, request.ControlHandle, request.AutomationId));
             if (target == null || !ActionControlIsEnabled(target)) {
                 return result.Finish("rejected", "target-unavailable");
             }
             WindowControlInfo? expected = request.ResultHandle == IntPtr.Zero && request.ResultAutomationId == null
-                ? target : ResolveActionControl(window, request.ResultHandle, request.ResultAutomationId);
+                ? target : ResolveExactControl(window, new DesktopControlSelector(window.Handle, request.ResultHandle, request.ResultAutomationId));
             if (expected == null) {
                 return result.Finish("rejected", "result-unavailable");
             }
@@ -60,10 +60,10 @@ public sealed partial class DesktopAutomationService {
             }
 
             if (target.Handle == IntPtr.Zero && !ReferenceEquals(target, expected) &&
-                ReadActionState(window, target, null)?.IsEnabled != true) {
+                ReadPinnedControl(window, target, null)?.IsEnabled != true) {
                 return result.Finish("rejected", "target-changed");
             }
-            DesktopControlObservation? before = ReadActionState(window, expected, null);
+            DesktopControlObservation? before = ReadPinnedControl(window, expected, null);
             if (before == null || !request.CanVerify(before) || (ReferenceEquals(target, expected) && before.IsEnabled != true)) {
                 return result.Finish("rejected", "result-unreadable");
             }
@@ -77,7 +77,7 @@ public sealed partial class DesktopAutomationService {
             if (request.Mode == DesktopInteractionMode.Foreground && MonitorNativeMethods.GetForegroundWindow() != window.Handle) {
                 return result.Finish("interrupted", "foreground-required");
             }
-            if (process.HasExited || !ActionControlCurrent(window, target) || !ActionControlCurrent(window, expected) ||
+            if (process.HasExited || !IsPinnedControlCurrent(window, target) || !IsPinnedControlCurrent(window, expected) ||
                 !ActionControlIsEnabled(target)) {
                 return result.Finish("rejected", "target-changed");
             }
@@ -92,7 +92,7 @@ public sealed partial class DesktopAutomationService {
                 DispatchControlAction(window, target, request, result, () => {
                     // Providers can spend time resolving patterns or reading edit preconditions.
                     // Check the pinned result again after that preparation, before the first write.
-                    var latest = ReadActionState(window, expected, null);
+                    var latest = ReadPinnedControl(window, expected, null);
                     if (latest == null || !request.CanVerify(latest)) {
                         throw new ControlActionRefusal("result-unreadable");
                     }

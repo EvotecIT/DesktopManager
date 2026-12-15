@@ -443,6 +443,8 @@ Control commands:
   desktopmanager control list [window-selector] ([control-selector] | --target <name>) [--all] [--all-windows] [--json]
   desktopmanager control perform --window-handle <hwnd> (--handle <hwnd>|--automation-id <id>) --action <invoke|set-text|send-keys> [--text <value>|--key <key>] [--result-handle <hwnd>|--result-automation-id <id>] (--expected-text <value>|--expected-checked <bool>|--expected-enabled <bool>) [--mode <preview|background|foreground>] [--timeout-ms <ms>] [--json]
     Supply at least one expectation. Combine expectations to require repeated matching samples.
+  desktopmanager control resolve --window-handle <hwnd> (--handle <hwnd>|--automation-id <id>) [--json]
+  desktopmanager control watch --window-handle <hwnd> (--handle <hwnd>|--automation-id <id>) [--duration-ms <ms>] [--interval-ms <ms>] [--max-changes <count>] [--json]
   desktopmanager control observe [window-selector] [control-selector] [--expected-text <value>] [--max-text-length <value>] [--include-text-ranges] [--realize-virtualized-item] [--all] [--all-windows] [--json]
   desktopmanager control wait-observation [window-selector] [control-selector] [semantic-condition] [--timeout-ms <value>] [--interval-ms <value>] [--json]
   desktopmanager control diagnose [window-selector] ([control-selector] | --target <name>) [--sample-limit <value>] [--action-probe] [--all-windows] [--json]

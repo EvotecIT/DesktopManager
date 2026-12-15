@@ -117,13 +117,18 @@ internal sealed partial class UiAutomationControlService {
                 isPassword == true ? "uia.password" : "uia.passwordStateUnavailable");
         } else {
             observation.Text = ReadControlTextObservation(element, patterns, options, errors);
+            if (observation.Text.Source == "uia.password") {
+                // A provider can switch modes after the initial metadata read.
+                observation.IsPassword = true;
+                observation.Capabilities = CreateObservationCapabilities(refreshedControl, patterns, canAccessText: false);
+            }
         }
 
-        if (options.IncludeSemanticState) {
+        if (options.IncludeSemanticState && observation.IsPassword == false) {
             PopulateSemanticState(observation, patterns, options.MaxTextLength, errors);
         }
 
-        observation.Status = !passwordStateAvailable
+        observation.Status = observation.IsPassword != false
             ? "restricted"
             : errors.Count > 0
                 ? "partial"
@@ -138,6 +143,9 @@ internal sealed partial class UiAutomationControlService {
         DesktopControlObservationOptions options,
         List<string> errors) {
         UiAutomationTextReadResult? textResult = ReadElementText(element, options.MaxTextLength, options.ExpectedText, options.IgnoreCase);
+        if (textResult?.IsPassword == true) {
+            return DesktopTextObservationBuilder.CreateRestricted("uia.password");
+        }
         string value = textResult?.Value ?? string.Empty;
         bool providerContains = textResult?.ContainsExpected == true;
         if (!string.IsNullOrEmpty(options.ExpectedText) && !providerContains) {
