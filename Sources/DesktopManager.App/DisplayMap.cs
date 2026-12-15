@@ -35,7 +35,7 @@ internal sealed record DisplayTile(MonitorTopologyItem Item, MonitorPosition Bou
 
 internal sealed partial class DisplayMap : Grid {
     private static readonly uint[] ColorsByIndex = [0x208747, 0x1168BB, 0x8048B9, 0xC05613, 0x08777C, 0xAD4076];
-    private static readonly uint[] TrayColors = [0x52ABFF, 0x87CF63, 0xC28BFF, 0xFFAB42, 0x5CDED4, 0xFC75AC];
+    private static readonly uint[] TrayColors = [0x87CF63, 0x52ABFF, 0xC28BFF, 0xFFAB42, 0x5CDED4, 0xFC75AC];
     private readonly Canvas _surface = new();
     private IReadOnlyList<DisplayTile> _items = Array.Empty<DisplayTile>();
     private bool _compact;
@@ -115,7 +115,8 @@ internal sealed partial class DisplayMap : Grid {
                 FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
                 TextTrimming = TextTrimming.CharacterEllipsis });
         }
-        if (width > 105 && height > 38) {
+        bool strip = height < 64 && width >= 80 && height >= 16;
+        if (!strip && width > 105 && height > 38) {
             Line(tile.Label, inset ? 13 : 17, _compact ? text : accent, true);
             if (height >= 64) {
                 Line(tile.Resolution, _compact ? 11 : 13, text);
@@ -134,16 +135,22 @@ internal sealed partial class DisplayMap : Grid {
             Background = _compact ? Brush(0x202327) : Brush(ColorsByIndex[(tile.Number - 1) % ColorsByIndex.Length], 31),
             Child = layout
         };
-        bool small = height < 38 || width < 50;
+        bool small = strip || height < 38 || width < 50;
+        if (strip) {
+            var title = new TextBlock { Text = width >= 155 ? $"{tile.Label} · {tile.Resolution}" : tile.Resolution,
+                Foreground = text, FontSize = width < 110 ? 10 : 11, Margin = new Thickness(height >= 28 ? 26 : 22, 0, 1, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            layout.Children.Add(title);
+        }
         double badge = Math.Clamp(Math.Min(width, height) - 6, 12, 22);
         var button = new Button { Content = tile.Number.ToString(), Foreground = _compact ? Brush(0x102032) : Brush(0xFFFFFF),
             Background = accent, BorderThickness = new Thickness(0), Padding = new Thickness(0), Width = badge, Height = badge, MinWidth = 0, MinHeight = 0,
             FontSize = badge < 16 ? 10 : 12, Margin = new Thickness(small ? 0 : inset ? 5 : 9),
-            HorizontalAlignment = small ? HorizontalAlignment.Center : HorizontalAlignment.Left,
+            HorizontalAlignment = small && !strip ? HorizontalAlignment.Center : HorizontalAlignment.Left,
             VerticalAlignment = small ? VerticalAlignment.Center : VerticalAlignment.Top };
         AutomationProperties.SetName(button, $"Select display {tile.Number}, {tile.Label}");
         layout.Children.Add(button);
-        ToolTipService.SetToolTip(card, $"{tile.Number} • {tile.Label} • {tile.Resolution} • {tile.Position}");
+        ToolTipService.SetToolTip(card, $"{tile.Number} • {tile.Label} • {tile.Resolution} • {tile.ScaleText} • {tile.Position}");
         button.Click += (_, _) => Selected?.Invoke(tile);
         bool dragged = false;
         card.Tapped += (_, e) => {

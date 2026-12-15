@@ -112,7 +112,7 @@ public sealed partial class MainWindow {
         NOTIFYICONDATA data = CreateNotifyIconData();
         _trayIconAdded = Shell_NotifyIcon(NIM_ADD, ref data);
         if (!_trayIconAdded) {
-            AddLog("Tray icon unavailable; close-to-tray disabled until the icon can be added.");
+            AddLog("Tray icon unavailable; close-to-tray disabled until the icon can be added.", true);
         } else {
             UpdateTrayTooltip();
         }

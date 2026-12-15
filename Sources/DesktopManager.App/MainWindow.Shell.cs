@@ -46,7 +46,7 @@ public sealed partial class MainWindow {
         Page("Monitors", "\uE7F4", MonitorsPage);
         Page("Hotkeys", "\uE765", HotkeysPage);
         Page("Layout Rules", "\uECA5", MonitorsPage);
-        Page("Automation", "\uE9D9", AutomationPage);
+        Page("Automation", "\uE945", AutomationPage);
         Page("Desktop state", "\uE770", StatePage);
         Page("Workspace", "\uE8B7", WorkspacePanel);
         Page("Diagnostics", "\uE9D9", DiagnosticsPage);
@@ -152,6 +152,14 @@ public sealed partial class MainWindow {
 
     private void DashboardResized(object sender, SizeChangedEventArgs args) {
         Dashboard.Height = Math.Max(620, args.NewSize.Height);
+        SizeRuleTable();
+    }
+
+    private void SizeRuleTable() {
+        var ruleRow = Dashboard.RowDefinitions[3];
+        double available = double.IsNaN(Dashboard.Height) ? 620 : Dashboard.Height;
+        double limit = _current == "Layout Rules" ? available - 100 : Math.Max(160, available - 390);
+        ruleRow.Height = new GridLength(Math.Min(limit, 88 + 50 * Math.Max(_ruleOptions.Count, 1)));
     }
 
     private void OpenPage(object sender, RoutedEventArgs args) => Navigate((string)((FrameworkElement)sender).Tag);
@@ -176,6 +184,7 @@ public sealed partial class MainWindow {
         Dashboard.RowDefinitions[1].Height = new GridLength(name == "Layout Rules" ? 0 : 3, GridUnitType.Star);
         Dashboard.Children[0].Visibility = Dashboard.Children[1].Visibility = name == "Layout Rules" ? Visibility.Collapsed : Visibility.Visible;
         SideDetails.Visibility = name == "Layout Rules" ? Visibility.Collapsed : Visibility.Visible;
+        SizeRuleTable();
         if (name == "Automation") {
             AutomationPage.ActivateInspector(target);
         }
@@ -205,12 +214,29 @@ public sealed partial class MainWindow {
         var fields = new StackPanel { Spacing = 10, Children = { name, title, process } };
         if (await Confirm($"Edit rule in {layout.Name}", fields, "Save") && !string.IsNullOrWhiteSpace(name.Text) &&
             TryGetSelectedRule(out var current, out _) && current == rule) {
+            var previous = (rule.Name, rule.Match.TitlePattern, rule.Match.ProcessNamePattern);
             rule.Name = name.Text.Trim();
             rule.Match.TitlePattern = title.Text;
             rule.Match.ProcessNamePattern = process.Text;
-            SaveProfile();
+            if (!TrySaveRuleChange(() => (rule.Name, rule.Match.TitlePattern, rule.Match.ProcessNamePattern) = previous)) {
+                return;
+            }
             RefreshRuleOptions(layout.Id, rule.Id);
             AddLog($"Updated {rule.Name}.");
+        }
+    }
+
+    private bool TrySaveRuleChange(Action undo) {
+        try {
+            SaveProfile();
+            return true;
+        } catch (Exception ex) {
+            undo();
+            AddLog($"Could not save the rule. {ex.Message}", true);
+            ValidationInfo.Title = "Rule change was not saved";
+            ValidationInfo.Message = ex.Message;
+            ValidationInfo.IsOpen = true;
+            return false;
         }
     }
 

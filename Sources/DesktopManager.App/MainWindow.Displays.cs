@@ -22,10 +22,9 @@ public sealed partial class MainWindow {
         } catch (Exception ex) {
             _displays = Array.Empty<DisplayTile>();
             SelectDisplay(null);
-            AddLog($"Display detection failed. {ex.Message}");
+            AddLog($"Display detection failed. {ex.Message}", true);
         }
-        var selected = RulesList.SelectedItem as WindowRuleOption;
-        RefreshRuleOptions(selected?.LayoutId, selected?.RuleId);
+        RefreshRuleSummaries();
     }
 
     private void SelectDisplay(DisplayTile? tile) {
@@ -80,7 +79,7 @@ public sealed partial class MainWindow {
         var bounds = new MonitorPosition(x, y, x + tile.Width, y + tile.Height);
         if (_displays.Any(d => d != tile && d.Bounds.Left < bounds.Right && d.Bounds.Right > x &&
             d.Bounds.Top < bounds.Bottom && d.Bounds.Bottom > y)) {
-            AddLog("Displays cannot overlap. Drag the display next to another one.");
+            AddLog("Displays cannot overlap. Drag the display next to another one.", true);
             return;
         }
         var preview = tile with { Bounds = bounds };
@@ -122,14 +121,16 @@ public sealed partial class MainWindow {
 
     private async void DisplaySettings(object sender, RoutedEventArgs args) {
         if (!await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:display"))) {
-            AddLog("Windows display settings are unavailable.");
+            AddLog("Windows display settings are unavailable.", true);
         }
     }
 
     private void IdentifyDisplays(object sender, RoutedEventArgs args) {
         foreach (var tile in _displays) {
             var b = tile.Bounds;
-            VisualCue.Show(b.Left + (tile.Width - 156) / 2, b.Top + (tile.Height - 110) / 2, 156, 110, tile.Number.ToString());
+            if (!VisualCue.TryShow(b.Left + (tile.Width - 156) / 2, b.Top + (tile.Height - 110) / 2, 156, 110, tile.Number.ToString())) {
+                AddLog($"Could not identify display {tile.Number}.", true);
+            }
         }
     }
 
@@ -169,8 +170,15 @@ public sealed partial class MainWindow {
                 request.Placement = position == "Maximize" ? WindowPlacementKind.Maximize : WindowPlacementKind.Restore;
             } else if (index >= 0) {
                 bool center = index == 4;
-                int w = center ? Math.Clamp(window.Right - window.Left, 1, width) : col == 1 ? width : width / 2;
-                int h = center ? Math.Clamp(window.Bottom - window.Top, 1, height) : row == 1 ? height : height / 2;
+                int sourceWidth = window.Right - window.Left;
+                int sourceHeight = window.Bottom - window.Top;
+                if (center && (MonitorNativeMethods.IsIconic(window.Handle) || window.State == WindowState.Maximize)) {
+                    var normal = WorkspaceWindowPlacement.GetNormalBounds(window.Handle);
+                    sourceWidth = normal.Right - normal.Left;
+                    sourceHeight = normal.Bottom - normal.Top;
+                }
+                int w = center ? Math.Clamp(sourceWidth, 1, width) : col == 1 ? width : width / 2;
+                int h = center ? Math.Clamp(sourceHeight, 1, height) : row == 1 ? height : height / 2;
                 request.Placement = WindowPlacementKind.ExactRectangle;
                 request.ExactLeft = area.Left + (width - w) * col / 2;
                 request.ExactTop = area.Top + (height - h) * row / 2;
@@ -182,7 +190,7 @@ public sealed partial class MainWindow {
             var result = new WindowPlacementService().Apply(request);
             AddLog($"{position} • {tile.Label} • {(result.Verified ? "Verified" : "Unverified")}");
         } catch (Exception ex) {
-            AddLog($"Window placement failed. {ex.Message}");
+            AddLog($"Window placement failed. {ex.Message}", true);
         }
     }
 

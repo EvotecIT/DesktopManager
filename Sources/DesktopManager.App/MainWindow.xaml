@@ -6,6 +6,8 @@
     xmlns:local="using:DesktopManager.App">
     <Grid x:Name="Shell" SizeChanged="ShellResized" RequestedTheme="Light" Background="#F8F9FC">
         <Grid.Resources>
+            <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#1266B7"/>
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#0E579F"/>
             <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#1266B7"/>
             <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#0E579F"/>
             <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="White"/>
@@ -112,40 +114,43 @@
                                     <TextBlock Text="Layout Rules" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
                                         <Button Content="Apply Rules" Click="ApplyRulesButton_Click" Style="{StaticResource AccentButtonStyle}" Background="#1266B7" Foreground="White"/>
-                                        <Button Content="Add Rule" Click="StartRule"/>
                                     </StackPanel>
                                 </Grid>
                                 <Grid Grid.Row="3" BorderBrush="#DEE2E8" BorderThickness="1" CornerRadius="6">
                                     <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <Grid Padding="14,0" Background="#F7F9FC" ColumnSpacing="10">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="58"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="Enabled" VerticalAlignment="Center" FontSize="12"/>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="11*"/><ColumnDefinition Width="69"/><ColumnDefinition Width="11*"/><ColumnDefinition Width="13*"/><ColumnDefinition Width="62"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="On" VerticalAlignment="Center" FontSize="12"/>
                                         <TextBlock Grid.Column="1" Text="Name" VerticalAlignment="Center" FontSize="12"/>
-                                        <TextBlock Grid.Column="2" Text="Conditions" VerticalAlignment="Center" FontSize="12"/>
-                                        <TextBlock Grid.Column="3" Text="Action" VerticalAlignment="Center" FontSize="12"/>
+                                        <TextBlock Grid.Column="2" Text="Trigger" VerticalAlignment="Center" FontSize="12"/>
+                                        <TextBlock Grid.Column="3" Text="Conditions" VerticalAlignment="Center" FontSize="12"/>
+                                        <TextBlock Grid.Column="4" Text="Action" VerticalAlignment="Center" FontSize="12"/>
+                                        <TextBlock Grid.Column="5" Text="Last run" ToolTipService.ToolTip="Most recent placement attempt this session" VerticalAlignment="Center" FontSize="12"/>
                                     </Grid>
                                     <ListView Grid.Row="1" x:Name="RulesList" SelectionMode="Single" AutomationProperties.Name="Layout rules">
                                         <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style></ListView.ItemContainerStyle>
                                         <ListView.ItemTemplate>
                                             <DataTemplate x:DataType="local:WindowRuleOption">
-                                                <Grid ColumnSpacing="10" Height="42">
-                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="58"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <Grid ColumnSpacing="10" Height="50">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="11*"/><ColumnDefinition Width="69"/><ColumnDefinition Width="11*"/><ColumnDefinition Width="13*"/><ColumnDefinition Width="62"/></Grid.ColumnDefinitions>
                                                     <Button AutomationProperties.Name="{x:Bind ToggleLabel}" Click="ToggleDashboardRule" Background="Transparent" BorderThickness="0" Padding="3,5">
                                                         <Border Background="{x:Bind StateColor}" CornerRadius="10" Width="36" Height="19" Padding="3">
                                                             <Ellipse Fill="White" HorizontalAlignment="{x:Bind ThumbPosition}" Width="13" Height="13"/>
                                                         </Border>
                                                     </Button>
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind DisplayName}" ToolTipService.ToolTip="{x:Bind DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
-                                                    <TextBlock Grid.Column="2" Text="{x:Bind Condition}" ToolTipService.ToolTip="{x:Bind Condition}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
-                                                    <TextBlock Grid.Column="3" Text="{x:Bind Placement}" ToolTipService.ToolTip="{x:Bind Placement}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind DisplayName}" ToolTipService.ToolTip="{x:Bind DisplayName}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
+                                                    <TextBlock Grid.Column="2" Text="{x:Bind Trigger}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap"/>
+                                                    <TextBlock Grid.Column="3" Text="{x:Bind Condition}" ToolTipService.ToolTip="{x:Bind Condition}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
+                                                    <TextBlock Grid.Column="5" Text="{x:Bind LastRun}" ToolTipService.ToolTip="{x:Bind LastRunDetails}" VerticalAlignment="Center" FontSize="12"/>
+                                                    <TextBlock Grid.Column="4" Text="{x:Bind Placement}" ToolTipService.ToolTip="{x:Bind Placement}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
                                                 </Grid>
                                             </DataTemplate>
                                         </ListView.ItemTemplate>
                                     </ListView>
-                                    <TextBlock Grid.Row="1" x:Name="NoRules" Text="No rules yet. Add one using a saved hotkey action." TextWrapping="Wrap" Foreground="#546375" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Row="1" x:Name="NoRules" Text="No rules yet. Add one using a saved hotkey action." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                                     <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Padding="8" HorizontalAlignment="Right">
-                                        <Button x:Name="ToggleRuleButton" Content="Enable / disable" Click="ToggleRuleButton_Click"/>
-                                        <Button Content="Edit" Click="EditRule"/>
+                                        <Button Content="Add Rule" Click="StartRule"/>
+                                        <Button x:Name="EditRuleButton" Content="Edit" Click="EditRule"/>
                                         <Button x:Name="DeleteRuleButton" Content="Delete" Click="ConfirmDelete"/>
                                     </StackPanel>
                                 </Grid>
@@ -167,7 +172,7 @@
                                 <Button HorizontalAlignment="Stretch" Content="HDR and color" Tag="Display color" Click="OpenPage"/>
                                 <Border Height="1" Background="#E2E6ED"/>
                                 <TextBlock Text="Move Active Window" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="WindowTarget" Foreground="#526279" FontSize="12" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WindowTarget" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap"/>
                                 <Grid x:Name="PlacementGrid" ColumnSpacing="6" RowSpacing="6"/>
                                 <TextBlock Text="Other Actions" FontWeight="SemiBold"/>
                                 <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -175,7 +180,7 @@
                                     <Button Grid.Column="1" HorizontalAlignment="Stretch" Content="Restore" Click="PlaceActive" Tag="Restore"/>
                                 </Grid>
                                 <Button HorizontalAlignment="Stretch" Content="Inspect controls" Click="InspectActive"/>
-                                <TextBlock x:Name="DashboardStatus" TextWrapping="Wrap" FontSize="12" Foreground="#466279"/>
+                                <TextBlock x:Name="DashboardStatus" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>

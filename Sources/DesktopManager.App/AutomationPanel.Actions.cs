@@ -62,8 +62,8 @@ public sealed partial class AutomationPanel {
             Report("Visible bounds unavailable.");
             return;
         }
-        VisualCue.Show(state.Left, state.Top, state.Width, state.Height);
-        Report("Selection highlighted.");
+        Report(VisualCue.TryShow(state.Left, state.Top, state.Width, state.Height)
+            ? "Selection highlighted." : "Could not show the selection outline.");
     }
 
     private async Task Perform(bool execute) {

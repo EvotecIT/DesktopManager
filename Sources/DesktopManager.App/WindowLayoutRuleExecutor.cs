@@ -6,6 +6,11 @@ internal sealed class WindowLayoutRuleExecutor {
     private readonly global::DesktopManager.WindowManager _windowManager;
     private readonly global::DesktopManager.WindowPlacementService _placementService;
 
+    private readonly Dictionary<(string Layout, string Rule), DateTimeOffset> _lastRuns = new();
+
+    internal DateTimeOffset? LastRun(string layout, string rule) =>
+        _lastRuns.TryGetValue((layout, rule), out var time) ? time : null;
+
     public WindowLayoutRuleExecutor()
         : this(new global::DesktopManager.WindowManager(), new global::DesktopManager.WindowPlacementService()) {
     }
@@ -41,6 +46,9 @@ internal sealed class WindowLayoutRuleExecutor {
             }
 
             result.Matches++;
+            if (evaluation.Layout != null) {
+                _lastRuns[(evaluation.Layout.Id, evaluation.Rule.Id)] = DateTimeOffset.Now;
+            }
             try {
                 global::DesktopManager.WindowPlacementResult placement = _placementService.Apply(evaluation.Request);
                 if (placement.Verified) {

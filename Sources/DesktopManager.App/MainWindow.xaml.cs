@@ -128,6 +128,7 @@ public sealed partial class MainWindow : Window {
 
         _profile.ApplyRulesOnStartup = ApplyRulesOnStartupSwitch.IsOn;
         SaveProfile();
+        RefreshRuleSummaries();
         AddLog(_profile.ApplyRulesOnStartup ? "Layout rules will apply at startup." : "Layout rules are manual.");
     }
 
@@ -229,7 +230,9 @@ public sealed partial class MainWindow : Window {
         }
 
         rule.Enabled = !rule.Enabled;
-        SaveProfile();
+        if (!TrySaveRuleChange(() => rule.Enabled = !rule.Enabled)) {
+            return;
+        }
         RefreshRuleOptions(layout.Id, rule.Id);
         AddLog(rule.Enabled ? $"Enabled rule '{rule.Name}'." : $"Disabled rule '{rule.Name}'.");
     }
@@ -246,8 +249,11 @@ public sealed partial class MainWindow : Window {
             return;
         }
 
-        layout.Rules.Remove(rule);
-        SaveProfile();
+        int index = layout.Rules.IndexOf(rule);
+        layout.Rules.RemoveAt(index);
+        if (!TrySaveRuleChange(() => layout.Rules.Insert(index, rule))) {
+            return;
+        }
         LoadProfileIntoView();
         AddLog($"Deleted rule '{rule.Name}'.");
     }
@@ -463,14 +469,15 @@ public sealed partial class MainWindow : Window {
     private void ApplyLayoutRules(bool addDetailsToLog) {
         try {
             WindowLayoutRuleExecutionResult result = _layoutRuleExecutor.ApplyRules(_profile.Layouts);
-            AddLog(result.ToStatusMessage());
+            RefreshRuleSummaries();
+            AddLog(result.ToStatusMessage(), result.Failed > 0);
             if (addDetailsToLog) {
                 foreach (string message in result.Messages.Take(10)) {
                     AddLog(message);
                 }
             }
         } catch (Exception ex) {
-            AddLog($"Layout rule application failed: {ex.Message}");
+            AddLog($"Layout rule application failed: {ex.Message}", true);
         }
     }
 
@@ -515,9 +522,11 @@ public sealed partial class MainWindow : Window {
         return $"{functionCount} function(s), {layoutCount} layout(s), {ruleCount} rule(s) loaded";
     }
 
-    private void AddLog(string message) {
+    private void AddLog(string message) => AddLog(message, false);
+
+    private void AddLog(string message, bool isWarning) {
         DashboardStatus.Text = message;
-        _logEntries.Insert(0, new RuntimeLogEntry(DateTimeOffset.Now, message));
+        _logEntries.Insert(0, new RuntimeLogEntry(DateTimeOffset.Now, message, isWarning));
         while (_logEntries.Count > 100) {
             _logEntries.RemoveAt(_logEntries.Count - 1);
         }
@@ -539,6 +548,11 @@ public sealed partial class MainWindow : Window {
         MonitorIndexComboBox.SelectedIndex = 0;
     }
 
+    private void RefreshRuleSummaries() {
+        var selected = RulesList.SelectedItem as WindowRuleOption;
+        RefreshRuleOptions(selected?.LayoutId, selected?.RuleId);
+    }
+
     private void RefreshRuleOptions(string? layoutId = null, string? selectedRuleId = null) {
         _ruleOptions.Clear();
         if (_profile.Layouts != null) {
@@ -548,7 +562,8 @@ public sealed partial class MainWindow : Window {
                 }
 
                 foreach (WindowRuleDefinition rule in layout.Rules) {
-                    _ruleOptions.Add(new WindowRuleOption(layout, rule, _displays));
+                    _ruleOptions.Add(new WindowRuleOption(layout, rule, _displays, _profile.ApplyRulesOnStartup,
+                        _layoutRuleExecutor.LastRun(layout.Id, rule.Id)));
                 }
             }
         }
@@ -559,7 +574,8 @@ public sealed partial class MainWindow : Window {
                 string.Equals(rule.RuleId, selectedRuleId, StringComparison.OrdinalIgnoreCase));
         bool hasRules = _ruleOptions.Count > 0;
         NoRules.Visibility = hasRules ? Visibility.Collapsed : Visibility.Visible;
-        ToggleRuleButton.IsEnabled = hasRules;
+        EditRuleButton.IsEnabled = hasRules;
+        SizeRuleTable();
         DeleteRuleButton.IsEnabled = hasRules;
     }
 
@@ -594,7 +610,7 @@ public sealed partial class MainWindow : Window {
             try {
                 _advancedColorOptions.Add(new MonitorAdvancedColorOption(_monitors.GetMonitorAdvancedColor(monitor.DeviceId)));
             } catch (Exception ex) {
-                AddLog($"HDR query failed for monitor {monitor.Index}: {ex.Message}");
+                AddLog($"HDR query failed for monitor {monitor.Index}: {ex.Message}", true);
             }
         }
 
@@ -610,7 +626,7 @@ public sealed partial class MainWindow : Window {
         }
 
         if (!option.CanToggleHdr) {
-            AddLog($"Monitor {option.Index} does not report HDR support.");
+            AddLog($"Monitor {option.Index} does not report HDR support.", true);
             return;
         }
 
@@ -619,7 +635,7 @@ public sealed partial class MainWindow : Window {
             AddLog(enabled ? $"Enabled HDR on monitor {option.Index}." : $"Disabled HDR on monitor {option.Index}.");
             RefreshAdvancedColorStatus();
         } catch (Exception ex) {
-            AddLog($"HDR update failed for monitor {option.Index}: {ex.Message}");
+            AddLog($"HDR update failed for monitor {option.Index}: {ex.Message}", true);
         }
     }
 

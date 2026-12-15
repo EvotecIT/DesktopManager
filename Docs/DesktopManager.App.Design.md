@@ -14,7 +14,7 @@ This document captures the image-model design direction for the DesktopManager d
 
 The WinUI app opens on **Monitors**. Select a display to inspect its size, scale, position and refresh rate. Dragging a secondary display previews a position. **Apply position** asks for confirmation, and **Reset** reads the actual layout again. **Move Active Window** uses the last eligible foreground window outside DesktopManager. The work area switch controls whether the placement grid excludes the taskbar.
 
-The dashboard lists rules from the loaded profile. Select a rule to edit its name or match criteria. **Add Rule** opens the hotkey editor where a saved window action supplies the placement. **Monitor Profiles** opens **Desktop state**, which provides the following controls.
+The dashboard lists rules from the loaded profile. **Last run** shows the last placement attempt for each matching rule in the current session. A dash means no placement was attempted. Check **Diagnostics** for verification results. Select a rule to edit its name or match criteria. **Add Rule** opens the hotkey editor where a saved window action supplies the placement. **Monitor Profiles** opens **Desktop state**, which provides the following controls.
 
 - power and interactive-session status, bounded keep-awake, and session lock
 - cohesive workstation profile capture, apply, and removal
@@ -26,7 +26,7 @@ The dashboard lists rules from the loaded profile. Select a rule to edit its nam
 
 Click the notification icon to open quick actions, double-click to show the main window, or right-click for the native menu. The flyout includes the live map, placement buttons, rules, hotkeys, diagnostics, [automation](DesktopManager.AutomationWorkspace.md) and recent session activity. The rail collapses to icons when the window narrows.
 
-The mockups and phases below describe the wider design. Planned features such as adding displays, per-display color choices and rule run timestamps are outside the current dashboard.
+The mockups and phases below describe the wider design. Planned features such as adding displays and per-display color choices are outside the current dashboard.
 
 ## Image Model References
 

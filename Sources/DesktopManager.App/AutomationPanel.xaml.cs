@@ -18,6 +18,7 @@ public sealed partial class AutomationPanel : UserControl {
     private AppWindow? _owner;
     private CancellationTokenSource? _active;
     private bool _changing;
+    private WindowInfo? _pendingTarget;
     private IntPtr Handle => DesktopHandleParser.Parse(_owner?.WindowHandle ?? throw new CommandLineException("Select a window."));
     private AppElement Selected => Elements.SelectedItem as AppElement ?? throw new CommandLineException("Select an element.");
 
@@ -32,14 +33,23 @@ public sealed partial class AutomationPanel : UserControl {
     }
 
     internal void ActivateInspector(WindowInfo? initial = null) {
-        if (_active != null || (_loaded && initial == null)) {
+        if (initial == null && _loaded) {
+            return;
+        }
+        if (_active != null) {
+            if (initial != null) {
+                _pendingTarget = initial;
+                AllowActions.IsOn = false;
+                Stop();
+            }
             return;
         }
         _loaded = true;
-        SetMode(false, initial?.Handle ?? IntPtr.Zero);
+        SetMode(false, initial?.Handle ?? IntPtr.Zero, initial?.ProcessId);
     }
 
     internal void Disarm() {
+        _pendingTarget = null;
         AllowActions.IsOn = false;
         Stop();
     }
@@ -63,7 +73,7 @@ public sealed partial class AutomationPanel : UserControl {
     private void InspectMode_Click(object sender, RoutedEventArgs args) => SetMode(false, IntPtr.Zero);
     private void DemoMode_Click(object sender, RoutedEventArgs args) => SetMode(true, Self);
 
-    private void SetMode(bool demo, IntPtr handle) {
+    private void SetMode(bool demo, IntPtr handle, uint? expectedProcess = null) {
         if (_active != null) {
             return;
         }
@@ -72,26 +82,31 @@ public sealed partial class AutomationPanel : UserControl {
         Pickers.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
         Sample.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
         WindowList.IsEnabled = !demo;
+        WindowList.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
+        DemoWindow.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
         Pages.SelectedItem = Pages.Items[0];
         Work(async () => {
             if (demo) {
                 UpdateLayout();
-                await Task.Delay(150, _active!.Token);
+                LoadSample();
+            } else {
+                await LoadWindows(handle, expectedProcess: expectedProcess);
             }
-            await LoadWindows(handle);
         });
     }
 
     private void ChangeMode(object sender, RoutedEventArgs args) {
         if (ApplyButton != null && RunSteps != null) {
             ApplyButton.IsEnabled = RunSteps.IsEnabled = AllowActions.IsOn;
+            RunHint.Visibility = AllowActions.IsOn ? Visibility.Collapsed : Visibility.Visible;
         }
     }
 
     private void SelectPane(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) {
-        if (History == null) {
+        if (History == null || ActionBar == null) {
             return;
         }
+        ActionBar.Visibility = Pane == 0 ? Visibility.Visible : Visibility.Collapsed;
         FrameworkElement[] panes = [ActionPane, CodePane, WorkflowPane, AssistantPane, History];
         for (int i = 0; i < panes.Length; i++) {
             panes[i].Visibility = i == Pane ? Visibility.Visible : Visibility.Collapsed;
@@ -121,6 +136,10 @@ public sealed partial class AutomationPanel : UserControl {
             StopButton.IsEnabled = false;
             InspectMode.IsEnabled = DemoMode.IsEnabled = AllowActions.IsEnabled = Elements.IsEnabled = Pages.IsEnabled = Workspace.IsHitTestVisible = true;
             WindowList.IsEnabled = !_demo;
+            if (_pendingTarget is { } next) {
+                _pendingTarget = null;
+                ActivateInspector(next);
+            }
         }
     }
 
@@ -149,14 +168,40 @@ public sealed partial class AutomationPanel : UserControl {
         Details.Text = "Select a target on the left.";
     }
 
-    private async Task LoadWindows(IntPtr handle, MonitorNativeMethods.POINT? point = null) {
+    private void LoadSample() {
+        // Bind our controls directly. Preview, highlight and execution still resolve live UIA selectors.
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        _owner = new AppWindow($"0x{Self.ToInt64():X}", (uint)process.Id, process.ProcessName);
+        var origin = new MonitorNativeMethods.POINT();
+        if (!MonitorNativeMethods.ClientToScreen(Self, ref origin)) {
+            throw new CommandLineException("Sample window bounds unavailable.");
+        }
+        AppElement Describe(Control control, string type) {
+            double scale = control.XamlRoot.RasterizationScale;
+            var point = control.TransformToVisual(control.XamlRoot.Content).TransformPoint(new Windows.Foundation.Point());
+            return new AppElement(null, Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(control),
+                "UiAutomation", control.GetType().Name, type,
+                origin.x + (int)Math.Round(point.X * scale), origin.y + (int)Math.Round(point.Y * scale),
+                (int)Math.Round(control.ActualWidth * scale), (int)Math.Round(control.ActualHeight * scale), control.IsEnabled, true);
+        }
+        var items = new[] { Describe(SampleName, "Edit"), Describe(SampleSave, "Button") };
+        Elements.ItemsSource = Result.ItemsSource = items;
+        Count.Text = "2 controls";
+        Elements.SelectedItem = items[1];
+        Report("Ready to preview. No action sent.");
+    }
+
+    private async Task LoadWindows(IntPtr handle, MonitorNativeMethods.POINT? point = null, uint? expectedProcess = null) {
         ClearTarget();
         IntPtr self = Self;
-        var available = await Task.Run(() => _demo || handle != IntPtr.Zero
+        var available = await Task.Run(() => handle != IntPtr.Zero
             ? new[] { AppInventory.Owner(handle, _ => true) }
             : AppInventory.List(_ => true).Where(w => w.ProcessId != Environment.ProcessId).ToArray());
         _active!.Token.ThrowIfCancellationRequested();
-        if (!_demo && (handle == self || available.Any(w => w.ProcessId == Environment.ProcessId))) {
+        if (expectedProcess.HasValue && available.Single().ProcessId != expectedProcess) {
+            throw new CommandLineException("Window owner changed. Inspect again.");
+        }
+        if (handle == self || available.Any(w => w.ProcessId == Environment.ProcessId)) {
             throw new CommandLineException("Pick a window outside the inspector.");
         }
         _changing = true;
@@ -181,19 +226,10 @@ public sealed partial class AutomationPanel : UserControl {
         var token = _active!.Token;
         var inventory = await Task.Run(() => AppInventory.Read(handle, _ => true, _owner), token);
         token.ThrowIfCancellationRequested();
-        // WinUI can expose the sample panel before its child automation peers are ready.
-        if (_demo && !inventory.Elements.Any(e => e.AutomationId == "SampleSave")) {
-            await Task.Delay(250, token);
-            inventory = await Task.Run(() => AppInventory.Read(handle, _ => true, _owner), token);
-            token.ThrowIfCancellationRequested();
-            if (!inventory.Elements.Any(e => e.AutomationId == "SampleSave")) {
-                throw new CommandLineException("Sample controls unavailable. Reopen Interactive Demo to inspect them again.");
-            }
-        }
-        var items = inventory.Elements.Where(e => !_demo || e.AutomationId is "SampleSave" or "SampleName").ToArray();
+        var items = inventory.Elements;
         Elements.ItemsSource = Result.ItemsSource = items;
         Count.Text = $"{items.Length} controls" + (inventory.Truncated || inventory.ProviderTimedOut ? "  •  Partial" : "") +
-            (!_demo && inventory.Ambiguous > 0 ? $"  •  {inventory.Ambiguous} ambiguous IDs omitted" : "");
+            (inventory.Ambiguous > 0 ? $"  •  {inventory.Ambiguous} ambiguous IDs omitted" : "");
         Elements.SelectedItem = point is { } p
             ? items.Where(e => e.Width > 0 && e.Height > 0 && p.x >= e.Left && p.x < (long)e.Left + e.Width &&
                 p.y >= e.Top && p.y < (long)e.Top + e.Height).OrderBy(e => (long)e.Width * e.Height).FirstOrDefault()
