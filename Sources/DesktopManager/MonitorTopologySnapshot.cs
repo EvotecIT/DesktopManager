@@ -40,8 +40,7 @@ public sealed class MonitorTopologySnapshot {
             for (int columnIndex = 0; columnIndex < row.Count; columnIndex++) {
                 Monitor monitor = row[columnIndex];
                 MonitorIdentity identity = MonitorIdentity.FromMonitor(monitor);
-                string topologyName = GetInsetTopologyName(rows, monitor)
-                    ?? GetTopologyName(rowIndex, columnIndex, rows.Count, row.Count);
+                string topologyName = GetTopologyName(rows, rowIndex, columnIndex);
                 items.Add(new MonitorTopologyItem(
                     monitor,
                     identity,
@@ -137,37 +136,6 @@ public sealed class MonitorTopologySnapshot {
         return left ? edge.First() : edge.OrderByDescending(monitor => monitor.PositionRight).First();
     }
 
-    /// <summary>
-    /// Names displays affected by a lone edge display so labels match the corners used for placement.
-    /// </summary>
-    private static string? GetInsetTopologyName(IReadOnlyList<IReadOnlyList<Monitor>> rows, Monitor monitor) {
-        foreach (bool top in new[] { true, false }) {
-            IReadOnlyList<Monitor> outer = OrderRowsFromEdge(rows, top)[0];
-            Monitor leftCorner = SelectCornerMonitor(rows, top, left: true);
-            Monitor rightCorner = SelectCornerMonitor(rows, top, left: false);
-            bool insetLeft = !outer.Contains(leftCorner);
-            bool insetRight = !outer.Contains(rightCorner);
-            if (!insetLeft && !insetRight) {
-                continue;
-            }
-
-            string edge = top ? "Top" : "Bottom";
-            if (monitor == leftCorner) {
-                return $"{edge} Left";
-            }
-
-            if (monitor == rightCorner) {
-                return $"{edge} Right";
-            }
-
-            if (outer.Contains(monitor)) {
-                return $"{edge} Center";
-            }
-        }
-
-        return null;
-    }
-
     private static string CreateDisplayName(Monitor monitor, MonitorIdentity identity, string topologyName) {
         string deviceLabel = !string.IsNullOrWhiteSpace(monitor.DeviceString)
             ? monitor.DeviceString
@@ -180,38 +148,31 @@ public sealed class MonitorTopologySnapshot {
         return $"{topologyName}: {monitor.Index} - {deviceLabel} ({identity.Source})";
     }
 
-    private static string GetTopologyName(int row, int column, int rowCount, int columnCount) {
-        bool top = row == 0;
-        bool bottom = row == rowCount - 1;
-        bool left = column == 0;
-        bool right = column == columnCount - 1;
-
-        if (top && left && bottom && right) {
+    /// <summary>
+    /// Names a display by its position. Corner names always match the displays that corner placement targets.
+    /// </summary>
+    private static string GetTopologyName(IReadOnlyList<IReadOnlyList<Monitor>> rows, int row, int column) {
+        if (rows.Count == 1 && rows[0].Count == 1) {
             return "Primary";
         }
 
-        if (top && left) {
-            return "Top Left";
+        Monitor monitor = rows[row][column];
+        foreach (bool top in new[] { true, false }) {
+            string edge = top ? "Top" : "Bottom";
+            if (monitor == SelectCornerMonitor(rows, top, left: true)) {
+                return $"{edge} Left";
+            }
+
+            if (monitor == SelectCornerMonitor(rows, top, left: false)) {
+                return $"{edge} Right";
+            }
         }
 
-        if (top && right) {
-            return "Top Right";
-        }
-
-        if (bottom && left) {
-            return "Bottom Left";
-        }
-
-        if (bottom && right) {
-            return "Bottom Right";
-        }
-
-        if (top) {
-            return $"Top {column + 1}";
-        }
-
-        if (bottom) {
-            return $"Bottom {column + 1}";
+        foreach (bool top in new[] { true, false }) {
+            if (OrderRowsFromEdge(rows, top)[0] == rows[row]) {
+                string edge = top ? "Top" : "Bottom";
+                return rows[row].Count == 1 ? $"{edge} Center" : $"{edge} {column + 1}";
+            }
         }
 
         return $"Row {row + 1} Column {column + 1}";
