@@ -58,6 +58,30 @@ public static class HotkeyProfileDefaults {
 
         profile.LowLevelHookExclusiveProcessNames ??= CreateDefaultExclusiveProcessNames();
         profile.Layouts ??= new List<WindowLayoutProfileDefinition>();
+
+        foreach (HotkeyFunctionDefinition? function in profile.Functions ?? new List<HotkeyFunctionDefinition>()) {
+            ReleaseUnidentifiedMonitor(function?.WindowAction);
+        }
+
+        foreach (WindowLayoutProfileDefinition? layout in profile.Layouts) {
+            foreach (WindowRuleDefinition? rule in layout?.Rules ?? new List<WindowRuleDefinition>()) {
+                ReleaseUnidentifiedMonitor(rule?.Action);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lets a named corner win over a monitor number saved without a stable identity.
+    /// Windows can renumber displays, so the number alone may now mean a different monitor.
+    /// </summary>
+    private static void ReleaseUnidentifiedMonitor(WindowHotkeyActionDefinition? action) {
+        if (action?.MonitorIndex == null ||
+            !string.IsNullOrWhiteSpace(action.MonitorStableKey) ||
+            string.Equals(action.Monitor, MonitorTargets.Current, StringComparison.OrdinalIgnoreCase)) {
+            return;
+        }
+
+        action.MonitorIndex = null;
     }
 
     private static HotkeyFunctionDefinition CreateMonitorMove(string id, string name, string hotkey, string monitor) {

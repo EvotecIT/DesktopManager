@@ -30,7 +30,9 @@ The original profile keeps its existing files. New profiles use separate folders
 under `Profiles` in the workspace directory. The profile list is in `profiles.json`.
 Hotkeys, saved phrases and the local app catalog are shared. New hotkey profiles
 use relative display corners and work areas. Previously saved shortcuts keep
-their chosen monitors and positions.
+their chosen monitors and positions. A named corner saved with only a Windows
+display number, as early versions did, follows the corner because Windows can
+renumber displays.
 
 ## When you turn some monitors off
 

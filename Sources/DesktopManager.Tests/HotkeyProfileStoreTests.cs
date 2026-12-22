@@ -82,6 +82,34 @@ public class HotkeyProfileStoreTests {
     }
 
     /// <summary>
+    /// A monitor number without a stable identity can point at another display after Windows renumbers them.
+    /// </summary>
+    [TestMethod]
+    public void LoadOrCreate_SavedMonitorNumbers_KeepsOnlyReliableChoices() {
+        string directory = CreateTemporaryDirectory();
+        string path = Path.Combine(directory, "profile.json");
+
+        try {
+            HotkeyProfile profile = HotkeyProfileDefaults.CreateDefaultProfile();
+            WindowHotkeyActionDefinition[] actions = profile.Functions.Take(3).Select(function => function.WindowAction).ToArray();
+            (actions[0].Monitor, actions[0].MonitorIndex) = (MonitorTargets.TopLeft, 1);
+            (actions[1].Monitor, actions[1].MonitorIndex, actions[1].MonitorStableKey) = (MonitorTargets.TopLeft, 1, "edid:DEL:ABC123");
+            (actions[2].Monitor, actions[2].MonitorIndex) = (MonitorTargets.Current, 1);
+            profile.Layouts.Add(CreateLayoutRuleProfile());
+            HotkeyProfileStore.Save(path, profile);
+
+            HotkeyProfile loaded = HotkeyProfileStore.LoadOrCreate(path);
+
+            Assert.IsNull(loaded.Functions[0].WindowAction.MonitorIndex);
+            Assert.AreEqual(1, loaded.Functions[1].WindowAction.MonitorIndex);
+            Assert.AreEqual(1, loaded.Functions[2].WindowAction.MonitorIndex);
+            Assert.IsNull(loaded.Layouts.Single().Rules.Single().Action.MonitorIndex);
+        } finally {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// Explicit backend and process-list choices should survive runtime default normalization.
     /// </summary>
     [TestMethod]

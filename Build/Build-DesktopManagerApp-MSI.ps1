@@ -15,6 +15,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 Import-Module PSPublishModule -Force -ErrorAction Stop
+. "$PSScriptRoot\Add-VisualStudioLocator.ps1"
 
 $invokeParams = @{
     ConfigPath = $ConfigPath

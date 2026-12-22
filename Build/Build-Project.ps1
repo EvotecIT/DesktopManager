@@ -19,6 +19,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 Import-Module PSPublishModule -MinimumVersion '3.0.129' -Force -ErrorAction Stop
+. "$PSScriptRoot\Add-VisualStudioLocator.ps1"
 
 function Invoke-DesktopManagerDotNetPublish {
     $dotNetPublishParams = @{
