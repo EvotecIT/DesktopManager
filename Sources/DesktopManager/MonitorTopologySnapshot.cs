@@ -40,7 +40,7 @@ public sealed class MonitorTopologySnapshot {
             for (int columnIndex = 0; columnIndex < row.Count; columnIndex++) {
                 Monitor monitor = row[columnIndex];
                 MonitorIdentity identity = MonitorIdentity.FromMonitor(monitor);
-                string topologyName = GetInsetTopologyName(rows, rowIndex, columnIndex)
+                string topologyName = GetInsetTopologyName(rows, monitor)
                     ?? GetTopologyName(rowIndex, columnIndex, rows.Count, row.Count);
                 items.Add(new MonitorTopologyItem(
                     monitor,
@@ -93,7 +93,7 @@ public sealed class MonitorTopologySnapshot {
     /// <param name="rowsFromEdge">Rows ordered from the requested edge inwards.</param>
     /// <param name="left">Whether the left corner is requested.</param>
     /// <returns>The row containing the corner display.</returns>
-    internal static IReadOnlyList<Monitor> SelectCornerRow(IReadOnlyList<IReadOnlyList<Monitor>> rowsFromEdge, bool left) {
+    private static IReadOnlyList<Monitor> SelectCornerRow(IReadOnlyList<IReadOnlyList<Monitor>> rowsFromEdge, bool left) {
         IReadOnlyList<Monitor> outer = rowsFromEdge[0];
 
         // Another multi-display row must remain for the opposite edge; otherwise stepping
@@ -111,29 +111,57 @@ public sealed class MonitorTopologySnapshot {
     }
 
     /// <summary>
+    /// Orders rows from the requested edge inwards.
+    /// </summary>
+    private static IReadOnlyList<IReadOnlyList<Monitor>> OrderRowsFromEdge(IReadOnlyList<IReadOnlyList<Monitor>> rows, bool top) {
+        // Rows are sorted by their top edge. A staggered row can start higher but extend farther down.
+        return top ? rows : rows.OrderByDescending(row => row.Max(monitor => monitor.PositionBottom)).ToArray();
+    }
+
+    /// <summary>
+    /// Selects the display that owns a desktop corner.
+    /// </summary>
+    /// <param name="rows">Rows from <see cref="GroupRows"/>.</param>
+    /// <param name="top">Whether a top corner is requested.</param>
+    /// <param name="left">Whether a left corner is requested.</param>
+    /// <returns>The corner display.</returns>
+    internal static Monitor SelectCornerMonitor(IReadOnlyList<IReadOnlyList<Monitor>> rows, bool top, bool left) {
+        IReadOnlyList<Monitor> row = SelectCornerRow(OrderRowsFromEdge(rows, top), left);
+
+        // A tall display can bridge two stacked rows. At the top, use the display
+        // that ends first as the reference. At the bottom, use the one starting last.
+        Monitor reference = top
+            ? row.OrderBy(monitor => monitor.PositionBottom).First()
+            : row.OrderByDescending(monitor => monitor.PositionTop).First();
+        IEnumerable<Monitor> edge = row.Where(monitor => monitor == reference || VerticallyOverlaps(monitor, reference));
+        return left ? edge.First() : edge.OrderByDescending(monitor => monitor.PositionRight).First();
+    }
+
+    /// <summary>
     /// Names displays affected by a lone edge display so labels match the corners used for placement.
     /// </summary>
-    private static string? GetInsetTopologyName(IReadOnlyList<IReadOnlyList<Monitor>> rows, int row, int column) {
+    private static string? GetInsetTopologyName(IReadOnlyList<IReadOnlyList<Monitor>> rows, Monitor monitor) {
         foreach (bool top in new[] { true, false }) {
-            IReadOnlyList<IReadOnlyList<Monitor>> rowsFromEdge = top ? rows : rows.Reverse().ToArray();
-            bool insetLeft = SelectCornerRow(rowsFromEdge, left: true) != rowsFromEdge[0];
-            bool insetRight = SelectCornerRow(rowsFromEdge, left: false) != rowsFromEdge[0];
+            IReadOnlyList<Monitor> outer = OrderRowsFromEdge(rows, top)[0];
+            Monitor leftCorner = SelectCornerMonitor(rows, top, left: true);
+            Monitor rightCorner = SelectCornerMonitor(rows, top, left: false);
+            bool insetLeft = !outer.Contains(leftCorner);
+            bool insetRight = !outer.Contains(rightCorner);
             if (!insetLeft && !insetRight) {
                 continue;
             }
 
             string edge = top ? "Top" : "Bottom";
-            int distance = top ? row : rows.Count - 1 - row;
-            if (distance == 0) {
-                return insetLeft && insetRight ? $"{edge} Center" : insetLeft ? $"{edge} Right" : $"{edge} Left";
-            }
-
-            if (distance == 1 && insetLeft && column == 0) {
+            if (monitor == leftCorner) {
                 return $"{edge} Left";
             }
 
-            if (distance == 1 && insetRight && column == rows[row].Count - 1) {
+            if (monitor == rightCorner) {
                 return $"{edge} Right";
+            }
+
+            if (outer.Contains(monitor)) {
+                return $"{edge} Center";
             }
         }
 

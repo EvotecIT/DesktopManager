@@ -86,6 +86,23 @@ public class WindowPlacementServiceTests {
     }
 
     [TestMethod]
+    public void ResolveCornerMonitor_SmallDisplayAboveStackedNeighbors_MatchesTopologyLabel() {
+        Monitor upper = CreateMonitor(2, 0, 1000, 1000, 2000);
+        Monitor[] displays = {
+            CreateMonitor(0, -500, 0, 500, 1000),
+            CreateMonitor(1, -1000, 1000, 0, 3000),
+            upper,
+            CreateMonitor(3, 0, 2000, 1000, 3000),
+            CreateMonitor(4, -1000, 3000, 0, 4000),
+            CreateMonitor(5, 0, 3000, 1000, 4000)
+        };
+
+        Assert.AreSame(upper, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.TopRight));
+        var labelled = MonitorTopologySnapshot.FromMonitors(displays, connectedOnly: false).Items.Single(item => item.TopologyName == "Top Right");
+        Assert.AreSame(upper, labelled.Monitor);
+    }
+
+    [TestMethod]
     public void ResolveCornerMonitor_SmallDisplayBelowSinglePair_StaysReachable() {
         Monitor laptop = CreateMonitor(2, 960, 1080, 2880, 2160);
         Monitor[] displays = { CreateMonitor(0, 0, 0, 1920, 1080), CreateMonitor(1, 1920, 0, 3840, 1080), laptop };

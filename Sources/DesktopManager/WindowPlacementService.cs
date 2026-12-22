@@ -205,24 +205,14 @@ public sealed class WindowPlacementService {
             throw new InvalidOperationException("No connected monitors were found.");
         }
 
-        var rows = GroupMonitorRows(monitors);
-        bool top = target is WindowMonitorTargetKind.TopLeft or WindowMonitorTargetKind.TopRight;
-        // Rows are sorted by their top edge. A staggered row can start higher but extend farther down.
-        var rowsFromEdge = top ? rows : rows.OrderByDescending(group => group.Max(m => m.PositionBottom)).ToArray();
-        bool left = target is WindowMonitorTargetKind.TopLeft or WindowMonitorTargetKind.BottomLeft;
-        var row = MonitorTopologySnapshot.SelectCornerRow(rowsFromEdge, left);
-
-        // A tall display can bridge two stacked rows. At the top, use the display
-        // that ends first as the reference. At the bottom, use the one starting last.
-        var reference = top ? row.OrderBy(m => m.PositionBottom).First() : row.OrderByDescending(m => m.PositionTop).First();
-        var edge = row.Where(m => m == reference || MonitorTopologySnapshot.VerticallyOverlaps(m, reference));
-        return target switch {
-            WindowMonitorTargetKind.TopLeft or WindowMonitorTargetKind.BottomLeft =>
-                edge.First(),
-            WindowMonitorTargetKind.TopRight or WindowMonitorTargetKind.BottomRight =>
-                edge.OrderByDescending(monitor => monitor.PositionRight).First(),
+        (bool top, bool left) = target switch {
+            WindowMonitorTargetKind.TopLeft => (true, true),
+            WindowMonitorTargetKind.TopRight => (true, false),
+            WindowMonitorTargetKind.BottomLeft => (false, true),
+            WindowMonitorTargetKind.BottomRight => (false, false),
             _ => throw new ArgumentOutOfRangeException(nameof(target), target, "Unsupported corner monitor target.")
         };
+        return MonitorTopologySnapshot.SelectCornerMonitor(GroupMonitorRows(monitors), top, left);
     }
 
     internal static IReadOnlyList<IReadOnlyList<Monitor>> GroupMonitorRows(IReadOnlyList<Monitor> monitors) {
