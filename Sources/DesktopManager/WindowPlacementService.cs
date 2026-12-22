@@ -208,7 +208,9 @@ public sealed class WindowPlacementService {
         var rows = GroupMonitorRows(monitors);
         bool top = target is WindowMonitorTargetKind.TopLeft or WindowMonitorTargetKind.TopRight;
         // Rows are sorted by their top edge. A staggered row can start higher but extend farther down.
-        var row = top ? rows[0] : rows.OrderByDescending(group => group.Max(m => m.PositionBottom)).First();
+        var rowsFromEdge = top ? rows : rows.OrderByDescending(group => group.Max(m => m.PositionBottom)).ToArray();
+        bool left = target is WindowMonitorTargetKind.TopLeft or WindowMonitorTargetKind.BottomLeft;
+        var row = MonitorTopologySnapshot.SelectCornerRow(rowsFromEdge, left);
 
         // A tall display can bridge two stacked rows. At the top, use the display
         // that ends first as the reference. At the bottom, use the one starting last.

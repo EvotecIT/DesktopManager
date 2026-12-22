@@ -40,7 +40,8 @@ public sealed class MonitorTopologySnapshot {
             for (int columnIndex = 0; columnIndex < row.Count; columnIndex++) {
                 Monitor monitor = row[columnIndex];
                 MonitorIdentity identity = MonitorIdentity.FromMonitor(monitor);
-                string topologyName = GetTopologyName(rowIndex, columnIndex, rows.Count, row.Count);
+                string topologyName = GetInsetTopologyName(rows, rowIndex, columnIndex)
+                    ?? GetTopologyName(rowIndex, columnIndex, rows.Count, row.Count);
                 items.Add(new MonitorTopologyItem(
                     monitor,
                     identity,
@@ -84,6 +85,59 @@ public sealed class MonitorTopologySnapshot {
             .OrderBy(row => row.Min(monitor => monitor.PositionTop))
             .ThenBy(row => row.Min(monitor => monitor.PositionLeft))
             .ToArray();
+    }
+
+    /// <summary>
+    /// Selects the row that owns a corner, skipping a lone display that sits inside the edge of a wider row.
+    /// </summary>
+    /// <param name="rowsFromEdge">Rows ordered from the requested edge inwards.</param>
+    /// <param name="left">Whether the left corner is requested.</param>
+    /// <returns>The row containing the corner display.</returns>
+    internal static IReadOnlyList<Monitor> SelectCornerRow(IReadOnlyList<IReadOnlyList<Monitor>> rowsFromEdge, bool left) {
+        IReadOnlyList<Monitor> outer = rowsFromEdge[0];
+
+        // Another multi-display row must remain for the opposite edge; otherwise stepping
+        // inwards would make the top and bottom corners select the same displays.
+        if (outer.Count != 1 || rowsFromEdge.Count < 3 || rowsFromEdge[1].Count < 2 ||
+            !rowsFromEdge.Skip(2).Any(row => row.Count > 1)) {
+            return outer;
+        }
+
+        IReadOnlyList<Monitor> inner = rowsFromEdge[1];
+        bool reachesCorner = left
+            ? outer[0].PositionLeft <= inner.Min(monitor => monitor.PositionLeft)
+            : outer[0].PositionRight >= inner.Max(monitor => monitor.PositionRight);
+        return reachesCorner ? outer : inner;
+    }
+
+    /// <summary>
+    /// Names displays affected by a lone edge display so labels match the corners used for placement.
+    /// </summary>
+    private static string? GetInsetTopologyName(IReadOnlyList<IReadOnlyList<Monitor>> rows, int row, int column) {
+        foreach (bool top in new[] { true, false }) {
+            IReadOnlyList<IReadOnlyList<Monitor>> rowsFromEdge = top ? rows : rows.Reverse().ToArray();
+            bool insetLeft = SelectCornerRow(rowsFromEdge, left: true) != rowsFromEdge[0];
+            bool insetRight = SelectCornerRow(rowsFromEdge, left: false) != rowsFromEdge[0];
+            if (!insetLeft && !insetRight) {
+                continue;
+            }
+
+            string edge = top ? "Top" : "Bottom";
+            int distance = top ? row : rows.Count - 1 - row;
+            if (distance == 0) {
+                return insetLeft && insetRight ? $"{edge} Center" : insetLeft ? $"{edge} Right" : $"{edge} Left";
+            }
+
+            if (distance == 1 && insetLeft && column == 0) {
+                return $"{edge} Left";
+            }
+
+            if (distance == 1 && insetRight && column == rows[row].Count - 1) {
+                return $"{edge} Right";
+            }
+        }
+
+        return null;
     }
 
     private static string CreateDisplayName(Monitor monitor, MonitorIdentity identity, string topologyName) {

@@ -33,24 +33,30 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <DesktopManagerHotkeyHostTargets Condition="'$(NoRestore)' == 'true' Or '$(Restore)' == 'false'">Publish</DesktopManagerHotkeyHostTargets>
-    <DesktopManagerHotkeyHostTargets Condition="'$(DesktopManagerHotkeyHostTargets)' == ''">Restore;Publish</DesktopManagerHotkeyHostTargets>
+    <DesktopManagerHotkeyHostProject>$(MSBuildProjectDirectory)\..\DesktopManager.HotkeyHost\DesktopManager.HotkeyHost.csproj</DesktopManagerHotkeyHostProject>
+    <DesktopManagerHotkeyHostPublishDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\DesktopManager.HotkeyHost\bin\$(Configuration)\$(DesktopManagerNet10WindowsTfm)\win-x64\publish\'))</DesktopManagerHotkeyHostPublishDir>
   </PropertyGroup>
 
   <Target Name="PublishHotkeyHost" BeforeTargets="Build;Publish">
-    <MSBuild Projects="$(MSBuildProjectDirectory)\..\DesktopManager.HotkeyHost\DesktopManager.HotkeyHost.csproj" Targets="$(DesktopManagerHotkeyHostTargets)" Properties="Configuration=$(Configuration);TargetFramework=$(DesktopManagerNet10WindowsTfm);RuntimeIdentifier=win-x64" />
+    <PropertyGroup>
+      <!-- The helper would otherwise inherit the app's publish folder and NativeAOT opt-out from the command line. -->
+      <DesktopManagerHotkeyHostProperties>Configuration=$(Configuration);TargetFramework=$(DesktopManagerNet10WindowsTfm);RuntimeIdentifier=win-x64;PublishAot=true;PublishDir=$(DesktopManagerHotkeyHostPublishDir)</DesktopManagerHotkeyHostProperties>
+    </PropertyGroup>
+    <!-- Restore uses its own evaluation so the publish that follows sees the restored NativeAOT compiler. -->
+    <MSBuild Condition="'$(NoRestore)' != 'true' And '$(Restore)' != 'false'" Projects="$(DesktopManagerHotkeyHostProject)" Targets="Restore" Properties="$(DesktopManagerHotkeyHostProperties);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="$(DesktopManagerHotkeyHostProject)" Targets="Publish" Properties="$(DesktopManagerHotkeyHostProperties)" />
   </Target>
 
   <Target Name="CopyHotkeyHostDependencies" AfterTargets="Build">
     <ItemGroup>
-      <HotkeyHostFiles Include="$(MSBuildProjectDirectory)\..\DesktopManager.HotkeyHost\bin\$(Configuration)\$(DesktopManagerNet10WindowsTfm)\win-x64\publish\**\*.*" />
+      <HotkeyHostFiles Include="$(DesktopManagerHotkeyHostPublishDir)**\*.*" />
     </ItemGroup>
     <Copy SourceFiles="@(HotkeyHostFiles)" DestinationFiles="@(HotkeyHostFiles->'$(OutDir)DesktopManager.HotkeyHost\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 
   <Target Name="CopyHotkeyHostDependenciesToPublish" AfterTargets="Publish">
     <ItemGroup>
-      <HotkeyHostPublishFiles Include="$(MSBuildProjectDirectory)\..\DesktopManager.HotkeyHost\bin\$(Configuration)\$(DesktopManagerNet10WindowsTfm)\win-x64\publish\**\*.*" />
+      <HotkeyHostPublishFiles Include="$(DesktopManagerHotkeyHostPublishDir)**\*.*" />
     </ItemGroup>
     <Copy SourceFiles="@(HotkeyHostPublishFiles)" DestinationFiles="@(HotkeyHostPublishFiles->'$(PublishDir)DesktopManager.HotkeyHost\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>

@@ -60,6 +60,41 @@ public class WindowPlacementServiceTests {
     }
 
     [TestMethod]
+    [DataRow(-1280, 1280, 3, 2, "Bottom Center")]
+    [DataRow(-3840, -1280, 4, 2, "Bottom Left")]
+    [DataRow(1280, 3840, 3, 4, "Bottom Right")]
+    public void ResolveCornerMonitor_SmallDisplayBelowPairs_UsesDisplayThatReachesEachCorner(
+        int stripLeft, int stripRight, int bottomLeft, int bottomRight, string stripName) {
+        Monitor[] displays = {
+            CreateMonitor(0, -3840, 0, 0, 2160),
+            CreateMonitor(1, 0, 0, 3840, 2160),
+            CreateMonitor(2, 0, 2160, 3840, 4320),
+            CreateMonitor(3, -3840, 2160, 0, 4320),
+            CreateMonitor(4, stripLeft, 4320, stripRight, 5040)
+        };
+
+        Assert.AreEqual(0, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.TopLeft).Index);
+        Assert.AreEqual(1, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.TopRight).Index);
+        Assert.AreEqual(bottomLeft, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.BottomLeft).Index);
+        Assert.AreEqual(bottomRight, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.BottomRight).Index);
+
+        var names = MonitorTopologySnapshot.FromMonitors(displays, connectedOnly: false).Items
+            .ToDictionary(item => item.Monitor.Index, item => item.TopologyName);
+        Assert.AreEqual(stripName, names[4]);
+        Assert.AreEqual("Bottom Left", names[bottomLeft]);
+        Assert.AreEqual("Bottom Right", names[bottomRight]);
+    }
+
+    [TestMethod]
+    public void ResolveCornerMonitor_SmallDisplayBelowSinglePair_StaysReachable() {
+        Monitor laptop = CreateMonitor(2, 960, 1080, 2880, 2160);
+        Monitor[] displays = { CreateMonitor(0, 0, 0, 1920, 1080), CreateMonitor(1, 1920, 0, 3840, 1080), laptop };
+
+        Assert.AreSame(laptop, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.BottomLeft));
+        Assert.AreSame(laptop, WindowPlacementService.ResolveCornerMonitor(displays, WindowMonitorTargetKind.BottomRight));
+    }
+
+    [TestMethod]
     public void ResolveCornerMonitor_SingleAndAlignedDisplays_UseEndsOfRow() {
         Monitor left = CreateMonitor(5, -1200, 0, 0, 900);
         Monitor right = CreateMonitor(2, 0, 0, 1200, 900);
