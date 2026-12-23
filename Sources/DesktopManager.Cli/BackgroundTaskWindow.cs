@@ -103,25 +103,32 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
         if (!_controls.TryGetValue(control.Key, out var info)) {
             return TaskActOutcome.Changed;
         }
-        if (!UsesMessages(step.Kind, info) && !WaitForPause(token)) {
-            return TaskActOutcome.Busy;
-        }
+        string? before;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        uint input;
+        do {
+            input = 0;
+            if (!UsesMessages(step, info) && !WaitForPause(clock, out input, token)) {
+                return TaskActOutcome.Busy;
+            }
+            before = step.Kind == TaskStepKind.Type ? Fingerprint(info) : null;
+            // The wait, or the user, may have changed the control since it was shown.
+            if (Read(token)?.Controls.Contains(control) != true || !_controls.TryGetValue(control.Key, out info)) {
+                return TaskActOutcome.Changed;
+            }
+            // Reading takes a moment, and typing may have started again.
+        } while (!UsesMessages(step, info) && (!ForegroundInteraction.TryStart(out uint latest) || latest != input));
         using var lease = DesktopInteractionLease.TryAcquire(_handle, DesktopInteractionMode.Background);
         var window = Target();
         if (lease == null || window == null) {
             return TaskActOutcome.Refused;
         }
-        // The wait, or the user, may have changed the control since it was shown.
-        if (Read(token)?.Controls.Contains(control) != true || !_controls.TryGetValue(control.Key, out info)) {
-            return TaskActOutcome.Changed;
-        }
         token.ThrowIfCancellationRequested();
         using var focus = new FocusKeeper(_handle);
         try {
-            return step.Kind == TaskStepKind.Type ? Type(info, step.Text) : Click(window, info, lease);
+            return step.Kind == TaskStepKind.Type ? Type(info, step.Text, before) : Click(window, step, info, lease);
         } catch (Exception ex) when (ex is NativeOperationOutcomeUnknownException or UiAutomationMutationOutcomeUnknownException) {
-            // A click that opens a dialog does not return until the dialog closes.
-            return MonitorNativeMethods.IsWindowEnabled(_handle) ? TaskActOutcome.Unknown : TaskActOutcome.Applied;
+            return TaskActOutcome.Unknown;
         } catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException) {
             return TaskActOutcome.Refused;
         } finally {
@@ -133,36 +140,47 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
     }
 
     // Messages leave the foreground alone. Windows Forms check boxes and radio buttons ignore them, but can be toggled.
-    private static bool UsesMessages(TaskStepKind kind, WindowControlInfo info) =>
-        info.Handle != IntPtr.Zero && (kind == TaskStepKind.Type || info.ControlType is not ("CheckBox" or "RadioButton"));
+    private static bool UsesMessages(TaskStep step, WindowControlInfo info) => info.Handle != IntPtr.Zero &&
+        (step.Kind == TaskStepKind.Type || !step.SelectOnly && info.ControlType is not ("CheckBox" or "RadioButton"));
 
-    private TaskActOutcome Click(WindowInfo window, WindowControlInfo info, DesktopInteractionLease lease) {
-        if (UsesMessages(TaskStepKind.Click, info)) {
+    private TaskActOutcome Click(WindowInfo window, TaskStep step, WindowControlInfo info, DesktopInteractionLease lease) {
+        if (UsesMessages(step, info)) {
             _service.ClickControl(info);
             return TaskActOutcome.Applied;
         }
         var provider = new UiAutomationControlService();
-        if (provider.TryInvoke(window, info, lease: lease)) {
+        if (step.SelectOnly ? provider.TrySelectItem(window, info, lease) : provider.TryInvoke(window, info, lease: lease)) {
             return TaskActOutcome.Applied;
         }
-        return !provider.LastOperationTimedOut ? TaskActOutcome.Refused
-            : MonitorNativeMethods.IsWindowEnabled(_handle) ? TaskActOutcome.Unknown : TaskActOutcome.Applied;
+        return provider.LastOperationTimedOut ? TaskActOutcome.Unknown : TaskActOutcome.Refused;
     }
 
-    private TaskActOutcome Type(WindowControlInfo info, string text) {
-        var result = _service.EditControlText(info, new DesktopTextEditRequest { Text = text },
-            // A native field takes the text as a message. Going through UI Automation would bring its window forward.
-            new DesktopControlObservationOptions { UseUiAutomation = info.Handle == IntPtr.Zero, IncludeNativeFallback = info.Handle != IntPtr.Zero });
+    // A native field takes the text as a message. Going through UI Automation would bring its window forward.
+    private static DesktopControlObservationOptions Route(WindowControlInfo info) => new() {
+        UseUiAutomation = info.Handle == IntPtr.Zero,
+        IncludeNativeFallback = info.Handle != IntPtr.Zero,
+        MaxTextLength = DesktopTextObservationOptions.MaximumTextLength
+    };
+
+    // Taken before the last read, which confirms the content. The write is refused if the text differs from this.
+    private string? Fingerprint(WindowControlInfo info) {
+        var text = Target() is { } window ? _service.ObserveResolvedControl(window, info, Route(info))?.Text : null;
+        return text is { IsComplete: true, ContentFingerprint.Length: > 0 } ? text.ContentFingerprint : null;
+    }
+
+    private TaskActOutcome Type(WindowControlInfo info, string text, string? before) {
+        var result = _service.EditControlText(info, new DesktopTextEditRequest { Text = text, ExpectedFingerprint = before }, Route(info));
         return result.Success ? TaskActOutcome.Applied : result.FailureCode switch {
             "mutation-outcome-unknown" => TaskActOutcome.Unknown,
             "verification-failed" => TaskActOutcome.Differs,
+            "content-changed" => TaskActOutcome.Changed,
             _ => TaskActOutcome.Refused
         };
     }
 
-    private static bool WaitForPause(CancellationToken token) {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (clock.Elapsed < LongestWait && ForegroundInteraction.TryStart(out uint last)) {
+    private static bool WaitForPause(System.Diagnostics.Stopwatch clock, out uint last, CancellationToken token) {
+        last = 0;
+        while (clock.Elapsed < LongestWait && ForegroundInteraction.TryStart(out last)) {
             if (unchecked((uint)Environment.TickCount - last) >= Pause.TotalMilliseconds) {
                 return true;
             }

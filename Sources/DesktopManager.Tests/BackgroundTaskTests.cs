@@ -12,7 +12,7 @@ namespace DesktopManager.Tests;
 public class BackgroundTaskTests {
     private static readonly TaskControl Name = new("a", "Edit", "Name", "", true, false, true);
     private static readonly TaskControl Send = new("b", "Button", "Send", "", true, true, false);
-    private static readonly TaskControl Tab = new("c", "TabItem", "Details", "", true, true, false);
+    private static readonly TaskControl Tab = new("c", "TabItem", "Details", "", true, true, false, "not selected");
 
     private sealed class FakeWindow : ITaskWindow {
         internal TaskView? View = new([Name, Send, Tab]);
@@ -79,6 +79,20 @@ public class BackgroundTaskTests {
     }
 
     [TestMethod]
+    [DataRow("ListItem", "not selected", false)]
+    [DataRow("ListItem", "", true)]
+    [DataRow("CheckBox", "not checked", true)]
+    [DataRow("RadioButton", "not selected", true)]
+    public async Task ClicksThatDoNotAskCanOnlySelect(string type, string state, bool asks) {
+        var window = new FakeWindow { View = new([new TaskControl("f", type, "Report", "", true, true, false, state)]) };
+        bool asked = false, selectOnly = false;
+        window.OnAct = (step, _) => { selectOnly = step.SelectOnly; return TaskActOutcome.Applied; };
+        await Run(window, ["click 1", "stuck"], _ => asked = true);
+        Assert.AreEqual(asks, asked);
+        Assert.AreEqual(!asks, selectOnly);
+    }
+
+    [TestMethod]
     public async Task ApprovalDoesNotCarryOverToAChangedControl() {
         var window = new FakeWindow();
         await Run(window, ["click 2", "stuck changed"], _ => {
@@ -133,11 +147,14 @@ public class BackgroundTaskTests {
     [TestMethod]
     public async Task StopDoesNotWaitForAnAppThatDoesNotAnswer() {
         using var release = new ManualResetEventSlim();
-        using var stop = new CancellationTokenSource(100);
-        var window = new FakeWindow { OnRead = () => release.Wait() };
+        using var reading = new ManualResetEventSlim();
+        using var stop = new CancellationTokenSource();
+        var window = new FakeWindow { OnRead = () => { reading.Set(); release.Wait(); } };
         var task = new BackgroundTask(window, (_, _) => Task.FromResult<string?>("wait"), (_, _) => Task.FromResult(true), _ => { })
             .Run("Send my name", askEveryStep: true, stop.Token);
         try {
+            Assert.IsTrue(reading.Wait(TimeSpan.FromSeconds(10)));
+            stop.Cancel();
             await Assert.ThrowsAsync<TaskCanceledException>(() => task.WaitAsync(TimeSpan.FromSeconds(10)));
         } finally {
             release.Set();

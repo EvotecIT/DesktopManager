@@ -5,7 +5,8 @@ namespace DesktopManager.Cli;
 internal enum TaskStepKind { Click, Type, Wait, Done, Stuck }
 
 /// <summary>One reply from the planner. Numbers refer to the listing that was sent with the request.</summary>
-internal sealed record TaskStep(TaskStepKind Kind, int Number = 0, string Text = "") {
+/// <param name="SelectOnly">Set for clicks that did not ask. They may select an item, but not run its action.</param>
+internal sealed record TaskStep(TaskStepKind Kind, int Number = 0, string Text = "", bool SelectOnly = false) {
     internal static TaskStep? Parse(string? reply) {
         string line = (reply ?? "").Trim();
         if (line.Length is 0 or > 1024 || line.Any(char.IsControl)) {
@@ -121,8 +122,8 @@ internal sealed class BackgroundTask {
     internal const string WindowUnavailable = "The window closed, or it is waiting for an answer in another dialog.";
     private const int UnchangedLimit = 3;
 
-    // Choosing one of these changes what is shown. Buttons, links and menu items can send, buy or delete.
-    private static readonly string[] Navigation = ["TabItem", "ListItem", "TreeItem", "ComboBox"];
+    // Selecting one of these changes what is shown. Buttons, links and menu items can send, buy or delete.
+    private static readonly string[] Navigation = ["TabItem", "ListItem", "TreeItem"];
 
     private readonly ITaskWindow _window;
     private readonly Func<string, CancellationToken, Task<string?>> _plan;
@@ -140,7 +141,8 @@ internal sealed class BackgroundTask {
     }
 
     internal static bool NeedsApproval(TaskStep step, TaskControl control, bool askEveryStep) =>
-        askEveryStep || (step.Kind == TaskStepKind.Click && !Navigation.Contains(control.Type, StringComparer.Ordinal));
+        askEveryStep || (step.Kind == TaskStepKind.Click &&
+            !(Navigation.Contains(control.Type, StringComparer.Ordinal) && control.State is "selected" or "not selected"));
 
     internal static string Request(string goal, IReadOnlyList<string> history, TaskView view) =>
         $"GOAL\n{goal}\n\nSTEPS SO FAR\n{(history.Count == 0 ? "none" : string.Join("\n", history))}\n\nWINDOW\n{view.Describe()}";
@@ -206,13 +208,15 @@ internal sealed class BackgroundTask {
                         }
                         // What changed while the question waited is not an effect of this step.
                         view = current;
+                    } else if (!type) {
+                        step = step with { SelectOnly = true };
                     }
                     if (_window.Obstacle() is { } late) {
                         return Stop(late);
                     }
                     var outcome = await Task.Run(() => _window.Act(step, control, token), token);
                     if (outcome == TaskActOutcome.Unknown) {
-                        return Stop($"{label} may or may not have happened. Check the window before trying again.");
+                        return Stop($"{label} may or may not have happened. Check the window, and any dialog it opened, before trying again.");
                     }
                     if (outcome == TaskActOutcome.Busy) {
                         return Stop($"{label} was not done, because there was no pause in your typing.");

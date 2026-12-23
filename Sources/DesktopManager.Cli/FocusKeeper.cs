@@ -9,6 +9,7 @@ internal sealed class FocusKeeper : IDisposable {
 
     private readonly IntPtr _target;
     private IntPtr _user;
+    private readonly uint _input;
     private readonly IntPtr _above;
     private readonly Thread? _watch;
     private volatile bool _finished;
@@ -19,6 +20,7 @@ internal sealed class FocusKeeper : IDisposable {
     internal FocusKeeper(IntPtr target) {
         _target = target;
         _user = MonitorNativeMethods.GetForegroundWindow();
+        ForegroundInteraction.TryStart(out _input);
         if (_user == IntPtr.Zero || _user == target) {
             return;
         }
@@ -70,11 +72,12 @@ internal sealed class FocusKeeper : IDisposable {
         }
     }
 
-    // The app being used can open windows of its own. Those count only when the user clicks.
+    // Windows also come forward on their own. One counts as chosen only after some input, and a window
+    // of the app being used only while the mouse button is down.
     private bool ChosenByUser(IntPtr window) {
         MonitorNativeMethods.GetWindowThreadProcessId(window, out uint process);
         MonitorNativeMethods.GetWindowThreadProcessId(_target, out uint own);
-        return process != own || Down(0x01);
+        return Down(0x01) || (process != own && ForegroundInteraction.TryStart(out uint latest) && latest != _input);
     }
 
     /// <summary>Returns false when the user chose the window that is in front.</summary>

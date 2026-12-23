@@ -14,7 +14,7 @@ For a first run, choose **Interactive Demo**. Select **SampleSave**, preview the
 
 Each step sends your goal, the steps so far, and the names and values of up to 200 controls in the target window to ChatGPT through [IntelligenceX](Workspace.Recovery.md#preview-a-suggestion-with-intelligencex). Password fields are left out. Screenshots and other windows are not sent. Choose a window without private information.
 
-By default every step asks first. With **Ask me before every step** off, typing and choosing tabs and list items continue on their own. Buttons, links, check boxes and menu items always ask, because they can send, buy or delete something. The taskbar button flashes while a question waits. An answer covers the control as it was shown. If the control changes before the step, the step is skipped.
+By default every step asks first. With **Ask me before every step** off, typing and selecting tabs, list items and tree items continue on their own. Such a click only selects the item and never opens it. Buttons, links, check boxes and menu items always ask, because they can send, buy or delete something. The taskbar button flashes while a question waits. An answer covers the control as it was shown. If the control changes before the step, the step is skipped.
 
 A task stops when:
 
@@ -25,7 +25,7 @@ A task stops when:
 - a browser window is fully covered or minimized
 - three steps in a row change nothing, or 20 steps are used
 
-Steps use UI Automation and window messages, so the pointer stays where it is. Browsers come to the front for a moment on each step, and other apps can do so when a box is ticked. DesktopManager waits up to 30 seconds for a short pause in your input, does the step and gives the foreground back to your window. Without a pause, the task stops. A key pressed in that moment can reach the other app.
+Steps use UI Automation and window messages, so the pointer stays where it is. Browsers come to the front for a moment on each step, and other apps can do so when a box is ticked. Before such a step, DesktopManager waits up to 30 seconds for a short pause in your input, and stops the task if there is none. It then does the step and gives the foreground back to your window. Steps sent as window messages leave the foreground alone and do not wait. A key pressed in that moment can reach the other app.
 
 Leave part of a browser window visible. Browsers and apps built on them stop updating their page when they are fully covered or minimized. Other apps can be covered, and a minimized window can be used if the app still describes its controls.
 
