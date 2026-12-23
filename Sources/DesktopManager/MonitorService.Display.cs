@@ -127,13 +127,16 @@ public partial class MonitorService {
     /// </summary>
     /// <returns>The wallpaper path if available; otherwise an empty string.</returns>
     private string GetSystemWallpaper() {
-        StringBuilder sb = new StringBuilder(MonitorNativeMethods.MAX_PATH);
-        if (MonitorNativeMethods.SystemParametersInfo(MonitorNativeMethods.SPI_GETDESKWALLPAPER, (uint)sb.Capacity, sb, 0)) {
-            return sb.ToString();
-        }
-        return string.Empty;
+        return TryGetSystemWallpaper(out string path) ? path : string.Empty;
     }
 
+    /// <summary>Reads the system wallpaper path, telling a failed query apart from an empty assignment.</summary>
+    internal virtual bool TryGetSystemWallpaper(out string path) {
+        StringBuilder sb = new StringBuilder(MonitorNativeMethods.MAX_PATH);
+        bool succeeded = MonitorNativeMethods.SystemParametersInfo(MonitorNativeMethods.SPI_GETDESKWALLPAPER, (uint)sb.Capacity, sb, 0);
+        path = succeeded ? sb.ToString() : string.Empty;
+        return succeeded;
+    }
 
     private DesktopWallpaperPosition GetWallpaperPositionFallback() {
         try {

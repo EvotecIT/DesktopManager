@@ -11,6 +11,7 @@ public class WallpaperComApartmentTests {
     [DataRow(true, false)]
     [DataRow(false, true)]
     public void SetWallpaper_FromStream_KeepsInputUntilAbandonedWorkerFinishes(bool allMonitors, bool interruptWait) {
+        using var state = new TemporaryStateRoot();
         WallpaperComApartment.Invoke(() => true);
         using var started = new ManualResetEvent(false);
         using var release = new ManualResetEvent(false);
@@ -44,11 +45,11 @@ public class WallpaperComApartmentTests {
             Assert.IsTrue(File.Exists(native.InputPath), "A timed-out caller must not delete an executing worker's input.");
         } finally {
             release.Set();
-            // Drain the real apartment, including the operation's finally, before inspecting cleanup.
+            // Drain the real apartment, including the stored-image cleanup, before inspecting the result.
             WallpaperComApartment.Invoke(() => true);
         }
         CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, native.ConsumedBytes);
-        Assert.IsFalse(File.Exists(native.InputPath), "The worker must delete its temporary input after finishing.");
+        Assert.IsTrue(File.Exists(native.InputPath), "The applied image must stay available to Windows.");
     }
 
     [TestMethod]

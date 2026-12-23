@@ -164,6 +164,20 @@ Run the normal per-user wallpaper operation in each intended session at sign-in,
 reconnect. A session-0 broadcast cannot substitute for applying the setting in those sessions.
 Profiles in detached FSLogix containers may not be discoverable through the local profile list.
 
+## Images from streams and URLs
+
+Windows stores the path of an applied wallpaper, not the image, and reads that file again when it redraws
+the desktop. `SetWallpaper(..., Stream)` and `SetWallpaperFromUrl` therefore keep the image in
+`%APPDATA%\DesktopManager\wallpapers`. Applying the same image again reuses its file.
+
+After each successful call, DesktopManager deletes its own older files from that folder. It keeps the ten
+most recently applied images and every image still assigned to a display or virtual desktop. Images from calls
+that failed do not count towards the ten and are removed by a later cleanup once they are an hour old. If an
+assignment cannot be read, or another process keeps the folder locked for five seconds, nothing is deleted.
+
+A saved profile or an open checkpoint that refers to an older image can outlive it, and restoring it then fails.
+Use a file you manage yourself, applied by path, when an image has to stay available.
+
 ## Platform references
 
 - [LockScreen.SetImageStreamAsync](https://learn.microsoft.com/uwp/api/windows.system.userprofile.lockscreen.setimagestreamasync)

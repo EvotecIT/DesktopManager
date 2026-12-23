@@ -50,12 +50,7 @@ public partial class MonitorService {
     }
 
     private void SetSystemWallpaperFallback(Stream imageStream) {
-        string temp = WriteStreamToTempFile(imageStream);
-        try {
-            SetSystemWallpaperFallback(temp, false);
-        } finally {
-            DeleteTempFile(temp);
-        }
+        SetStoredWallpaper(imageStream, path => SetSystemWallpaperFallback(path, false));
     }
 
     private async Task SetSystemWallpaperFromUrlFallbackAsync(string url, CancellationToken cancellationToken) {
@@ -159,7 +154,7 @@ public partial class MonitorService {
         if (imageStream == null) {
             throw new ArgumentNullException(nameof(imageStream));
         }
-        SetTemporaryWallpaper(imageStream, temp => SetWallpaperInternal(monitorId, temp, false));
+        SetStoredWallpaper(imageStream, path => SetWallpaperInternal(monitorId, path, false));
     }
 
     /// <summary>
@@ -304,7 +299,7 @@ public partial class MonitorService {
         if (imageStream == null) {
             throw new ArgumentNullException(nameof(imageStream));
         }
-        SetTemporaryWallpaper(imageStream, temp => SetWallpaperInternal(temp, false));
+        SetStoredWallpaper(imageStream, path => SetWallpaperInternal(path, false));
     }
 
     /// <summary>

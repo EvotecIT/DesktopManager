@@ -13,16 +13,6 @@ namespace DesktopManager.Tests;
 public class ErrorHandlingTests {
     [TestMethod]
     /// <summary>
-    /// Test for DeleteTempFile_NoThrowOnMissingFile.
-    /// </summary>
-    public void DeleteTempFile_NoThrowOnMissingFile() {
-        var method = typeof(MonitorService).GetMethod("DeleteTempFile", BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.IsNotNull(method);
-        method.Invoke(null, new object?[] { System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString()) });
-    }
-
-    [TestMethod]
-    /// <summary>
     /// Test for FallbackMethods_DoNotThrow.
     /// </summary>
     public void FallbackMethods_DoNotThrow() {

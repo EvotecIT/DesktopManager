@@ -64,22 +64,6 @@ public class MonitorServiceTests {
         public override int Wait(IntPtr[] handles, bool waitAll, int millisecondsTimeout) => WaitHandle.WaitTimeout;
     }
 
-    private sealed class RecordingMonitorService : MonitorService {
-        public RecordingMonitorService(IDesktopManager desktopManager)
-            : base(desktopManager) {
-        }
-
-        public List<string> SystemWallpaperPaths { get; } = new();
-
-        internal override void SetSystemWallpaper(string path) {
-            SystemWallpaperPaths.Add(path);
-        }
-
-        internal override Task<MemoryStream> DownloadWallpaperAsync(Uri uri, CancellationToken cancellationToken) {
-            return Task.FromResult(new MemoryStream(new byte[] { 1, 2, 3 }));
-        }
-    }
-
     private static string CreateHistoryPath() {
         return Path.Combine(
             Path.GetTempPath(),
@@ -195,9 +179,10 @@ public class MonitorServiceTests {
 
     [TestMethod]
     /// <summary>
-    /// Stream-based wallpaper updates should use the same null-device fallback and clean up their temporary file.
+    /// Stream-based wallpaper updates should use the same null-device fallback and leave Windows a readable file.
     /// </summary>
-    public void SetWallpaper_ByIndexStream_NullDevicePath_FallsBackAndDeletesTempFile() {
+    public void SetWallpaper_ByIndexStream_NullDevicePath_FallsBackAndKeepsImage() {
+        using var state = new TemporaryStateRoot();
         var fake = new FakeDesktopManager { DevicePathCount = 2 };
         fake.DevicePaths[0] = null!;
         fake.DevicePaths[1] = "other-monitor";
@@ -207,7 +192,7 @@ public class MonitorServiceTests {
         service.SetWallpaper(0, stream);
 
         Assert.HasCount(1, service.SystemWallpaperPaths);
-        Assert.IsFalse(File.Exists(service.SystemWallpaperPaths[0]));
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, File.ReadAllBytes(service.SystemWallpaperPaths[0]));
         Assert.AreEqual(0, fake.SetWallpaperCalls.Count);
     }
 
@@ -216,6 +201,7 @@ public class MonitorServiceTests {
     /// URL-based wallpaper updates should download once and use the direct system fallback for a null device ID.
     /// </summary>
     public void SetWallpaperFromUrl_ByIndex_NullDevicePath_UsesSystemFallback() {
+        using var state = new TemporaryStateRoot();
         WithIsolatedWallpaperHistory(_ => {
             var fake = new FakeDesktopManager { DevicePathCount = 2 };
             fake.DevicePaths[0] = null!;
@@ -226,7 +212,7 @@ public class MonitorServiceTests {
             service.SetWallpaperFromUrl(0, url);
 
             Assert.HasCount(1, service.SystemWallpaperPaths);
-            Assert.IsFalse(File.Exists(service.SystemWallpaperPaths[0]));
+            Assert.IsTrue(File.Exists(service.SystemWallpaperPaths[0]));
             Assert.AreEqual(0, fake.SetWallpaperCalls.Count);
             CollectionAssert.AreEqual(new[] { url }, WallpaperHistory.GetHistory());
         });
@@ -253,15 +239,171 @@ public class MonitorServiceTests {
 
     [TestMethod]
     /// <summary>
-    /// Test for SetWallpaper_FromStream_DeletesTempFile.
+    /// Windows reads the applied path again after sign-in and display changes, so the image must still be there.
     /// </summary>
-    public void SetWallpaper_FromStream_DeletesTempFile() {
+    public void SetWallpaper_FromStream_KeepsOneReadableCopyOfTheAppliedImage() {
+        using var state = new TemporaryStateRoot();
         var fake = new FakeDesktopManager();
-        var service = new MonitorService(fake);
-        using var ms = new MemoryStream(new byte[] {1,2,3});
+        var service = new RecordingMonitorService(fake);
+        byte[] image = { 0x89, 0x50, 0x4E, 0x47, 1, 2, 3 };
+        using var ms = new MemoryStream(image);
+
         service.SetWallpaper("mon", ms);
+        service.SetWallpaper("mon", ms);
+
         string path = fake.SetWallpaperCalls[0].path;
-        Assert.IsFalse(File.Exists(path));
+        CollectionAssert.AreEqual(image, File.ReadAllBytes(path));
+        Assert.AreEqual(".png", Path.GetExtension(path));
+        Assert.AreEqual(path, fake.SetWallpaperCalls[1].path);
+        Assert.HasCount(1, StoredImages());
+    }
+
+    [TestMethod]
+    /// <summary>
+    /// Cleanup must never take away an image that a display still shows, however old it is.
+    /// </summary>
+    public void SetWallpaper_FromStream_PrunesOldImagesButKeepsAssignedOnes() {
+        using var state = new TemporaryStateRoot();
+        var native = new AssignedWallpaperDesktopManager();
+        native.DevicePaths[0] = "mon";
+        var service = new RecordingMonitorService(native);
+        string unrelated = Path.Combine(DesktopStateStore.RootDirectory, "wallpapers", "holiday.jpg");
+        var applied = new List<string>();
+        DateTime start = DateTime.UtcNow.AddDays(-30);
+        for (byte i = 0; i < WallpaperImageStore.RetainedImages + 3; i++) {
+            using var image = new MemoryStream(new[] { i });
+            service.SetWallpaper("mon", image);
+            string path = native.SetWallpaperCalls[i].path;
+            applied.Add(path);
+            File.SetLastWriteTimeUtc(path, start.AddMinutes(i));
+            if (i == 0) {
+                native.Assigned = path;
+                File.WriteAllText(unrelated, "not ours");
+                File.SetLastWriteTimeUtc(unrelated, start.AddDays(-1));
+            }
+        }
+
+        Assert.IsTrue(File.Exists(applied[0]), "The oldest image is still assigned to a display.");
+        Assert.IsFalse(File.Exists(applied[1]), "An old, unassigned image must be removed.");
+        Assert.IsTrue(applied.Skip(3).All(File.Exists), "The most recent images must stay.");
+        Assert.IsTrue(File.Exists(unrelated), "Files the store did not create must stay.");
+    }
+
+    [TestMethod]
+    [DataRow("monitor")]
+    [DataRow("system")]
+    [DataRow("lock")]
+    /// <summary>
+    /// Cleanup must be skipped when it cannot know that an older image is unused.
+    /// </summary>
+    public void SetWallpaper_FromStream_KeepsEveryImageWhenCleanupCannotBeTrusted(string obstacle) {
+        using var state = new TemporaryStateRoot();
+        var native = new AssignedWallpaperDesktopManager();
+        native.DevicePaths[0] = "mon";
+        var service = new RecordingMonitorService(native);
+        List<string> applied = ApplyAgedImages(service, native, WallpaperImageStore.RetainedImages);
+        using IDisposable? held = obstacle == "lock" ? WallpaperImageStore.TryLock() : null;
+        if (obstacle == "monitor") { native.Assigned = null; }
+        service.SystemWallpaperReadable = obstacle != "system";
+
+        // The oldest image is the first one a cleanup in another process would choose.
+        using var reused = new MemoryStream(new byte[] { 0 });
+        using var added = new MemoryStream(new byte[] { 200 });
+        if (held == null) { service.SetWallpaper("mon", added); }
+        service.SetWallpaper("mon", reused);
+
+        Assert.IsTrue(applied.All(File.Exists));
+        string reapplied = native.SetWallpaperCalls.Last().path;
+        CollectionAssert.AreEqual(new byte[] { 0 }, File.ReadAllBytes(reapplied));
+        Assert.AreEqual(obstacle != "lock", reapplied == applied[0], "Without the lock, an existing file may already be chosen for deletion.");
+    }
+
+    [TestMethod]
+    /// <summary>
+    /// Requests that failed must not push out images that were applied, and their files must not pile up.
+    /// </summary>
+    public void SetWallpaper_FromStream_FailedCallsDoNotUseRetainedSlots() {
+        using var state = new TemporaryStateRoot();
+        var native = new AssignedWallpaperDesktopManager();
+        native.DevicePaths[0] = "mon";
+        var service = new RecordingMonitorService(native);
+        List<string> applied = ApplyAgedImages(service, native, WallpaperImageStore.RetainedImages);
+        for (byte i = 100; i < 100 + WallpaperImageStore.RetainedImages; i++) {
+            using var rejected = new MemoryStream(new[] { i });
+            Assert.ThrowsExactly<ArgumentNullException>(() => service.SetWallpaper(string.Empty, rejected));
+        }
+        string[] unapplied = StoredImages().Except(applied, StringComparer.OrdinalIgnoreCase).ToArray();
+        Assert.HasCount(WallpaperImageStore.RetainedImages, unapplied);
+        File.SetCreationTimeUtc(unapplied[0], DateTime.UtcNow.AddHours(-2));
+
+        using var again = new MemoryStream(new byte[] { WallpaperImageStore.RetainedImages - 1 });
+        service.SetWallpaper("mon", again);
+
+        Assert.IsTrue(applied.All(File.Exists), "Applied images keep their slots.");
+        Assert.IsFalse(File.Exists(unapplied[0]), "An abandoned image must be removed.");
+        Assert.IsTrue(unapplied.Skip(1).All(File.Exists), "A recent image may belong to a request that has not run yet.");
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    /// <summary>
+    /// Images waiting behind a slow request must survive the cleanup of every request that finishes first.
+    /// </summary>
+    public void SetWallpaper_FromStream_QueuedRequestsKeepTheirImages() {
+        using var state = new TemporaryStateRoot();
+        var native = new AssignedWallpaperDesktopManager();
+        native.DevicePaths[0] = "mon";
+        native.ReadableWhenApplied = new System.Collections.Concurrent.ConcurrentQueue<bool>();
+        var service = new RecordingMonitorService(native);
+        using var release = new ManualResetEvent(false);
+        using var blocked = new ManualResetEvent(false);
+        int requests = WallpaperImageStore.RetainedImages + 5;
+        Task blocker = Task.Run(() => WallpaperComApartment.Invoke(() => { blocked.Set(); return release.WaitOne(10000); }));
+        Assert.IsTrue(blocked.WaitOne(5000));
+        var callers = Enumerable.Range(0, requests).Select(i => new Thread(() => {
+            using var image = new MemoryStream(new[] { (byte)i });
+            service.SetWallpaper("mon", image);
+        }) { IsBackground = true }).ToArray();
+        Directory.CreateDirectory(WallpaperImageStore.DirectoryPath);
+        try {
+            foreach (Thread caller in callers) { caller.Start(); }
+            Assert.IsTrue(SpinWait.SpinUntil(() => Directory.GetFiles(WallpaperImageStore.DirectoryPath).Length == requests, 5000),
+                "Every request must have received its image before the first one runs.");
+        } finally {
+            release.Set();
+        }
+
+        Assert.IsTrue(callers.All(caller => caller.Join(10000)));
+        blocker.GetAwaiter().GetResult();
+        Assert.HasCount(requests, native.ReadableWhenApplied);
+        Assert.IsTrue(native.ReadableWhenApplied.All(readable => readable));
+        Assert.HasCount(WallpaperImageStore.RetainedImages, StoredImages());
+    }
+
+    private static string[] StoredImages() =>
+        Directory.GetFiles(WallpaperImageStore.DirectoryPath).Where(path => Path.GetExtension(path) != ".lock").ToArray();
+
+    private static List<string> ApplyAgedImages(MonitorService service, FakeDesktopManager native, int count) {
+        var applied = new List<string>();
+        DateTime start = DateTime.UtcNow.AddDays(-30);
+        for (int i = 0; i < count; i++) {
+            using var image = new MemoryStream(new[] { (byte)i });
+            service.SetWallpaper("mon", image);
+            applied.Add(native.SetWallpaperCalls.Last().path);
+            File.SetLastWriteTimeUtc(applied[i], start.AddMinutes(i));
+        }
+        return applied;
+    }
+
+    private sealed class AssignedWallpaperDesktopManager : FakeDesktopManager, IDesktopManager {
+        internal string? Assigned = string.Empty;
+        internal System.Collections.Concurrent.ConcurrentQueue<bool>? ReadableWhenApplied;
+        void IDesktopManager.SetWallpaper(string monitorId, string wallpaper) {
+            ReadableWhenApplied?.Enqueue(File.Exists(wallpaper));
+            SetWallpaper(monitorId, wallpaper);
+        }
+        string IDesktopManager.GetWallpaper(string monitorId) =>
+            Assigned ?? throw new System.Runtime.InteropServices.COMException("The assignment cannot be read.");
     }
 
     [TestMethod]
