@@ -42,7 +42,7 @@ public sealed partial class AutomationPanel {
                 }
             }, AskForStep, AddTaskLine);
         try {
-            var report = await task.Run(goal, AskEveryStep.IsChecked == true, token);
+            var report = await task.Run(goal, () => AskEveryStep.IsChecked != false, token);
             AddTaskLine((report.Finished ? "Finished  ·  " : "Stopped  ·  ") + report.Message);
             // The log is kept on disk. Goals, typed text and window content stay in this list.
             Report($"Task {(report.Finished ? "finished" : "stopped")} after {report.Steps} steps in {clock.Elapsed.TotalSeconds:F0} s. " +

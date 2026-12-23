@@ -5,6 +5,7 @@ namespace DesktopManager.Cli;
 /// <summary>Returns the foreground to the user's window when the app being used takes it.</summary>
 internal sealed class FocusKeeper : IDisposable {
     private const uint Previous = 3; // GW_HWNDPREV
+    private const uint RootOwner = 3; // GA_ROOTOWNER
     private const int Tail = 250; // Browsers can come forward shortly after the call has returned.
 
     private readonly IntPtr _target;
@@ -62,11 +63,15 @@ internal sealed class FocusKeeper : IDisposable {
             }
             IntPtr front = MonitorNativeMethods.GetForegroundWindow();
             if (front == _target) {
-                if (!GiveBack()) {
+                if (!GiveBack(front)) {
                     return;
                 }
-            } else if (front != IntPtr.Zero && front != _user && ChosenByUser(front)) {
-                _user = front;
+            } else if (front != IntPtr.Zero && front != _user) {
+                if (ChosenByUser(front)) {
+                    _user = front;
+                } else if (MonitorNativeMethods.GetAncestor(front, RootOwner) == _target && !GiveBack(front)) {
+                    return; // A dialog the step opened stays open behind the user's window.
+                }
             }
             Thread.Sleep(5);
         }
@@ -81,14 +86,14 @@ internal sealed class FocusKeeper : IDisposable {
     }
 
     /// <summary>Returns false when the user chose the window that is in front.</summary>
-    private bool GiveBack() {
+    private bool GiveBack(IntPtr taken) {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while (clock.ElapsedMilliseconds < 1000 && MonitorNativeMethods.IsWindowVisible(_user)) {
             if (UserIsSwitching()) {
                 return false;
             }
             uint own = MonitorNativeMethods.GetCurrentThreadId();
-            uint owner = MonitorNativeMethods.GetWindowThreadProcessId(_target, out _);
+            uint owner = MonitorNativeMethods.GetWindowThreadProcessId(taken, out _);
             // Windows lets only the foreground thread pass focus on. Setting the window, and not a control in it,
             // keeps the caret where the user left it.
             bool attached = MonitorNativeMethods.AttachThreadInput(own, owner, true);
@@ -99,8 +104,8 @@ internal sealed class FocusKeeper : IDisposable {
                     MonitorNativeMethods.AttachThreadInput(own, owner, false);
                 }
             }
-            if (MonitorNativeMethods.GetForegroundWindow() != _target) {
-                if (_above != IntPtr.Zero && MonitorNativeMethods.IsWindowVisible(_above)) {
+            if (MonitorNativeMethods.GetForegroundWindow() != taken) {
+                if (taken == _target && _above != IntPtr.Zero && MonitorNativeMethods.IsWindowVisible(_above)) {
                     MonitorNativeMethods.SetWindowPos(_target, _above, 0, 0, 0, 0, MonitorNativeMethods.SWP_NOSIZE |
                         MonitorNativeMethods.SWP_NOACTIVATE | 0x0002);
                 }

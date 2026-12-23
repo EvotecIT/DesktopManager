@@ -23,6 +23,7 @@ public class BackgroundTaskTests {
             return View;
         }
         internal Action? OnRead;
+        internal bool AskNow;
         internal string? Blocked;
         public string? Obstacle() => Blocked;
         public TaskActOutcome Act(TaskStep step, TaskControl control, CancellationToken token) {
@@ -38,7 +39,7 @@ public class BackgroundTaskTests {
             requests?.Add(request);
             return Task.FromResult<string?>(replies[Math.Min(next++, replies.Length - 1)]);
         }, (label, _) => Task.FromResult(approve?.Invoke(label) ?? true), _ => { }, TimeSpan.Zero);
-        return task.Run("Send my name", askEveryStep, CancellationToken.None);
+        return task.Run("Send my name", () => askEveryStep || window.AskNow, CancellationToken.None);
     }
 
     [TestMethod]
@@ -90,6 +91,16 @@ public class BackgroundTaskTests {
         await Run(window, ["click 1", "stuck"], _ => asked = true);
         Assert.AreEqual(asks, asked);
         Assert.AreEqual(!asks, selectOnly);
+    }
+
+    [TestMethod]
+    public async Task TurningOnQuestionsDuringATaskCountsForTheNextStep() {
+        var window = new FakeWindow();
+        window.OnAct = (_, _) => { window.AskNow = true; return TaskActOutcome.Applied; };
+        var asked = new List<string>();
+        await Run(window, ["type 1 Ada", "type 1 Eve"], label => { asked.Add(label); return false; });
+        CollectionAssert.AreEqual(new[] { "Type Name Ada" }, window.Acts);
+        CollectionAssert.AreEqual(new[] { "In Edit “Name”, type “Eve”" }, asked);
     }
 
     [TestMethod]
@@ -151,7 +162,7 @@ public class BackgroundTaskTests {
         using var stop = new CancellationTokenSource();
         var window = new FakeWindow { OnRead = () => { reading.Set(); release.Wait(); } };
         var task = new BackgroundTask(window, (_, _) => Task.FromResult<string?>("wait"), (_, _) => Task.FromResult(true), _ => { })
-            .Run("Send my name", askEveryStep: true, stop.Token);
+            .Run("Send my name", () => true, stop.Token);
         try {
             Assert.IsTrue(reading.Wait(TimeSpan.FromSeconds(10)));
             stop.Cancel();

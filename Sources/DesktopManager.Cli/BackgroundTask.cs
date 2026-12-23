@@ -147,7 +147,8 @@ internal sealed class BackgroundTask {
     internal static string Request(string goal, IReadOnlyList<string> history, TaskView view) =>
         $"GOAL\n{goal}\n\nSTEPS SO FAR\n{(history.Count == 0 ? "none" : string.Join("\n", history))}\n\nWINDOW\n{view.Describe()}";
 
-    internal async Task<TaskReport> Run(string goal, bool askEveryStep, CancellationToken token) {
+    /// <param name="askEveryStep">Read for each step, so a change during the task counts from the next step on.</param>
+    internal async Task<TaskReport> Run(string goal, Func<bool> askEveryStep, CancellationToken token) {
         var history = new List<string>();
         int unchanged = 0;
         var ineffective = new HashSet<TaskControl>();
@@ -191,7 +192,7 @@ internal sealed class BackgroundTask {
                     if (!type && ineffective.Contains(control)) {
                         return Stop($"{label} showed no effect. It may still have worked, so it was not repeated.");
                     }
-                    if (NeedsApproval(step, control, askEveryStep)) {
+                    if (NeedsApproval(step, control, askEveryStep())) {
                         if (!await _approve(label, token)) {
                             return Stop("You declined a step.");
                         }

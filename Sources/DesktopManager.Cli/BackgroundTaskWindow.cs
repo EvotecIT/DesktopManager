@@ -103,33 +103,39 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
         if (!_controls.TryGetValue(control.Key, out var info)) {
             return TaskActOutcome.Changed;
         }
-        string? before;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        uint input;
-        do {
-            input = 0;
+        while (true) {
+            uint input = 0;
             if (!UsesMessages(step, info) && !WaitForPause(clock, out input, token)) {
                 return TaskActOutcome.Busy;
             }
-            before = step.Kind == TaskStepKind.Type ? Fingerprint(info) : null;
+            // Taken before the last look, so that no other DesktopManager process can change the control after it.
+            using var lease = DesktopInteractionLease.TryAcquire(_handle, DesktopInteractionMode.Background);
+            var window = Target();
+            if (lease == null || window == null) {
+                return TaskActOutcome.Refused;
+            }
+            string? before = step.Kind == TaskStepKind.Type ? Fingerprint(info) : null;
             // The wait, or the user, may have changed the control since it was shown.
             if (Read(token)?.Controls.Contains(control) != true || !_controls.TryGetValue(control.Key, out info)) {
                 return TaskActOutcome.Changed;
             }
             // Reading takes a moment, and typing may have started again.
-        } while (!UsesMessages(step, info) && (!ForegroundInteraction.TryStart(out uint latest) || latest != input));
-        using var lease = DesktopInteractionLease.TryAcquire(_handle, DesktopInteractionMode.Background);
-        var window = Target();
-        if (lease == null || window == null) {
-            return TaskActOutcome.Refused;
+            if (UsesMessages(step, info) || (ForegroundInteraction.TryStart(out uint latest) && latest == input)) {
+                token.ThrowIfCancellationRequested();
+                return Dispatch(window, step, info, before, lease);
+            }
         }
-        token.ThrowIfCancellationRequested();
+    }
+
+    private TaskActOutcome Dispatch(WindowInfo window, TaskStep step, WindowControlInfo info, string? before, DesktopInteractionLease lease) {
         using var focus = new FocusKeeper(_handle);
         try {
-            return step.Kind == TaskStepKind.Type ? Type(info, step.Text, before) : Click(window, step, info, lease);
+            return step.Kind == TaskStepKind.Type ? Type(window, info, step.Text, before, lease) : Click(window, step, info, lease);
         } catch (Exception ex) when (ex is NativeOperationOutcomeUnknownException or UiAutomationMutationOutcomeUnknownException) {
             return TaskActOutcome.Unknown;
-        } catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException) {
+        } catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException
+            or TimeoutException or System.ComponentModel.Win32Exception) {
             return TaskActOutcome.Refused;
         } finally {
             focus.Dispose();
@@ -168,8 +174,10 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
         return text is { IsComplete: true, ContentFingerprint.Length: > 0 } ? text.ContentFingerprint : null;
     }
 
-    private TaskActOutcome Type(WindowControlInfo info, string text, string? before) {
-        var result = _service.EditControlText(info, new DesktopTextEditRequest { Text = text, ExpectedFingerprint = before }, Route(info));
+    private TaskActOutcome Type(WindowInfo window, WindowControlInfo info, string text, string? before, DesktopInteractionLease lease) {
+        // A slow provider can still be writing when this returns. The guard keeps the lease until it is done.
+        var result = _service.EditResolvedControlText(window, info, new DesktopTextEditRequest { Text = text, ExpectedFingerprint = before },
+            Route(info), priorEditContextFingerprint: null, writeGuard: new ControlWriteGuard(() => { }, () => { }, lease));
         return result.Success ? TaskActOutcome.Applied : result.FailureCode switch {
             "mutation-outcome-unknown" => TaskActOutcome.Unknown,
             "verification-failed" => TaskActOutcome.Differs,
