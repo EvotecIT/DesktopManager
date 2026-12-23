@@ -81,6 +81,7 @@ public class BackgroundTaskTests {
 
     [TestMethod]
     [DataRow("ListItem", "not selected", false)]
+    [DataRow("ListItem", "selected, not checked", false)]
     [DataRow("ListItem", "", true)]
     [DataRow("CheckBox", "not checked", true)]
     [DataRow("RadioButton", "not selected", true)]

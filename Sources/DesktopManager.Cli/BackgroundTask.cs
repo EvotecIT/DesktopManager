@@ -142,7 +142,8 @@ internal sealed class BackgroundTask {
 
     internal static bool NeedsApproval(TaskStep step, TaskControl control, bool askEveryStep) =>
         askEveryStep || (step.Kind == TaskStepKind.Click &&
-            !(Navigation.Contains(control.Type, StringComparer.Ordinal) && control.State is "selected" or "not selected"));
+            !(Navigation.Contains(control.Type, StringComparer.Ordinal) &&
+            (control.State.StartsWith("selected", StringComparison.Ordinal) || control.State.StartsWith("not selected", StringComparison.Ordinal))));
 
     internal static string Request(string goal, IReadOnlyList<string> history, TaskView view) =>
         $"GOAL\n{goal}\n\nSTEPS SO FAR\n{(history.Count == 0 ? "none" : string.Join("\n", history))}\n\nWINDOW\n{view.Describe()}";

@@ -110,6 +110,9 @@ internal sealed class FocusKeeper : IDisposable {
             if (UserIsSwitching()) {
                 return false;
             }
+            if (MonitorNativeMethods.GetForegroundWindow() != taken) {
+                return true; // Another window came forward in the meantime. The watch decides about that one.
+            }
             uint own = MonitorNativeMethods.GetCurrentThreadId();
             uint owner = MonitorNativeMethods.GetWindowThreadProcessId(taken, out _);
             // Windows lets only the foreground thread pass focus on. Setting the window, and not a control in it,

@@ -153,6 +153,7 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
     // An app can take a while to find the control, so Stop is checked once more right before it is used.
     private TaskActOutcome Click(WindowInfo window, TaskStep step, WindowControlInfo info, DesktopInteractionLease lease, Action checkStop) {
         if (UsesMessages(step, info)) {
+            checkStop();
             _service.ClickControl(info);
             return TaskActOutcome.Applied;
         }

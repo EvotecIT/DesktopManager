@@ -169,8 +169,10 @@ internal sealed partial class UiAutomationControlService {
             using var providerLease = lease.Retain();
             object? element = service.ResolveMatchingElement(window.Handle, control).Element;
             return element != null && service.TryPatternAction(element, "System.Windows.Automation.SelectionItemPattern", "Select", true, () => {
+                // Finding the item takes a moment. It must still be the one that was shown.
+                var current = service.CreateControlInfo(element, readValue: false);
                 beforeDispatch();
-                return true;
+                return current != null && current.Text == control.Text && current.State == control.State;
             });
         }, window.Handle, isMutation: true);
     }
@@ -1763,21 +1765,24 @@ internal sealed partial class UiAutomationControlService {
 
     private string ReadStateText(object element) {
         var ignored = new List<string>();
+        string check = string.Empty;
         var toggleType = ResolveAutomationType("System.Windows.Automation.TogglePattern", throwOnError: false);
         object? toggle = toggleType == null ? null : GetCurrentPattern(element, toggleType);
         if (toggle != null) {
             string state = ReadPatternCurrentString(toggle, "ToggleState", ignored, "toggle.state");
-            return state.EndsWith("On", StringComparison.OrdinalIgnoreCase) ? "checked"
+            check = state.EndsWith("On", StringComparison.OrdinalIgnoreCase) ? "checked"
                 : state.EndsWith("Off", StringComparison.OrdinalIgnoreCase) ? "not checked"
                 : state.Length > 0 ? "partly checked" : string.Empty;
         }
         var itemType = ResolveAutomationType("System.Windows.Automation.SelectionItemPattern", throwOnError: false);
         object? item = itemType == null ? null : GetCurrentPattern(element, itemType);
-        return item == null ? string.Empty : ReadPatternCurrentBoolean(item, "IsSelected", ignored, "selectionItem.isSelected") switch {
+        string selection = item == null ? string.Empty : ReadPatternCurrentBoolean(item, "IsSelected", ignored, "selectionItem.isSelected") switch {
             true => "selected",
             false => "not selected",
             _ => string.Empty
         };
+        // An item in a list with check boxes has both.
+        return selection.Length > 0 && check.Length > 0 ? $"{selection}, {check}" : selection + check;
     }
 
     private string ReadValue(object element) {
