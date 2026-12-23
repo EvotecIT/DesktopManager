@@ -114,9 +114,9 @@ public sealed partial class MainWindow {
             var current = ValidatePosition(before, proposal.Tile, proposal.X, proposal.Y);
             // If an earlier restore failed, this still holds the last layout that was confirmed.
             _unconfirmedLayout ??= before;
-            _unconfirmedMove = (current.Item.Monitor.DeviceName, proposal.X, proposal.Y);
             // The others keep their positions, so send the whole arrangement at once.
             var applied = MoveDisplays(before.Select(d => (d.Item.Monitor.DeviceName, d == current ? proposal.X : d.Bounds.Left, d == current ? proposal.Y : d.Bounds.Top)));
+            _unconfirmedMove = (current.Item.Monitor.DeviceName, proposal.X, proposal.Y);
             DetectDisplays(this, args);
             if (applied.RestartRequired) {
                 _unconfirmedLayout = null;
