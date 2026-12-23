@@ -121,18 +121,28 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
                 return TaskActOutcome.Changed;
             }
             // Reading takes a moment, and typing may have started again.
-            if (UsesMessages(step, info) || (ForegroundInteraction.TryStart(out uint latest) && latest == input)) {
-                return Dispatch(window, step, info, before, lease, token);
+            void CheckBeforeSending() {
+                token.ThrowIfCancellationRequested();
+                if (!UsesMessages(step, info) && !(ForegroundInteraction.TryStart(out uint latest) && latest == input)) {
+                    throw new InputResumedException();
+                }
+            }
+            try {
+                CheckBeforeSending();
+                return Dispatch(window, step, info, before, lease, CheckBeforeSending);
+            } catch (InputResumedException) {
+                // Nothing was sent. Wait for the next pause.
             }
         }
     }
 
-    private TaskActOutcome Dispatch(WindowInfo window, TaskStep step, WindowControlInfo info, string? before, DesktopInteractionLease lease, CancellationToken token) {
-        token.ThrowIfCancellationRequested();
+    private sealed class InputResumedException : OperationCanceledException;
+
+    private TaskActOutcome Dispatch(WindowInfo window, TaskStep step, WindowControlInfo info, string? before, DesktopInteractionLease lease, Action checkBeforeSending) {
         using var focus = new FocusKeeper(_handle, () => lease.IsRetained);
         try {
-            return step.Kind == TaskStepKind.Type ? Type(window, info, step.Text, before, lease, token.ThrowIfCancellationRequested)
-                : Click(window, step, info, lease, token.ThrowIfCancellationRequested);
+            return step.Kind == TaskStepKind.Type ? Type(window, info, step.Text, before, lease, checkBeforeSending)
+                : Click(window, step, info, lease, checkBeforeSending);
         } catch (Exception ex) when (ex is NativeOperationOutcomeUnknownException or UiAutomationMutationOutcomeUnknownException) {
             return TaskActOutcome.Unknown;
         } catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException
@@ -150,15 +160,15 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
     private static bool UsesMessages(TaskStep step, WindowControlInfo info) => info.Handle != IntPtr.Zero &&
         (step.Kind == TaskStepKind.Type || !step.SelectOnly && info.ControlType is not ("CheckBox" or "RadioButton"));
 
-    // An app can take a while to find the control, so Stop is checked once more right before it is used.
-    private TaskActOutcome Click(WindowInfo window, TaskStep step, WindowControlInfo info, DesktopInteractionLease lease, Action checkStop) {
+    // An app can take a while to find the control, so Stop and new input are checked once more right before it is used.
+    private TaskActOutcome Click(WindowInfo window, TaskStep step, WindowControlInfo info, DesktopInteractionLease lease, Action checkBeforeSending) {
         if (UsesMessages(step, info)) {
-            checkStop();
+            checkBeforeSending();
             _service.ClickControl(info);
             return TaskActOutcome.Applied;
         }
         var provider = new UiAutomationControlService();
-        if (step.SelectOnly ? provider.TrySelectItem(window, info, checkStop, lease) : provider.TryInvokeUnchanged(window, info, checkStop, lease)) {
+        if (step.SelectOnly ? provider.TrySelectItem(window, info, checkBeforeSending, lease) : provider.TryInvokeUnchanged(window, info, checkBeforeSending, lease)) {
             return TaskActOutcome.Applied;
         }
         return provider.LastOperationTimedOut ? TaskActOutcome.Unknown : TaskActOutcome.Refused;
@@ -177,10 +187,10 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
         return text is { IsComplete: true, ContentFingerprint.Length: > 0 } ? text.ContentFingerprint : null;
     }
 
-    private TaskActOutcome Type(WindowInfo window, WindowControlInfo info, string text, string? before, DesktopInteractionLease lease, Action checkStop) {
+    private TaskActOutcome Type(WindowInfo window, WindowControlInfo info, string text, string? before, DesktopInteractionLease lease, Action checkBeforeSending) {
         // A slow provider can still be writing when this returns. The guard keeps the lease until it is done.
         var result = _service.EditResolvedControlText(window, info, new DesktopTextEditRequest { Text = text, ExpectedFingerprint = before },
-            Route(info), priorEditContextFingerprint: null, writeGuard: new ControlWriteGuard(checkStop, checkStop, lease));
+            Route(info), priorEditContextFingerprint: null, writeGuard: new ControlWriteGuard(checkBeforeSending, checkBeforeSending, lease));
         return result.Success ? TaskActOutcome.Applied : result.FailureCode switch {
             "mutation-outcome-unknown" => TaskActOutcome.Unknown,
             "verification-failed" => TaskActOutcome.Differs,
