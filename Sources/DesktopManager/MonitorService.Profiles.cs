@@ -107,6 +107,22 @@ public partial class MonitorService {
         restartRequired |= InterpretDisplayChange(applied, "the staged display profile").RestartRequired;
     }
 
+    /// <summary>Moves several monitors in one change, so Windows never sees a half-applied arrangement.</summary>
+    internal DisplayModeApplyResult SetMonitorPositions(IReadOnlyList<(string DeviceName, int Left, int Top)> positions) {
+        bool restart = false;
+        foreach ((string deviceName, int left, int top) in positions) {
+            DEVMODE mode = ReadDisplayMode(deviceName);
+            mode.dmFields = DisplayFieldPosition;
+            mode.dmPositionX = left;
+            mode.dmPositionY = top;
+            restart |= InterpretDisplayChange(MonitorNativeMethods.ChangeDisplaySettingsEx(deviceName, ref mode, IntPtr.Zero,
+                ChangeDisplaySettingsFlags.CDS_UPDATEREGISTRY | ChangeDisplaySettingsFlags.CDS_NORESET, IntPtr.Zero), deviceName).RestartRequired;
+        }
+        restart |= InterpretDisplayChange(MonitorNativeMethods.ChangeDisplaySettingsEx(null, IntPtr.Zero, IntPtr.Zero,
+            ChangeDisplaySettingsFlags.CDS_NONE, IntPtr.Zero), "the new display positions").RestartRequired;
+        return new DisplayModeApplyResult(restart);
+    }
+
     private Monitor ResolveDisplayMonitor(string deviceId) {
         if (string.IsNullOrWhiteSpace(deviceId)) {
             throw new ArgumentNullException(nameof(deviceId));

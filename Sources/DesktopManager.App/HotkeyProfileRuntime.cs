@@ -23,6 +23,9 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
     // Once an unregister failed, clearing the list cannot establish that the binding is gone.
     internal bool UnregisterFailed { get; private set; }
 
+    /// <summary>Sets the displays to step over. Try it needs them also while hotkeys are paused or cannot start.</summary>
+    internal void SkipDisplays(IEnumerable<string> stableKeys) => _executor.SkippedDisplays = stableKeys.ToArray();
+
     public void Start(HotkeyProfile profile) {
         ObjectDisposedException.ThrowIf(_disposed, this);
         Stop();

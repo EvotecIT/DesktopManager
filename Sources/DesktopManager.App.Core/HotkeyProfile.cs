@@ -36,6 +36,9 @@ public sealed class HotkeyProfile {
     /// <summary>Friendly profile name shown in the tray application.</summary>
     public string ProfileName { get; set; } = "Workstation";
 
+    /// <summary>Stable identities of displays that the next and previous actions step over.</summary>
+    public List<string> SkippedDisplays { get; set; } = new();
+
     /// <summary>Configured functions in registration order.</summary>
     public List<HotkeyFunctionDefinition> Functions { get; set; } = new();
 

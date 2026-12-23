@@ -94,7 +94,7 @@ internal sealed partial class DisplayMap : Grid {
         double padding = _compact ? 6 : 24;
         _scale = Math.Min((width - padding) / spanX, (height - padding) / spanY);
         foreach (var item in _items) {
-            double gap = _compact ? 4 : 9;
+            double gap = 2;
             double w = Math.Max(5, item.Width * _scale - gap), h = Math.Max(5, item.Height * _scale - gap);
             var card = Tile(item, w, h);
             Canvas.SetLeft(card, (width - spanX * _scale + gap) / 2 + (item.Bounds.Left - left) * _scale);

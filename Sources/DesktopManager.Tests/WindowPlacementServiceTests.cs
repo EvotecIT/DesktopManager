@@ -155,6 +155,20 @@ public class WindowPlacementServiceTests {
     }
 
     [TestMethod]
+    public void ResolveAdjacentMonitor_StepsOverSkippedDisplays() {
+        Monitor topLeft = CreateMonitor(7, -1920, 0, 0, 1080);
+        Monitor topRight = CreateMonitor(4, 0, 0, 1920, 1080);
+        Monitor bottom = CreateMonitor(2, -1920, 1080, 0, 2160);
+        Monitor[] displays = { bottom, topRight, topLeft };
+
+        Assert.AreSame(topLeft, WindowPlacementService.ResolveAdjacentMonitor(displays, topRight, WindowMonitorTargetKind.Next, new[] { 2 }));
+        Assert.AreSame(topRight, WindowPlacementService.ResolveAdjacentMonitor(displays, topLeft, WindowMonitorTargetKind.Previous, new[] { 2 }));
+        // A window that is already on a skipped display can still leave it.
+        Assert.AreSame(topLeft, WindowPlacementService.ResolveAdjacentMonitor(displays, bottom, WindowMonitorTargetKind.Next, new[] { 2 }));
+        Assert.AreSame(topRight, WindowPlacementService.ResolveAdjacentMonitor(displays, topRight, WindowMonitorTargetKind.Next, new[] { 2, 7 }));
+    }
+
+    [TestMethod]
     public void CurrentMonitor_CenterInStaggeredGap_UsesLargestIntersectionInsteadOfStaleIndex() {
         Monitor first = CreateMonitor(0, 0, 0, 1920, 1080);
         Monitor second = CreateMonitor(1, 1920, 900, 3840, 1980);

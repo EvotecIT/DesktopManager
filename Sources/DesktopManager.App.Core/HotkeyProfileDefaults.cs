@@ -58,6 +58,7 @@ public static class HotkeyProfileDefaults {
 
         profile.LowLevelHookExclusiveProcessNames ??= CreateDefaultExclusiveProcessNames();
         profile.Layouts ??= new List<WindowLayoutProfileDefinition>();
+        profile.SkippedDisplays ??= new List<string>();
 
         foreach (HotkeyFunctionDefinition? function in profile.Functions ?? new List<HotkeyFunctionDefinition>()) {
             ReleaseUnidentifiedMonitor(function?.WindowAction);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace DesktopManager;
 
@@ -8,6 +9,9 @@ namespace DesktopManager;
 public sealed class WindowPlacementRequest {
     // In-process callers can pin an already reviewed identity across waits and retries.
     internal Action<WindowInfo>? VerifyTarget { get; set; }
+
+    // Next and previous step over these monitors.
+    internal IReadOnlyCollection<string>? SkippedMonitorKeys { get; set; }
 
     /// <summary>
     /// Gets or sets the requested target window handle. When zero, the current foreground window is used.

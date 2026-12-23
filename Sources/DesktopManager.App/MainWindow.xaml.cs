@@ -179,6 +179,7 @@ public sealed partial class MainWindow : Window {
             ApplyRulesOnStartupSwitch.IsOn = _profile.ApplyRulesOnStartup;
             ThemeChoice.SelectedIndex = _profile.Theme switch { AppThemes.Light => 1, AppThemes.Dark => 2, _ => 0 };
             ProfilePathText.Text = _profilePath;
+            ShowCycleDisplay();
         } finally {
             _loadingProfile = false;
         }
@@ -208,6 +209,7 @@ public sealed partial class MainWindow : Window {
 
     private void StartRuntime() {
         _hotkeysStarted = false;
+        _runtime.SkipDisplays(_profile.SkippedDisplays);
         if (_profileLoadError != null || !HotkeyProfileValidator.Validate(_profile).IsValid) {
             RuntimeStatusText.Text = "Off until the settings are fixed.";
             _runtime.Stop();
@@ -285,6 +287,11 @@ public sealed partial class MainWindow : Window {
         DisposeShell();
         WorkspacePanel.Dispose();
         _runtime.Dispose();
+        try {
+            RestoreLayoutOnExit();
+        } catch (Exception) {
+            // Exit must finish. Windows display settings can still change the layout.
+        }
         DisposeTray();
     }
 
