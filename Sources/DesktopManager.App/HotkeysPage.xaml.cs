@@ -139,7 +139,7 @@ public sealed partial class HotkeysPage : UserControl {
             Refresh(_dirty ? null : item.Id);
             return;
         }
-        _host.TryEditProfile(profile => profile.Functions.First(function => function.Id == item.Id).Enabled = on,
+        _host.TryEditProfile(profile => profile.Functions.First(function => function?.Id == item.Id).Enabled = on,
             $"{(on ? "Turned on" : "Turned off")} “{item.Name}”.");
     }
 
@@ -233,7 +233,7 @@ public sealed partial class HotkeysPage : UserControl {
             return false;
         }
         bool saved = _host.TryEditProfile(profile => {
-            var target = profile.Functions.First(item => item.Id == id);
+            var target = profile.Functions.First(item => item?.Id == id);
             target.Name = name;
             target.Hotkey = _gesture;
             target.Enabled = enable;

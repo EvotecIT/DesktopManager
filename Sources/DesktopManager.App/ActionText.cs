@@ -40,7 +40,7 @@ internal static class ActionText {
             var tile = displays.FirstOrDefault(display => string.IsNullOrWhiteSpace(action.MonitorStableKey)
                 ? display.Item.Monitor.Index == action.MonitorIndex
                 : string.Equals(display.Item.Identity.StableKey, action.MonitorStableKey, StringComparison.OrdinalIgnoreCase));
-            destination = tile == null ? "a display that is not connected" : $"display {tile.Number} ({tile.Label})";
+            destination = tile == null ? "the current display (saved display not connected)" : $"display {tile.Number} ({tile.Label})";
         } else {
             destination = (action.Monitor ?? "").ToLowerInvariant() switch {
                 "current" => "the current display",
