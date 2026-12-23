@@ -199,7 +199,8 @@ public sealed class WindowPlacementService {
         }
 
         if (IsRelativeTarget(request)) {
-            return ResolveAdjacentMonitor(connectedMonitors, ResolveCurrentMonitor(window), request.MonitorTarget, request.SkippedMonitorIndexes);
+            return ResolveAdjacentMonitor(connectedMonitors, ResolveCurrentMonitor(window), request.MonitorTarget,
+                SkippedIndexes(connectedMonitors, request.SkippedMonitorKeys));
         }
 
         return request.MonitorTarget switch {
@@ -210,6 +211,12 @@ public sealed class WindowPlacementService {
             _ => ResolveCurrentMonitor(window)
         };
     }
+
+    // Indexes can change with every enumeration, so the stable keys are resolved in the list that is searched.
+    private static int[]? SkippedIndexes(IReadOnlyList<Monitor> monitors, IReadOnlyCollection<string>? stableKeys) =>
+        stableKeys == null || stableKeys.Count == 0 ? null : monitors
+            .Where(monitor => stableKeys.Contains(MonitorIdentity.FromMonitor(monitor).StableKey, StringComparer.OrdinalIgnoreCase))
+            .Select(monitor => monitor.Index).ToArray();
 
     internal static Monitor ResolveCornerMonitor(IReadOnlyList<Monitor> monitors, WindowMonitorTargetKind target) {
         if (monitors.Count == 0) {

@@ -209,6 +209,7 @@ public sealed partial class MainWindow : Window {
 
     private void StartRuntime() {
         _hotkeysStarted = false;
+        _runtime.SkipDisplays(_profile.SkippedDisplays);
         if (_profileLoadError != null || !HotkeyProfileValidator.Validate(_profile).IsValid) {
             RuntimeStatusText.Text = "Off until the settings are fixed.";
             _runtime.Stop();
@@ -287,7 +288,7 @@ public sealed partial class MainWindow : Window {
         WorkspacePanel.Dispose();
         _runtime.Dispose();
         try {
-            RestoreUnconfirmedLayout();
+            RestoreLayoutOnExit();
         } catch (Exception) {
             // Exit must finish. Windows display settings can still change the layout.
         }

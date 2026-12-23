@@ -11,7 +11,7 @@ public sealed class WindowPlacementRequest {
     internal Action<WindowInfo>? VerifyTarget { get; set; }
 
     // Next and previous step over these monitors.
-    internal IReadOnlyCollection<int>? SkippedMonitorIndexes { get; set; }
+    internal IReadOnlyCollection<string>? SkippedMonitorKeys { get; set; }
 
     /// <summary>
     /// Gets or sets the requested target window handle. When zero, the current foreground window is used.

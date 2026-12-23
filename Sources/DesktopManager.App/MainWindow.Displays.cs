@@ -10,6 +10,7 @@ public sealed partial class MainWindow {
     private DisplayTile? _selectedDisplay;
     private (DisplayTile Tile, int X, int Y)? _proposal;
     private DisplayTile[]? _unconfirmedLayout;
+    private (string DeviceName, int Left, int Top) _unconfirmedMove;
 
     private void DetectDisplays(object sender, RoutedEventArgs args) {
         try {
@@ -111,10 +112,17 @@ public sealed partial class MainWindow {
         try {
             var before = DisplayTile.Read(_monitors).ToArray();
             var current = ValidatePosition(before, proposal.Tile, proposal.X, proposal.Y);
-            _unconfirmedLayout = before;
+            // If an earlier restore failed, this still holds the last layout that was confirmed.
+            _unconfirmedLayout ??= before;
+            _unconfirmedMove = (current.Item.Monitor.DeviceName, proposal.X, proposal.Y);
             // The others keep their positions, so send the whole arrangement at once.
-            MoveDisplays(before.Select(d => (d.Item.Monitor.DeviceName, d == current ? proposal.X : d.Bounds.Left, d == current ? proposal.Y : d.Bounds.Top)));
+            var applied = MoveDisplays(before.Select(d => (d.Item.Monitor.DeviceName, d == current ? proposal.X : d.Bounds.Left, d == current ? proposal.Y : d.Bounds.Top)));
             DetectDisplays(this, args);
+            if (applied.RestartRequired) {
+                _unconfirmedLayout = null;
+                AddLog($"Restart Windows to finish moving {current.Label} to {proposal.X}, {proposal.Y}.");
+                return;
+            }
             if (await KeepLayout()) {
                 _unconfirmedLayout = null;
                 AddLog($"{current.Label} moved to {proposal.X}, {proposal.Y}.");
@@ -126,7 +134,9 @@ public sealed partial class MainWindow {
             failed = true;
         }
         try {
-            RestoreUnconfirmedLayout();
+            if (RestoreUnconfirmedLayout()?.RestartRequired == true) {
+                result = "Restart Windows to get the previous display layout back.";
+            }
         } catch (Exception ex) {
             result = $"Could not put the previous display layout back. {ex.Message}";
             failed = true;
@@ -135,14 +145,24 @@ public sealed partial class MainWindow {
         AddLog(result, failed);
     }
 
-    private static void MoveDisplays(IEnumerable<(string DeviceName, int Left, int Top)> positions) =>
+    private static DisplayModeApplyResult MoveDisplays(IEnumerable<(string DeviceName, int Left, int Top)> positions) =>
         new MonitorService(DesktopManagerWrapper.Create()).SetMonitorPositions(positions.ToArray());
 
-    /// <summary>Puts back the layout from before a change that nobody confirmed, also when the app exits during the countdown.</summary>
-    private void RestoreUnconfirmedLayout() {
-        if (_unconfirmedLayout is { } before) {
-            _unconfirmedLayout = null;
-            MoveDisplays(before.Select(d => (d.Item.Monitor.DeviceName, d.Bounds.Left, d.Bounds.Top)));
+    /// <summary>Puts back the layout from before a change that nobody confirmed. A failure keeps it for another try.</summary>
+    private DisplayModeApplyResult? RestoreUnconfirmedLayout() {
+        if (_unconfirmedLayout is not { } before) {
+            return null;
+        }
+        var restored = MoveDisplays(before.Select(d => (d.Item.Monitor.DeviceName, d.Bounds.Left, d.Bounds.Top)));
+        _unconfirmedLayout = null;
+        return restored;
+    }
+
+    /// <summary>Covers an exit during the countdown and a restore that failed. A layout changed since then is left alone.</summary>
+    private void RestoreLayoutOnExit() {
+        if (_unconfirmedLayout != null && DisplayTile.Read(_monitors).Any(d =>
+            (d.Item.Monitor.DeviceName, d.Bounds.Left, d.Bounds.Top) == _unconfirmedMove)) {
+            RestoreUnconfirmedLayout();
         }
     }
 

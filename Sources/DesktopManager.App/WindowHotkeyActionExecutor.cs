@@ -19,9 +19,7 @@ internal sealed class WindowHotkeyActionExecutor {
             IReadOnlyCollection<string> skipped = SkippedDisplays;
             if (skipped.Count > 0 && request.MonitorIndex == null &&
                 request.MonitorTarget is global::DesktopManager.WindowMonitorTargetKind.Next or global::DesktopManager.WindowMonitorTargetKind.Previous) {
-                request.SkippedMonitorIndexes = new global::DesktopManager.Monitors().GetMonitorTopology(refresh: true).Items
-                    .Where(item => skipped.Contains(item.Identity.StableKey, StringComparer.OrdinalIgnoreCase))
-                    .Select(item => item.Monitor.Index).ToArray();
+                request.SkippedMonitorKeys = skipped;
             }
             global::DesktopManager.WindowPlacementResult placement = _placementService.Apply(request);
 

@@ -108,17 +108,19 @@ public partial class MonitorService {
     }
 
     /// <summary>Moves several monitors in one change, so Windows never sees a half-applied arrangement.</summary>
-    internal void SetMonitorPositions(IReadOnlyList<(string DeviceName, int Left, int Top)> positions) {
+    internal DisplayModeApplyResult SetMonitorPositions(IReadOnlyList<(string DeviceName, int Left, int Top)> positions) {
+        bool restart = false;
         foreach ((string deviceName, int left, int top) in positions) {
             DEVMODE mode = ReadDisplayMode(deviceName);
             mode.dmFields = DisplayFieldPosition;
             mode.dmPositionX = left;
             mode.dmPositionY = top;
-            InterpretDisplayChange(MonitorNativeMethods.ChangeDisplaySettingsEx(deviceName, ref mode, IntPtr.Zero,
-                ChangeDisplaySettingsFlags.CDS_UPDATEREGISTRY | ChangeDisplaySettingsFlags.CDS_NORESET, IntPtr.Zero), deviceName);
+            restart |= InterpretDisplayChange(MonitorNativeMethods.ChangeDisplaySettingsEx(deviceName, ref mode, IntPtr.Zero,
+                ChangeDisplaySettingsFlags.CDS_UPDATEREGISTRY | ChangeDisplaySettingsFlags.CDS_NORESET, IntPtr.Zero), deviceName).RestartRequired;
         }
-        InterpretDisplayChange(MonitorNativeMethods.ChangeDisplaySettingsEx(null, IntPtr.Zero, IntPtr.Zero,
-            ChangeDisplaySettingsFlags.CDS_NONE, IntPtr.Zero), "the new display positions");
+        restart |= InterpretDisplayChange(MonitorNativeMethods.ChangeDisplaySettingsEx(null, IntPtr.Zero, IntPtr.Zero,
+            ChangeDisplaySettingsFlags.CDS_NONE, IntPtr.Zero), "the new display positions").RestartRequired;
+        return new DisplayModeApplyResult(restart);
     }
 
     private Monitor ResolveDisplayMonitor(string deviceId) {

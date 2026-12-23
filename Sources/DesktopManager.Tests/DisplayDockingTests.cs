@@ -21,6 +21,10 @@ public class DisplayDockingTests {
     }
 
     [TestMethod]
+    public void Attach_DroppedOffsetTakenByANeighbor_StaysOnThatEdge() =>
+        AssertAt(1920, 0, DisplayDocking.Attach(new[] { Primary, At(1920, -1080) }, At(1700, -200), 128));
+
+    [TestMethod]
     public void Attach_DropBeyondACorner_SharesPartOfAnEdge() {
         MonitorPosition result = DisplayDocking.Attach(new[] { Primary }, At(2500, 1700), 100)!;
 

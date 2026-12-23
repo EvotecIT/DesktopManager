@@ -67,13 +67,14 @@ public static class DisplayDocking {
 
     /// <summary>
     /// Offsets along a shared edge. Edges that nearly line up are aligned, otherwise the dropped offset is kept.
+    /// The edges further away are included, because the dropped offset can be taken by another display.
     /// Part of the edge is always shared, so the pointer can cross it.
     /// </summary>
     private static IEnumerable<int> Along(int dropped, int length, int start, int end, IEnumerable<int> edges, int snap) {
         int shared = Math.Min(length, end - start) / 10;
         int min = start - length + shared, max = end - shared;
-        int[] aligned = edges.SelectMany(edge => new[] { edge, edge - length })
-            .Where(offset => offset >= min && offset <= max && Math.Abs((long)offset - dropped) < snap).Distinct().ToArray();
-        return aligned.Length > 0 ? aligned : new[] { Math.Min(Math.Max(dropped, min), max) };
+        int[] offsets = edges.SelectMany(edge => new[] { edge, edge - length })
+            .Where(offset => offset >= min && offset <= max).Distinct().ToArray();
+        return offsets.Any(offset => Math.Abs((long)offset - dropped) < snap) ? offsets : offsets.Append(Math.Min(Math.Max(dropped, min), max));
     }
 }
