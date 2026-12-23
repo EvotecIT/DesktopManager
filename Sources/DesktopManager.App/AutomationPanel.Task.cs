@@ -72,7 +72,9 @@ public sealed partial class AutomationPanel {
         var flash = new FlashInfo { Size = (uint)Marshal.SizeOf<FlashInfo>(), Window = Self, Flags = 2 | 12, Count = uint.MaxValue };
         FlashWindowEx(ref flash);
         try {
-            return await answer.Task;
+            bool approved = await answer.Task;
+            Status.Text = "Working in the background…";
+            return approved;
         } finally {
             _approval = null;
             Approval.Visibility = Visibility.Collapsed;

@@ -22,12 +22,12 @@ A task stops when:
 - the goal is met, or the next step needs something the task cannot do
 - the window closes or opens a dialog that needs an answer
 - a click may or may not have arrived, or the same click is suggested again after it showed no effect, because repeating it could do it twice
-- a browser window is fully covered or minimized
+- a browser window is fully covered, minimized or off screen
 - three steps in a row change nothing, or 20 steps are used
 
 Steps use UI Automation and window messages, so the pointer stays where it is. Browsers come to the front for a moment on each step, and other apps can do so when a box is ticked. Before such a step, DesktopManager waits up to 30 seconds for a short pause in your input, and stops the task if there is none. It then does the step and gives the foreground back to your window. Steps sent as window messages leave the foreground alone and do not wait. A key pressed in that moment can reach the other app.
 
-Leave part of a browser window visible. Browsers and apps built on them stop updating their page when they are fully covered or minimized. Other apps can be covered, and a minimized window can be used if the app still describes its controls.
+Leave part of a browser window visible. Browsers and apps built on them stop updating their page when they are fully covered, minimized or off screen. Other apps can be covered, and a minimized window can be used if the app still describes its controls.
 
 Text in a page can try to steer the task. ChatGPT is told to ignore such text and has no tools of its own, but review each question before you agree.
 

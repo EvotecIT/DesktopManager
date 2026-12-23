@@ -96,7 +96,7 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
         System.Text.Encoding.UTF8.GetBytes($"{info.Text.Length} {info.Text}{(info.IsPassword == false ? info.Value : "")}")));
 
     public string? Obstacle() => BrowserPage.IsBrowser(_handle) && !BrowserPage.IsShowing(_handle)
-        ? "Leave part of this window visible. Browsers and apps built on them stop updating when they are fully covered or minimized."
+        ? "Leave part of this window visible. Browsers and apps built on them stop updating when they are fully covered, minimized or off screen."
         : null;
 
     public TaskActOutcome Act(TaskStep step, TaskControl control, CancellationToken token) {
@@ -129,7 +129,7 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
 
     private TaskActOutcome Dispatch(WindowInfo window, TaskStep step, WindowControlInfo info, string? before, DesktopInteractionLease lease, CancellationToken token) {
         token.ThrowIfCancellationRequested();
-        using var focus = new FocusKeeper(_handle);
+        using var focus = new FocusKeeper(_handle, () => lease.IsRetained);
         try {
             return step.Kind == TaskStepKind.Type ? Type(window, info, step.Text, before, lease, token.ThrowIfCancellationRequested)
                 : Click(window, step, info, lease, token.ThrowIfCancellationRequested);

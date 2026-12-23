@@ -7,8 +7,10 @@ internal sealed class FocusKeeper : IDisposable {
     private const uint Previous = 3; // GW_HWNDPREV
     private const uint Owner = 4; // GW_OWNER
     private const int Tail = 250; // Browsers can come forward shortly after the call has returned.
+    private const int Longest = 60000; // An app that never finishes must not keep the watch running.
 
     private readonly IntPtr _target;
+    private readonly Func<bool> _busy;
     private IntPtr _user;
     private readonly uint _input;
     private readonly IntPtr _above;
@@ -18,8 +20,10 @@ internal sealed class FocusKeeper : IDisposable {
     internal int HandedBack { get; private set; }
     internal long LongestMilliseconds { get; private set; }
 
-    internal FocusKeeper(IntPtr target) {
+    /// <param name="busy">True while an app that did not answer in time may still carry out the step.</param>
+    internal FocusKeeper(IntPtr target, Func<bool> busy) {
         _target = target;
+        _busy = busy;
         _user = MonitorNativeMethods.GetForegroundWindow();
         ForegroundInteraction.TryStart(out _input);
         if (_user == IntPtr.Zero || _user == target) {
@@ -54,9 +58,13 @@ internal sealed class FocusKeeper : IDisposable {
 
     private void Watch() {
         var tail = new System.Diagnostics.Stopwatch();
+        var late = new System.Diagnostics.Stopwatch();
         while (!_finished || tail.ElapsedMilliseconds < Tail) {
-            if (_finished && !tail.IsRunning) {
-                tail.Start();
+            if (_finished) {
+                late.Start();
+                if (!_busy() || late.ElapsedMilliseconds > Longest) {
+                    tail.Start();
+                }
             }
             if (UserIsSwitching()) {
                 return;
@@ -130,6 +138,8 @@ internal sealed class FocusKeeper : IDisposable {
 
     public void Dispose() {
         _finished = true;
-        _watch?.Join();
+        if (!_busy()) {
+            _watch?.Join();
+        }
     }
 }

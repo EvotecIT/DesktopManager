@@ -18,7 +18,7 @@ internal static class BrowserPage {
         return name.ToString().StartsWith("Chrome_WidgetWin", StringComparison.Ordinal);
     }
 
-    /// <summary>Checks a grid of points for one where no other window is on top.</summary>
+    /// <summary>Checks a grid of points for one that is on a monitor and has no other window on top.</summary>
     internal static bool IsShowing(IntPtr window) => WindowDpiContext.Execute(() => {
         if (MonitorNativeMethods.IsIconic(window) || !MonitorNativeMethods.GetWindowRect(window, out RECT bounds)) {
             return false;
@@ -30,7 +30,9 @@ internal static class BrowserPage {
                     x = bounds.Left + (bounds.Right - bounds.Left) * (2 * column + 1) / (2 * cells),
                     y = bounds.Top + (bounds.Bottom - bounds.Top) * (2 * row + 1) / (2 * cells)
                 };
-                if (MonitorNativeMethods.GetAncestor(WindowFromPoint(point), MonitorNativeMethods.GA_ROOT) == window) {
+                var pixel = new RECT { Left = point.x, Top = point.y, Right = point.x + 1, Bottom = point.y + 1 };
+                if (MonitorNativeMethods.MonitorFromRect(ref pixel, 0) != IntPtr.Zero &&
+                    MonitorNativeMethods.GetAncestor(WindowFromPoint(point), MonitorNativeMethods.GA_ROOT) == window) {
                     return true;
                 }
             }
