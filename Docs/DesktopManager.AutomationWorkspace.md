@@ -25,7 +25,7 @@ A task stops when:
 - a browser window is fully covered or minimized
 - three steps in a row change nothing, or 20 steps are used
 
-Steps use UI Automation and window messages, so the pointer stays where it is. Browsers and some other apps come to the front when a field is filled. DesktopManager waits up to 10 seconds for a short pause in your input, fills the field and gives the foreground back to your window. A key pressed in that moment can reach the other app.
+Steps use UI Automation and window messages, so the pointer stays where it is. Browsers come to the front for a moment on each step, and other apps can do so when a box is ticked. DesktopManager waits up to 30 seconds for a short pause in your input, does the step and gives the foreground back to your window. Without a pause, the task stops. A key pressed in that moment can reach the other app.
 
 Leave part of a browser window visible. Browsers and apps built on them stop updating their page when they are fully covered or minimized. Other apps can be covered, and a minimized window can be used if the app still describes its controls.
 

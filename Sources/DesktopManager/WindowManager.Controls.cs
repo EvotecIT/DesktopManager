@@ -403,6 +403,9 @@ public partial class WindowManager {
         target.SupportsBackgroundText = target.SupportsBackgroundText || source.SupportsBackgroundText;
         target.SupportsBackgroundKeys = target.SupportsBackgroundKeys || source.SupportsBackgroundKeys;
         target.SupportsForegroundInputFallback = target.SupportsForegroundInputFallback || source.SupportsForegroundInputFallback;
+        if (target.State.Length == 0) {
+            target.State = source.State;
+        }
     }
 
     private bool MatchesControl(WindowControlInfo control, WindowControlQueryOptions filter) {

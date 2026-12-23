@@ -5,7 +5,7 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
     private const int ControlLimit = 200;
     // Browsers take the foreground when a field is filled. Fill it in a pause, so typed keys do not go astray.
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(800);
-    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
     private static readonly string[] Decoration = ["TitleBar", "ScrollBar", "Thumb", "Separator", "Image"];
 
     // Anything with its own native window accepts messages, a label included. Go by what the control is.
@@ -41,6 +41,8 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
         if (Target() == null) {
             return null;
         }
+        // Every read decides something, so none may come from the short-lived cache.
+        UiAutomationControlService.InvalidateControlCaches();
         var found = Controls();
         if (!_asked) {
             _asked = true;
@@ -49,6 +51,7 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
                 for (int i = 0; i < 12 && !found.Any(IsPage); i++) {
                     token.WaitHandle.WaitOne(250);
                     token.ThrowIfCancellationRequested();
+                    UiAutomationControlService.InvalidateControlCaches();
                     found = Controls();
                 }
             }
@@ -73,7 +76,7 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
                 continue;
             }
             known.Add(key, info);
-            var control = new TaskControl(key, info.ControlType, name, value, info.IsEnabled != false, click, type);
+            var control = new TaskControl(key, info.ControlType, name, value, info.IsEnabled != false, click, type, info.State, Content(info));
             controls.Add(control);
             if (info.IsOffscreen == true) {
                 offscreen.Add(control);
@@ -89,21 +92,28 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
         return Target() == null ? null : new TaskView(controls, partial);
     }
 
+    private static string Content(WindowControlInfo info) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes($"{info.Text.Length} {info.Text}{(info.IsPassword == false ? info.Value : "")}")));
+
     public string? Obstacle() => BrowserPage.IsBrowser(_handle) && !BrowserPage.IsShowing(_handle)
         ? "Leave part of this window visible. Browsers and apps built on them stop updating when they are fully covered or minimized."
         : null;
 
     public TaskActOutcome Act(TaskStep step, TaskControl control, CancellationToken token) {
         if (!_controls.TryGetValue(control.Key, out var info)) {
-            return TaskActOutcome.Refused;
+            return TaskActOutcome.Changed;
         }
-        if (info.Handle == IntPtr.Zero) {
-            WaitForPause(token);
+        if (!UsesMessages(step.Kind, info) && !WaitForPause(token)) {
+            return TaskActOutcome.Busy;
         }
         using var lease = DesktopInteractionLease.TryAcquire(_handle, DesktopInteractionMode.Background);
         var window = Target();
         if (lease == null || window == null) {
             return TaskActOutcome.Refused;
+        }
+        // The wait, or the user, may have changed the control since it was shown.
+        if (Read(token)?.Controls.Contains(control) != true || !_controls.TryGetValue(control.Key, out info)) {
+            return TaskActOutcome.Changed;
         }
         token.ThrowIfCancellationRequested();
         using var focus = new FocusKeeper(_handle);
@@ -122,8 +132,12 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
         }
     }
 
+    // Messages leave the foreground alone. Windows Forms check boxes and radio buttons ignore them, but can be toggled.
+    private static bool UsesMessages(TaskStepKind kind, WindowControlInfo info) =>
+        info.Handle != IntPtr.Zero && (kind == TaskStepKind.Type || info.ControlType is not ("CheckBox" or "RadioButton"));
+
     private TaskActOutcome Click(WindowInfo window, WindowControlInfo info, DesktopInteractionLease lease) {
-        if (info.Handle != IntPtr.Zero) {
+        if (UsesMessages(TaskStepKind.Click, info)) {
             _service.ClickControl(info);
             return TaskActOutcome.Applied;
         }
@@ -146,12 +160,15 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
         };
     }
 
-    private static void WaitForPause(CancellationToken token) {
+    private static bool WaitForPause(CancellationToken token) {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (clock.Elapsed < LongestWait && ForegroundInteraction.TryStart(out uint last) &&
-            unchecked((uint)Environment.TickCount - last) < Pause.TotalMilliseconds) {
+        while (clock.Elapsed < LongestWait && ForegroundInteraction.TryStart(out uint last)) {
+            if (unchecked((uint)Environment.TickCount - last) >= Pause.TotalMilliseconds) {
+                return true;
+            }
             token.WaitHandle.WaitOne(100);
             token.ThrowIfCancellationRequested();
         }
+        return false;
     }
 }

@@ -66,6 +66,7 @@ public sealed partial class AutomationPanel {
         _approval = answer;
         ApprovalText.Text = label + "?";
         Approval.Visibility = Visibility.Visible;
+        ApprovalScroll.ChangeView(null, 0, null, disableAnimation: true);
         Status.Text = "Waiting for your answer.";
         // Someone working in another window sees the taskbar button flash. Nothing comes to the front.
         var flash = new FlashInfo { Size = (uint)Marshal.SizeOf<FlashInfo>(), Window = Self, Flags = 2 | 12, Count = uint.MaxValue };

@@ -34,7 +34,10 @@ internal sealed record TaskStep(TaskStepKind Kind, int Number = 0, string Text =
 }
 
 /// <summary>A control as the planner and the user see it. Password fields never become one.</summary>
-internal sealed record TaskControl(string Key, string Type, string Name, string Value, bool Enabled, bool CanClick, bool CanType) {
+/// <param name="State">Checked or selected, in words.</param>
+/// <param name="Content">Fingerprint of the whole name and value. The shown texts are shortened.</param>
+internal sealed record TaskControl(string Key, string Type, string Name, string Value, bool Enabled, bool CanClick, bool CanType,
+    string State = "", string Content = "") {
     internal const int TextLimit = 160;
 
     internal string Label => $"{(Type.Length == 0 ? "control" : Type)} “{(Name.Length == 0 ? "no name" : Name)}”";
@@ -71,6 +74,9 @@ internal sealed record TaskView(IReadOnlyList<TaskControl> Controls, bool Partia
             if (control.Value.Length > 0 && control.Value != control.Name) {
                 text.Append(" = \"").Append(control.Value).Append('"');
             }
+            if (control.State.Length > 0) {
+                text.Append(" [").Append(control.State).Append(']');
+            }
             text.Append(" (").Append(use).Append(")\n");
         }
         if (Partial) {
@@ -89,6 +95,10 @@ internal enum TaskActOutcome {
     Differs,
     /// <summary>Not delivered. Another step can be tried.</summary>
     Refused,
+    /// <summary>Not delivered, because the control is no longer as it was shown.</summary>
+    Changed,
+    /// <summary>Not delivered, because the user did not stop typing.</summary>
+    Busy,
     /// <summary>Possibly delivered. Repeating it could do it twice.</summary>
     Unknown
 }
@@ -138,7 +148,7 @@ internal sealed class BackgroundTask {
     internal async Task<TaskReport> Run(string goal, bool askEveryStep, CancellationToken token) {
         var history = new List<string>();
         int unchanged = 0;
-        TaskControl? ineffective = null;
+        var ineffective = new HashSet<TaskControl>();
         TaskView? view = await FirstLook(token);
         for (int number = 1; number <= MaximumSteps; number++) {
             if (view == null) {
@@ -161,6 +171,7 @@ internal sealed class BackgroundTask {
             }
 
             string label = "Wait";
+            TaskControl? clicked = null;
             string result;
             if (step.Kind == TaskStepKind.Wait) {
                 await Task.Delay(_settle, token);
@@ -171,11 +182,11 @@ internal sealed class BackgroundTask {
                 }
                 var control = view.Controls[step.Number - 1];
                 bool type = step.Kind == TaskStepKind.Type;
-                label = type ? $"Type “{step.Text}” into {control.Label}" : $"Click {control.Label}";
+                label = type ? $"In {control.Label}, type “{step.Text}”" : $"Click {control.Label}";
                 if (!control.Enabled || !(type ? control.CanType : control.CanClick)) {
                     result = "not possible in the background";
                 } else {
-                    if (!type && control == ineffective) {
+                    if (!type && ineffective.Contains(control)) {
                         return Stop($"{label} showed no effect. It may still have worked, so it was not repeated.");
                     }
                     if (NeedsApproval(step, control, askEveryStep)) {
@@ -193,6 +204,8 @@ internal sealed class BackgroundTask {
                             view = current;
                             continue;
                         }
+                        // What changed while the question waited is not an effect of this step.
+                        view = current;
                     }
                     if (_window.Obstacle() is { } late) {
                         return Stop(late);
@@ -201,9 +214,14 @@ internal sealed class BackgroundTask {
                     if (outcome == TaskActOutcome.Unknown) {
                         return Stop($"{label} may or may not have happened. Check the window before trying again.");
                     }
+                    if (outcome == TaskActOutcome.Busy) {
+                        return Stop($"{label} was not done, because there was no pause in your typing.");
+                    }
+                    clicked = !type && outcome == TaskActOutcome.Applied ? control : null;
                     result = outcome switch {
                         TaskActOutcome.Applied => "done",
                         TaskActOutcome.Differs => "typed, but the field shows other text",
+                        TaskActOutcome.Changed => "skipped, the control changed first",
                         _ => "refused by the app"
                     };
                 }
@@ -213,7 +231,11 @@ internal sealed class BackgroundTask {
             if (next != null) {
                 bool same = next.Same(view);
                 unchanged = same ? unchanged + 1 : 0;
-                ineffective = !same ? null : step.Kind == TaskStepKind.Click ? view.Controls[step.Number - 1] : ineffective;
+                if (!same) {
+                    ineffective.Clear();
+                } else if (clicked != null) {
+                    ineffective.Add(clicked);
+                }
                 result += same ? ", nothing visible changed" : ", the window changed";
             }
             history.Add($"{number}. {label}: {result}");
@@ -228,7 +250,8 @@ internal sealed class BackgroundTask {
         TaskReport Stop(string message) => new(false, message, history.Count);
     }
 
-    private Task<TaskView?> Look(CancellationToken token) => Task.Run(() => _window.Read(token), token);
+    // An app that stops answering must not hold up Stop. The abandoned read has no effect on the window.
+    private Task<TaskView?> Look(CancellationToken token) => Task.Run(() => _window.Read(token), token).WaitAsync(token);
 
     // Browsers describe a page only after someone asks, so the first answers can lack most of it.
     private async Task<TaskView?> FirstLook(CancellationToken token) {

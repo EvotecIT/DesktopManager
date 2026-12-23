@@ -18,7 +18,11 @@ public class BackgroundTaskTests {
         internal TaskView? View = new([Name, Send, Tab]);
         internal List<string> Acts { get; } = [];
         internal Func<TaskStep, TaskControl, TaskActOutcome> OnAct = (_, _) => TaskActOutcome.Applied;
-        public TaskView? Read(CancellationToken token) => View;
+        public TaskView? Read(CancellationToken token) {
+            OnRead?.Invoke();
+            return View;
+        }
+        internal Action? OnRead;
         internal string? Blocked;
         public string? Obstacle() => Blocked;
         public TaskActOutcome Act(TaskStep step, TaskControl control, CancellationToken token) {
@@ -98,6 +102,46 @@ public class BackgroundTaskTests {
         var report = await Run(window, ["click 2", "wait", "click 2"]);
         Assert.AreEqual(1, window.Acts.Count);
         StringAssert.Contains(report.Message, "was not repeated");
+    }
+
+    [TestMethod]
+    public async Task AnotherClickDoesNotMakeAnIneffectiveOneRepeatable() {
+        var window = new FakeWindow();
+        await Run(window, ["click 2", "click 3", "click 2"]);
+        CollectionAssert.AreEqual(new[] { "Click Send", "Click Details" }, window.Acts);
+    }
+
+    [TestMethod]
+    public async Task ChangesDuringTheQuestionAreNotAnEffectOfTheClick() {
+        var window = new FakeWindow();
+        var requests = new List<string>();
+        await Run(window, ["click 2", "stuck"], _ => { window.View = new([Send, Tab]); return true; }, requests: requests);
+        Assert.AreEqual(1, window.Acts.Count);
+        StringAssert.Contains(requests[1], "nothing visible changed");
+    }
+
+    [TestMethod]
+    public async Task ABoxTickedDuringTheQuestionIsNotToggledBack() {
+        var box = new TaskControl("e", "CheckBox", "Keep a copy", "", true, true, false, "not checked");
+        var window = new FakeWindow { View = new([box]) };
+        var requests = new List<string>();
+        await Run(window, ["click 1", "stuck"], _ => { window.View = new([box with { State = "checked" }]); return true; }, requests: requests);
+        Assert.AreEqual(0, window.Acts.Count);
+        StringAssert.Contains(requests[0], "\"Keep a copy\" [not checked]");
+    }
+
+    [TestMethod]
+    public async Task StopDoesNotWaitForAnAppThatDoesNotAnswer() {
+        using var release = new ManualResetEventSlim();
+        using var stop = new CancellationTokenSource(100);
+        var window = new FakeWindow { OnRead = () => release.Wait() };
+        var task = new BackgroundTask(window, (_, _) => Task.FromResult<string?>("wait"), (_, _) => Task.FromResult(true), _ => { })
+            .Run("Send my name", askEveryStep: true, stop.Token);
+        try {
+            await Assert.ThrowsAsync<TaskCanceledException>(() => task.WaitAsync(TimeSpan.FromSeconds(10)));
+        } finally {
+            release.Set();
+        }
     }
 
     [TestMethod]

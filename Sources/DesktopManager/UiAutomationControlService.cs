@@ -1376,6 +1376,7 @@ internal sealed partial class UiAutomationControlService {
             SupportsBackgroundText = control.SupportsBackgroundText,
             SupportsBackgroundKeys = control.SupportsBackgroundKeys,
             SupportsForegroundInputFallback = control.SupportsForegroundInputFallback,
+            State = control.State,
             Left = control.Left,
             Top = control.Top,
             Width = control.Width,
@@ -1735,6 +1736,7 @@ internal sealed partial class UiAutomationControlService {
             IsKeyboardFocusable = isKeyboardFocusable,
             IsEnabled = isEnabled,
             IsPassword = isPassword,
+            State = canAccessText && hasInvokeAction ? ReadStateText(element) : string.Empty,
             SupportsBackgroundClick = hasNativeHandle || hasInvokeAction,
             SupportsBackgroundText = canAccessText && (hasNativeHandle || hasDirectTextAction),
             SupportsBackgroundKeys = hasNativeHandle,
@@ -1744,6 +1746,25 @@ internal sealed partial class UiAutomationControlService {
             Width = width,
             Height = height,
             IsOffscreen = isOffscreen
+        };
+    }
+
+    private string ReadStateText(object element) {
+        var ignored = new List<string>();
+        var toggleType = ResolveAutomationType("System.Windows.Automation.TogglePattern", throwOnError: false);
+        object? toggle = toggleType == null ? null : GetCurrentPattern(element, toggleType);
+        if (toggle != null) {
+            string state = ReadPatternCurrentString(toggle, "ToggleState", ignored, "toggle.state");
+            return state.EndsWith("On", StringComparison.OrdinalIgnoreCase) ? "checked"
+                : state.EndsWith("Off", StringComparison.OrdinalIgnoreCase) ? "not checked"
+                : state.Length > 0 ? "partly checked" : string.Empty;
+        }
+        var itemType = ResolveAutomationType("System.Windows.Automation.SelectionItemPattern", throwOnError: false);
+        object? item = itemType == null ? null : GetCurrentPattern(element, itemType);
+        return item == null ? string.Empty : ReadPatternCurrentBoolean(item, "IsSelected", ignored, "selectionItem.isSelected") switch {
+            true => "selected",
+            false => "not selected",
+            _ => string.Empty
         };
     }
 

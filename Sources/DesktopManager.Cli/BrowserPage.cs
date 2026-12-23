@@ -41,9 +41,17 @@ internal static class BrowserPage {
     [DllImport("user32.dll")]
     private static extern IntPtr WindowFromPoint(MonitorNativeMethods.POINT point);
 
+    /// <summary>The call goes into the browser and has no timeout of its own, so the wait for it has one.</summary>
+    internal static bool Ask(IntPtr window) {
+        bool asked = false;
+        var thread = new Thread(() => asked = AskNow(window)) { IsBackground = true, Name = "DesktopManager browser page" };
+        thread.Start();
+        return thread.Join(3000) && asked;
+    }
+
     /// <summary>Asks the window itself, so it also works while other windows cover it.</summary>
     /// <returns>False when the window is not a Chromium window or did not answer.</returns>
-    internal static bool Ask(IntPtr window) {
+    private static bool AskNow(IntPtr window) {
         if (!IsBrowser(window) || MonitorNativeMethods.IsIconic(window) || !MonitorNativeMethods.GetWindowRect(window, out RECT bounds)) {
             return false;
         }

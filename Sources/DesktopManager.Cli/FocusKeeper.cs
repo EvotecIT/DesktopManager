@@ -8,7 +8,7 @@ internal sealed class FocusKeeper : IDisposable {
     private const int Tail = 250; // Browsers can come forward shortly after the call has returned.
 
     private readonly IntPtr _target;
-    private readonly IntPtr _user;
+    private IntPtr _user;
     private readonly IntPtr _above;
     private readonly Thread? _watch;
     private volatile bool _finished;
@@ -58,16 +58,32 @@ internal sealed class FocusKeeper : IDisposable {
             if (UserIsSwitching()) {
                 return;
             }
-            if (MonitorNativeMethods.GetForegroundWindow() == _target) {
-                GiveBack();
+            IntPtr front = MonitorNativeMethods.GetForegroundWindow();
+            if (front == _target) {
+                if (!GiveBack()) {
+                    return;
+                }
+            } else if (front != IntPtr.Zero && front != _user && ChosenByUser(front)) {
+                _user = front;
             }
             Thread.Sleep(5);
         }
     }
 
-    private void GiveBack() {
+    // The app being used can open windows of its own. Those count only when the user clicks.
+    private bool ChosenByUser(IntPtr window) {
+        MonitorNativeMethods.GetWindowThreadProcessId(window, out uint process);
+        MonitorNativeMethods.GetWindowThreadProcessId(_target, out uint own);
+        return process != own || Down(0x01);
+    }
+
+    /// <summary>Returns false when the user chose the window that is in front.</summary>
+    private bool GiveBack() {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while (clock.ElapsedMilliseconds < 1000 && MonitorNativeMethods.IsWindowVisible(_user)) {
+            if (UserIsSwitching()) {
+                return false;
+            }
             uint own = MonitorNativeMethods.GetCurrentThreadId();
             uint owner = MonitorNativeMethods.GetWindowThreadProcessId(_target, out _);
             // Windows lets only the foreground thread pass focus on. Setting the window, and not a control in it,
@@ -87,10 +103,11 @@ internal sealed class FocusKeeper : IDisposable {
                 }
                 HandedBack++;
                 LongestMilliseconds = Math.Max(LongestMilliseconds, clock.ElapsedMilliseconds);
-                return;
+                return true;
             }
             Thread.Sleep(5);
         }
+        return true;
     }
 
     public void Dispose() {

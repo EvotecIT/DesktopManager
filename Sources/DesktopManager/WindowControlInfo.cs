@@ -26,6 +26,8 @@ public class WindowControlInfo {
     /// <summary>Current control value when available.</summary>
     public string Value { get; internal set; } = string.Empty;
     internal bool ValueIsTruncated { get; set; }
+    /// <summary>Checked or selected state in words, or empty when the provider reports none.</summary>
+    internal string State { get; set; } = string.Empty;
     internal string ValueMatchPattern { get; set; } = string.Empty;
     internal bool ValueMatchIgnoreCase { get; set; }
     internal bool? ValuePatternMatched { get; set; }
