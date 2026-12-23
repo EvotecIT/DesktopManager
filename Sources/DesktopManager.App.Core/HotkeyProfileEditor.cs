@@ -10,7 +10,7 @@ public static class HotkeyProfileEditor {
     /// <param name="existingFunctions">Existing functions used to select a unique id.</param>
     /// <returns>A new window-management function.</returns>
     public static HotkeyFunctionDefinition CreateCustomWindowAction(IEnumerable<HotkeyFunctionDefinition>? existingFunctions) {
-        string id = CreateUniqueId("custom-window-action", existingFunctions?.Select(function => function.Id));
+        string id = CreateUniqueId("custom-window-action", existingFunctions?.Where(function => function != null).Select(function => function.Id));
         return new HotkeyFunctionDefinition {
             Id = id,
             Name = "New hotkey",
@@ -34,7 +34,7 @@ public static class HotkeyProfileEditor {
     /// <returns>A new window rule.</returns>
     public static WindowRuleDefinition CreateWindowRule(IEnumerable<WindowRuleDefinition>? existingRules) {
         return new WindowRuleDefinition {
-            Id = CreateUniqueId("window-rule", existingRules?.Select(rule => rule.Id)),
+            Id = CreateUniqueId("window-rule", existingRules?.Where(rule => rule != null).Select(rule => rule.Id)),
             Name = "New rule",
             Enabled = false,
             RunWhenOpened = true

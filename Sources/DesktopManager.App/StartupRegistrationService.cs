@@ -36,6 +36,6 @@ internal static class StartupRegistrationService {
 
     private static string GetCommand(bool startMinimized) {
         string executable = Environment.ProcessPath ?? System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
-        return Core.StartupCommand.Build(executable, startMinimized, App.WorkspaceDirectory);
+        return Core.StartupCommand.Build(executable, startMinimized, App.ExplicitWorkspace);
     }
 }

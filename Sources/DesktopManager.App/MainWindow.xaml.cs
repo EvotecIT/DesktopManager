@@ -43,7 +43,7 @@ public sealed partial class MainWindow : Window {
         _runtime.Executed += Runtime_Executed;
         Closed += MainWindow_Closed;
         string accountProfile = HotkeyProfileStore.GetDefaultProfilePath();
-        bool leavesAccountSettings = App.IsPortable && !File.Exists(_profilePath) && File.Exists(accountProfile);
+        bool leavesAccountSettings = App.IsPortable && App.ExplicitWorkspace == null && !File.Exists(_profilePath) && File.Exists(accountProfile);
         LoadProfileRecoverably();
         InitializeTray();
         LoadProfileIntoView();
@@ -311,7 +311,7 @@ public sealed partial class MainWindow : Window {
             _profile.Enabled,
             _runtime.RegisteredCount,
             _profile.Layouts?.Count ?? 0,
-            _profile.Layouts?.Sum(layout => layout.Rules?.Count ?? 0) ?? 0,
+            _profile.Layouts?.Sum(layout => layout?.Rules?.Count ?? 0) ?? 0,
             _profile.ProfileName));
     }
 

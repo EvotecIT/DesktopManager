@@ -103,7 +103,7 @@ internal sealed partial class PlacementPicker : StackPanel {
             _restore.Visibility = hotkey || restore ? Visibility.Visible : Visibility.Collapsed;
             _fixed.Visibility = string.Equals(action.Placement, WindowPlacements.ExactRectangle, StringComparison.OrdinalIgnoreCase)
                 ? Visibility.Visible : Visibility.Collapsed;
-            Select(action.Placement);
+            Select(action.Placement ?? "");
         } finally {
             _loading = false;
         }

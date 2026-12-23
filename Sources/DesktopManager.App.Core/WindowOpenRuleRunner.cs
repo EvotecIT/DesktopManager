@@ -13,7 +13,7 @@ namespace DesktopManager.App.Core;
 public sealed class WindowOpenRuleRunner : IDisposable {
     private readonly Func<IntPtr, WindowRuleObservation?> _observe;
     private readonly Func<WindowRuleObservation, WindowRuleEvaluation> _evaluate;
-    private readonly Action<WindowRuleEvaluation, WindowRuleObservation> _apply;
+    private readonly Action<WindowRuleEvaluation, WindowRuleObservation, Func<bool>> _apply;
     private readonly Func<bool> _isSuspended;
     private readonly Func<bool> _isWaiting;
     private readonly TimeSpan _settleTime;
@@ -25,7 +25,10 @@ public sealed class WindowOpenRuleRunner : IDisposable {
     /// <param name="existing">Windows that were already visible and must not be moved.</param>
     /// <param name="observe">Reads a window, or returns null while it cannot be placed yet.</param>
     /// <param name="evaluate">Finds the rule for a window.</param>
-    /// <param name="apply">Applies a matching rule.</param>
+    /// <param name="apply">
+    /// Applies a matching rule. The last argument returns false once the rule must not run any more, for example because the
+    /// window closed while the rule was waiting for another placement.
+    /// </param>
     /// <param name="isSuspended">Returns true while another feature is opening and placing windows itself.</param>
     /// <param name="isWaiting">Returns true while the displays are changing, so new windows should wait.</param>
     /// <param name="settleTime">How long to wait for a new window to match.</param>
@@ -34,7 +37,7 @@ public sealed class WindowOpenRuleRunner : IDisposable {
         IEnumerable<IntPtr> existing,
         Func<IntPtr, WindowRuleObservation?> observe,
         Func<WindowRuleObservation, WindowRuleEvaluation> evaluate,
-        Action<WindowRuleEvaluation, WindowRuleObservation> apply,
+        Action<WindowRuleEvaluation, WindowRuleObservation, Func<bool>> apply,
         Func<bool> isSuspended,
         Func<bool> isWaiting,
         TimeSpan settleTime,
@@ -75,11 +78,13 @@ public sealed class WindowOpenRuleRunner : IDisposable {
         _lifetime.Cancel();
     }
 
+    private bool IsCurrent(IntPtr handle, object opening) => !_lifetime.IsCancellationRequested && !_isSuspended() &&
+        _windows.TryGetValue(handle, out object? current) && ReferenceEquals(current, opening);
+
     private async Task PlaceWhenReadyAsync(IntPtr handle, object opening) {
         long started = Environment.TickCount64;
         while (true) {
-            if (_lifetime.IsCancellationRequested || _isSuspended() ||
-                !_windows.TryGetValue(handle, out object? current) || !ReferenceEquals(current, opening)) {
+            if (!IsCurrent(handle, opening)) {
                 return;
             }
 
@@ -88,7 +93,7 @@ public sealed class WindowOpenRuleRunner : IDisposable {
             } else if (_observe(handle) is { } window) {
                 WindowRuleEvaluation evaluation = _evaluate(window);
                 if (evaluation.Matched) {
-                    _apply(evaluation, window);
+                    _apply(evaluation, window, () => IsCurrent(handle, opening));
                     return;
                 }
             }

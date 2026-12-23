@@ -32,7 +32,7 @@ public sealed partial class HotkeysPage : UserControl {
         var functions = _host.Profile.Functions ?? [];
         _loading = true;
         try {
-            var items = functions.Select(function => new HotkeyItem(function.Id, function.Name, ActionText.Hotkey(function.Hotkey),
+            var items = functions.Where(function => function != null).Select(function => new HotkeyItem(function.Id, function.Name ?? "", ActionText.Hotkey(function.Hotkey),
                 ActionText.Describe(function.WindowAction, _host.Displays), function.Enabled)).ToArray();
             List.ItemsSource = items;
             List.SelectedItem = items.FirstOrDefault(item => item.Id == id) ?? items.FirstOrDefault();
@@ -55,7 +55,7 @@ public sealed partial class HotkeysPage : UserControl {
     }
 
     private HotkeyFunctionDefinition? Find(string? id) => id == null ? null
-        : _host.Profile.Functions?.FirstOrDefault(function => function.Id == id);
+        : _host.Profile.Functions?.FirstOrDefault(function => function?.Id == id);
 
     private void Show(string? id) {
         CancelRecording();
@@ -68,7 +68,7 @@ public sealed partial class HotkeysPage : UserControl {
         }
         _loading = true;
         try {
-            NameBox.Text = function.Name;
+            NameBox.Text = function.Name ?? "";
             _gesture = function.Hotkey;
             Picker.Load(function.WindowAction, _host.Displays, hotkey: true);
             VerifyBox.IsChecked = function.WindowAction.VerifyAfterAction;
@@ -98,7 +98,7 @@ public sealed partial class HotkeysPage : UserControl {
         if (!HotkeyGestureParser.TryNormalize(gesture ?? string.Empty, out string wanted, out _)) {
             return null;
         }
-        return _host.Profile.Functions.FirstOrDefault(function => function.Id != id && function.Enabled &&
+        return _host.Profile.Functions.FirstOrDefault(function => function != null && function.Id != id && function.Enabled &&
             HotkeyGestureParser.TryNormalize(function.Hotkey, out string used, out _) && used == wanted);
     }
 
@@ -158,7 +158,7 @@ public sealed partial class HotkeysPage : UserControl {
 
     private void NameEdited(object sender, TextChangedEventArgs args) {
         // WinUI raises this after loading finished, so compare with the saved name.
-        if (Find(_selected) is { } function && NameBox.Text != function.Name) {
+        if (Find(_selected) is { } function && NameBox.Text != (function.Name ?? "")) {
             SetDirty(true);
         }
     }
@@ -168,7 +168,6 @@ public sealed partial class HotkeysPage : UserControl {
     private void Record(object sender, RoutedEventArgs args) {
         if (_recorder != null) {
             CancelRecording();
-            ShowGesture();
             return;
         }
         try {
@@ -201,14 +200,16 @@ public sealed partial class HotkeysPage : UserControl {
     private void StopRecording(object sender, RoutedEventArgs args) {
         if (_recorder != null) {
             CancelRecording();
-            ShowGesture();
         }
     }
 
     /// <summary>Stops recording so keys reach other apps again.</summary>
     internal void CancelRecording() {
-        _recorder?.Dispose();
-        _recorder = null;
+        if (_recorder != null) {
+            _recorder.Dispose();
+            _recorder = null;
+            ShowGesture();
+        }
     }
 
     private void Save(object sender, RoutedEventArgs args) => SaveSelected();
@@ -231,7 +232,6 @@ public sealed partial class HotkeysPage : UserControl {
             _host.Report($"“{owner.Name}” already uses {ActionText.Hotkey(_gesture)}. Record a different shortcut.", true);
             return false;
         }
-        _dirty = false;
         bool saved = _host.TryEditProfile(profile => {
             var target = profile.Functions.First(item => item.Id == id);
             target.Name = name;
@@ -240,8 +240,10 @@ public sealed partial class HotkeysPage : UserControl {
             Picker.Write(target.WindowAction);
             target.WindowAction.VerifyAfterAction = VerifyBox.IsChecked == true;
         }, $"Saved “{name}”.");
-        if (!saved) {
-            SetDirty(true);
+        // A failed save keeps the edits on screen.
+        if (saved) {
+            SetDirty(false);
+            Refresh();
         }
         return saved;
     }
@@ -261,8 +263,7 @@ public sealed partial class HotkeysPage : UserControl {
         if (Find(_selected) is not { } function || !await _host.Confirm("Delete this hotkey?", function.Name, "Delete") || _selected != function.Id) {
             return;
         }
-        _dirty = false;
-        _host.TryEditProfile(profile => profile.Functions.RemoveAll(item => item.Id == function.Id), $"Deleted “{function.Name}”.");
+        _host.TryEditProfile(profile => profile.Functions.RemoveAll(item => item?.Id == function.Id), $"Deleted “{function.Name}”.");
     }
 
     internal void ShowLastRun() {

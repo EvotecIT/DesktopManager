@@ -8,7 +8,7 @@ internal sealed class WindowRuleOption {
         Key = (layout.Id, rule.Id);
         LayoutEnabled = layout.Enabled;
         IsEnabled = rule.Enabled;
-        Name = rule.Name;
+        Name = rule.Name ?? "";
         var conditions = new List<string>();
         void Describe(string label, string? pattern) {
             if (!string.IsNullOrWhiteSpace(pattern) && pattern != "*") {
@@ -24,8 +24,14 @@ internal sealed class WindowRuleOption {
         string condition = conditions.Count == 0 ? "No app chosen" : "When " + string.Join(" and ", conditions);
         Summary = $"{condition} → {ActionText.Describe(rule.Action, displays)}";
         Trigger = !layout.Enabled ? "Layout is off"
-            : rule.RunWhenOpened ? profile.WindowOpenRulesEnabled ? "When it opens" : "When it opens (paused)"
-            : profile.ApplyRulesOnStartup ? "At startup" : "Manual";
+            : (rule.RunWhenOpened, profile.WindowOpenRulesEnabled, profile.ApplyRulesOnStartup) switch {
+                (true, true, true) => "When it opens, at startup",
+                (true, true, false) => "When it opens",
+                (true, false, true) => "At startup (opening paused)",
+                (true, false, false) => "When it opens (paused)",
+                (false, _, true) => "At startup",
+                _ => "Manual"
+            };
         LastRun = lastRun is { } time ? $"Last run {time:t}" : "Not run yet";
         LastRunDetails = lastRun?.ToString("G") ?? "This rule has not moved a window since DesktopManager started.";
     }

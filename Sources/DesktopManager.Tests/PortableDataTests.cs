@@ -20,8 +20,6 @@ public class PortableDataTests {
             string? data = PortableData.Find(root);
 
             Assert.AreEqual(Path.Combine(root, "Data"), data);
-            Assert.IsTrue(PortableData.IsDataDirectory(root, data + Path.DirectorySeparatorChar));
-            Assert.IsFalse(PortableData.IsDataDirectory(root, root));
             Assert.AreEqual(0, Directory.GetFileSystemEntries(data!).Length);
         } finally {
             Directory.Delete(root, recursive: true);

@@ -41,16 +41,16 @@ public sealed partial class DesktopStatePanel : UserControl {
         await RefreshAllAsync();
     }
 
-    private async Task RefreshAllAsync() {
+    private async Task<bool> RefreshAllAsync() {
         if (_loading) {
-            return;
+            return true;
         }
 
         _loading = true;
         try {
             SystemPowerStatus power = _powerService.GetStatus();
             DesktopSessionInfo session = _sessionService.GetCurrentSession();
-            string source = !power.HasBattery ? "Running on mains power" : $"{(power.PowerLineState == PowerLineState.Online ? "Plugged in" : "On battery")}, {power.BatteryPercent?.ToString() ?? "unknown"}% charged";
+            string source = !power.HasBattery ? "Running on mains power" : $"{power.PowerLineState switch { PowerLineState.Online => "Plugged in", PowerLineState.Offline => "On battery", _ => "Power source unknown" }}, {power.BatteryPercent?.ToString() ?? "unknown"}% charged";
             SystemStateText.Text = $"Signed in as {session.UserName}. {source}.";
 
             ReplaceItems(_audioEndpoints, _audioService.GetEndpoints(AudioDataFlow.All, AudioEndpointState.Active));
@@ -67,8 +67,10 @@ public sealed partial class DesktopStatePanel : UserControl {
             ReplaceItems(_personalizationSnapshots, PersonalizationStateStore.ListSnapshots());
             TaskbarAutoHideSwitch.IsOn = _taskbarService.GetTaskbarAutoHide();
             StatusInfo.IsOpen = false;
+            return true;
         } catch (Exception ex) {
             ShowStatus(ex.Message, InfoBarSeverity.Error);
+            return false;
         } finally {
             _loading = false;
         }
@@ -99,8 +101,9 @@ public sealed partial class DesktopStatePanel : UserControl {
             if (roles.Length > 0) {
                 _audioService.SetDefaultAudioDevice(endpoint.Id, roles);
             }
-            await RefreshAllAsync();
-            ShowStatus($"Updated {endpoint.Name}.", InfoBarSeverity.Success);
+            if (await RefreshAllAsync()) {
+                ShowStatus($"Updated {endpoint.Name}.", InfoBarSeverity.Success);
+            }
         } catch (Exception ex) {
             ShowStatus(ex.Message, InfoBarSeverity.Error);
         }
@@ -287,7 +290,7 @@ public sealed partial class DesktopStatePanel : UserControl {
         }
     }
 
-    private sealed record WindowChoice(IntPtr Handle, string Title) {
+    private sealed record WindowChoice(IntPtr Handle, uint ProcessId, string Title) {
         public override string ToString() => Title;
     }
 
@@ -302,7 +305,7 @@ public sealed partial class DesktopStatePanel : UserControl {
             var windows = new WindowManager().GetWindows(new WindowQueryOptions {
                 IncludeHidden = false, IncludeCloaked = true, IncludeOwned = false, IncludeEmptyTitles = false
             }).Where(window => window.ProcessId != Environment.ProcessId)
-                .Select(window => new WindowChoice(window.Handle, window.Title)).OrderBy(window => window.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+                .Select(window => new WindowChoice(window.Handle, window.ProcessId, window.Title)).OrderBy(window => window.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
             DesktopWindowChoice.ItemsSource = windows;
             DesktopWindowChoice.SelectedItem = windows.FirstOrDefault(window => window.Handle == selected?.Handle);
         } catch (Exception ex) {
@@ -333,6 +336,13 @@ public sealed partial class DesktopStatePanel : UserControl {
             return;
         }
         try {
+            // Windows can reuse the handle of a window that closed.
+            if (new WindowManager().GetWindow(window.Handle, includeHidden: false, includeCloaked: true)?.ProcessId != window.ProcessId) {
+                DesktopWindowChoice.SelectedItem = null;
+                ListDesktopWindows(null, e);
+                ShowStatus($"“{window.Title}” was closed. Choose a window again.", InfoBarSeverity.Warning);
+                return;
+            }
             using var shell = new ExperimentalVirtualDesktopService();
             shell.RestoreWindow(new WindowPosition { VirtualDesktopId = desktop.Id }, window.Handle);
             ShowStatus($"Moved “{window.Title}” to {desktop.Name}.", InfoBarSeverity.Success);

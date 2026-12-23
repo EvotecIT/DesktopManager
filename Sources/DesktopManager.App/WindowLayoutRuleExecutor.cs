@@ -43,7 +43,7 @@ internal sealed class WindowLayoutRuleExecutor {
             }
 
             result.Matches++;
-            string message = Place(evaluation, observation, out bool applied);
+            string message = Place(evaluation, observation, null, out bool applied)!;
             result.Messages.Add(message);
             if (applied) {
                 result.Applied++;
@@ -75,11 +75,17 @@ internal sealed class WindowLayoutRuleExecutor {
     internal IReadOnlyList<WindowRuleObservation> OpenWindows() =>
         GetVisibleWindows().Where(window => window.ProcessId != Environment.ProcessId).Select(CreateObservation).ToArray();
 
-    /// <summary>Applies one matching rule.</summary>
-    internal string Place(WindowRuleEvaluation evaluation, WindowRuleObservation window, out bool applied) {
+    /// <summary>
+    /// Applies one matching rule. Returns null without moving anything when <paramref name="isCurrent"/> says that the
+    /// request is out of date, because another placement can keep it waiting.
+    /// </summary>
+    internal string? Place(WindowRuleEvaluation evaluation, WindowRuleObservation window, Func<bool>? isCurrent, out bool applied) {
         applied = false;
         string rule = evaluation.Rule!.Name;
         lock (_placing) {
+            if (isCurrent?.Invoke() == false) {
+                return null;
+            }
             _lastRuns[(evaluation.Layout!.Id, evaluation.Rule.Id)] = DateTimeOffset.Now;
             try {
                 applied = _placementService.Apply(evaluation.Request!).Verified;

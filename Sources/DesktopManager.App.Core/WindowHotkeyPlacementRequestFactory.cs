@@ -12,16 +12,23 @@ public static class WindowHotkeyPlacementRequestFactory {
     /// <param name="action">Profile window action.</param>
     /// <param name="targetWindowHandle">Window handle captured by the hotkey backend.</param>
     /// <returns>A placement request that can be executed by <see cref="global::DesktopManager.WindowPlacementService"/>.</returns>
-    public static global::DesktopManager.WindowPlacementRequest Create(WindowHotkeyActionDefinition action, IntPtr targetWindowHandle) {
+    public static global::DesktopManager.WindowPlacementRequest Create(WindowHotkeyActionDefinition action, IntPtr targetWindowHandle) =>
+        Create(action, targetWindowHandle, FindDisplay);
+
+    internal static global::DesktopManager.WindowPlacementRequest Create(WindowHotkeyActionDefinition action, IntPtr targetWindowHandle,
+        Func<WindowHotkeyActionDefinition, int?> findDisplay) {
         if (action == null) {
             throw new ArgumentNullException(nameof(action));
         }
 
         bool exactPlacement = string.Equals(action.Placement, WindowPlacements.ExactRectangle, StringComparison.OrdinalIgnoreCase);
+        bool savedDisplay = !exactPlacement && !string.IsNullOrWhiteSpace(action.MonitorStableKey);
+        int? index = exactPlacement ? null : savedDisplay ? findDisplay(action) : action.MonitorIndex;
         return new global::DesktopManager.WindowPlacementRequest {
             TargetWindowHandle = targetWindowHandle,
-            MonitorTarget = ParseMonitorTarget(action.Monitor),
-            MonitorIndex = exactPlacement ? null : ResolveMonitorIndex(action),
+            // A saved display that is not connected leaves the window on its current display.
+            MonitorTarget = savedDisplay && index == null ? global::DesktopManager.WindowMonitorTargetKind.Current : ParseMonitorTarget(action.Monitor),
+            MonitorIndex = index,
             Placement = ParsePlacement(action),
             ExactLeft = exactPlacement ? action.ExactLeft : null,
             ExactTop = exactPlacement ? action.ExactTop : null,
@@ -40,16 +47,12 @@ public static class WindowHotkeyPlacementRequestFactory {
     // Monitor topology still uses built-in COM. Native AOT hosts reach the catch below and keep the stored monitor index.
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Topology failures fall back to the stored monitor index.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Topology failures fall back to the stored monitor index.")]
-    private static int? ResolveMonitorIndex(WindowHotkeyActionDefinition action) {
-        if (string.IsNullOrWhiteSpace(action.MonitorStableKey)) {
-            return action.MonitorIndex;
-        }
-
+    private static int? FindDisplay(WindowHotkeyActionDefinition action) {
         try {
             global::DesktopManager.MonitorTopologySnapshot topology = new global::DesktopManager.Monitors().GetMonitorTopology(refresh: true);
             global::DesktopManager.MonitorTopologyItem? item = topology.Items.FirstOrDefault(item =>
                 string.Equals(item.Identity.StableKey, action.MonitorStableKey, StringComparison.OrdinalIgnoreCase));
-            // Windows may have given the saved number to another display, so a missing display falls back to the named target.
+            // Windows may have given the saved number to another display, so its saved number is not used.
             return item?.Monitor.Index;
         } catch {
             return action.MonitorIndex;

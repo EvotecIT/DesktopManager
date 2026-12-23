@@ -8,7 +8,7 @@ namespace DesktopManager.App;
 internal static class ActionText {
     internal static string Words(string value) => Regex.Replace(value, "(?<=[a-z])(?=[A-Z])", " ");
 
-    internal static string Placement(string placement) => placement.ToLowerInvariant() switch {
+    internal static string Placement(string? placement) => placement?.ToLowerInvariant() switch {
         "maximize" => "Maximize",
         "restore" => "Restore size",
         "lefthalf" => "Left half",
@@ -20,7 +20,8 @@ internal static class ActionText {
         "bottomleft" => "Bottom left quarter",
         "bottomright" => "Bottom right quarter",
         "center" => "Center",
-        _ => Words(placement)
+        null => "No position",
+        _ => Words(placement!)
     };
 
     internal static string Describe(WindowHotkeyActionDefinition? action, IReadOnlyList<DisplayTile> displays) {
@@ -41,11 +42,12 @@ internal static class ActionText {
                 : string.Equals(display.Item.Identity.StableKey, action.MonitorStableKey, StringComparison.OrdinalIgnoreCase));
             destination = tile == null ? "a display that is not connected" : $"display {tile.Number} ({tile.Label})";
         } else {
-            destination = action.Monitor.ToLowerInvariant() switch {
+            destination = (action.Monitor ?? "").ToLowerInvariant() switch {
                 "current" => "the current display",
                 "next" => "the next display",
                 "previous" => "the previous display",
-                var corner => $"the {Words(action.Monitor).ToLowerInvariant()} display"
+                "" => "an unknown display",
+                _ => $"the {Words(action.Monitor!).ToLowerInvariant()} display"
             };
         }
         return $"{placement} on {destination}";

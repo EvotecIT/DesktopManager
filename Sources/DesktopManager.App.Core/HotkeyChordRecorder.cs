@@ -17,9 +17,7 @@ public sealed class HotkeyChordRecorder {
     /// <param name="heldKeys">Keys that were already down when recording started.</param>
     public HotkeyChordRecorder(params DesktopVirtualKey[] heldKeys) {
         _heldBefore = new HashSet<DesktopVirtualKey>(heldKeys);
-        foreach (DesktopVirtualKey key in heldKeys) {
-            _modifiers |= GetModifier(key);
-        }
+        _modifiers = HeldModifiers();
     }
 
     /// <summary>Gets the recorded gesture, or null while recording.</summary>
@@ -75,11 +73,14 @@ public sealed class HotkeyChordRecorder {
     /// <param name="key">Virtual key.</param>
     /// <returns><c>true</c> when the key must not reach other apps. A key pressed before recording is still released normally.</returns>
     public bool KeyUp(DesktopVirtualKey key) {
-        if (Gesture == null && !Cancelled) {
-            _modifiers &= ~GetModifier(key);
-        }
-        return !_heldBefore.Remove(key) && _held.Remove(key);
+        bool swallow = !_heldBefore.Remove(key) && _held.Remove(key);
+        _modifiers = HeldModifiers();
+        return swallow;
     }
+
+    // Ctrl stays active while either Ctrl key is down.
+    private DesktopHotkeyModifiers HeldModifiers() => _held.Concat(_heldBefore)
+        .Aggregate(DesktopHotkeyModifiers.None, (modifiers, key) => modifiers | GetModifier(key));
 
     private static DesktopHotkeyModifiers GetModifier(DesktopVirtualKey key) => key switch {
         DesktopVirtualKey.VK_CONTROL or DesktopVirtualKey.VK_LCONTROL or DesktopVirtualKey.VK_RCONTROL => DesktopHotkeyModifiers.Control,

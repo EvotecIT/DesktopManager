@@ -11,8 +11,8 @@ public sealed partial class MainWindow {
     private volatile IReadOnlyList<WindowLayoutProfileDefinition> _openRules = [];
     private volatile bool _launchingApp;
 
-    internal IReadOnlyList<WindowRuleOption> RuleOptions => (_profile.Layouts ?? []).Where(layout => layout.Rules != null)
-        .SelectMany(layout => layout.Rules.Select(rule => new WindowRuleOption(layout, rule, _displays, _profile, _layoutRuleExecutor.LastRun(layout.Id, rule.Id))))
+    internal IReadOnlyList<WindowRuleOption> RuleOptions => (_profile.Layouts ?? []).Where(layout => layout?.Rules != null)
+        .SelectMany(layout => layout.Rules.Where(rule => rule != null).Select(rule => new WindowRuleOption(layout, rule, _displays, _profile, _layoutRuleExecutor.LastRun(layout.Id, rule.Id))))
         .ToArray();
 
     internal IReadOnlyList<WindowRuleObservation> OpenWindows() {
@@ -94,8 +94,10 @@ public sealed partial class MainWindow {
         }
     }
 
-    private void PlaceNewWindow(WindowRuleEvaluation evaluation, WindowRuleObservation window) {
-        string message = _layoutRuleExecutor.Place(evaluation, window, out bool applied);
+    private void PlaceNewWindow(WindowRuleEvaluation evaluation, WindowRuleObservation window, Func<bool> isCurrent) {
+        if (_layoutRuleExecutor.Place(evaluation, window, isCurrent, out bool applied) is not { } message) {
+            return;
+        }
         DispatcherQueue.TryEnqueue(() => {
             if (!_exitRequested) {
                 AddLog(message, !applied);

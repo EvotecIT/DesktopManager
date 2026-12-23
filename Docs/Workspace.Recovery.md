@@ -417,7 +417,8 @@ The **Start when I sign in to Windows** switch preserves this directory in its W
 
 The portable zip contains a `DesktopManager.portable` file. While that file sits next to
 the app, settings, snapshots and logs stay in a `Data` folder beside it. Delete the file to use
-the per-user folders instead. `--workspace-directory` still takes precedence for the workspace.
+the per-user folders instead. `--workspace-directory` still takes precedence for the workspace;
+PC profiles and saved appearances stay in `Data`.
 
 ## CLI and MCP
 

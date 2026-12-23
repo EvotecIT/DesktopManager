@@ -15,6 +15,8 @@ public sealed partial class App : Application {
     // Explicit alternate workspace keeps recovery snapshots and the hotkey profile together.
     internal static WorkspaceCatalog Catalog { get; set; } = WorkspaceCatalog.Empty;
     internal static string? WorkspaceDirectory { get; private set; }
+    /// <summary>The folder a person chose. Sign-in repeats only this one, because a portable copy finds its own folder.</summary>
+    internal static string? ExplicitWorkspace { get; private set; }
     internal static bool IsPortable { get; private set; }
     internal static string? PortableError { get; private set; }
 
@@ -37,22 +39,23 @@ public sealed partial class App : Application {
         for (int index = 1; index < processArguments.Length; index++) {
             if (processArguments[index] == "--workspace-directory") {
                 if (index + 1 >= processArguments.Length) { throw new ArgumentException("--workspace-directory requires a path."); }
-                WorkspaceDirectory = Path.GetFullPath(processArguments[++index]);
+                ExplicitWorkspace = Path.GetFullPath(processArguments[++index]);
             }
         }
-        // The sign-in command names the Data folder, so an explicit path can still be this portable copy.
-        if (WorkspaceDirectory == null || Core.PortableData.IsDataDirectory(AppContext.BaseDirectory, WorkspaceDirectory)) {
-            try {
-                WorkspaceDirectory = Core.PortableData.Find(AppContext.BaseDirectory) ?? WorkspaceDirectory;
-                IsPortable = Core.PortableData.IsDataDirectory(AppContext.BaseDirectory, WorkspaceDirectory);
-                if (IsPortable) {
-                    DesktopStateStore.RootDirectory = Path.Combine(WorkspaceDirectory!, "State");
+        try {
+            if (Core.PortableData.Find(AppContext.BaseDirectory) is { } data) {
+                IsPortable = true;
+                WorkspaceDirectory = data;
+                // PC profiles and saved appearances stay with a portable copy, even when it opens another workspace.
+                DesktopStateStore.RootDirectory = Path.Combine(data, "State");
+                if (string.Equals(Path.TrimEndingDirectorySeparator(ExplicitWorkspace ?? ""), data, StringComparison.OrdinalIgnoreCase)) {
+                    ExplicitWorkspace = null;
                 }
-            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-                WorkspaceDirectory = null;
-                PortableError = $"This portable copy cannot save next to the app, so it uses your Windows account settings. Move it to a folder you can write to. {ex.Message}";
             }
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            PortableError = $"This portable copy cannot save next to the app, so it uses your Windows account settings. Move it to a folder you can write to. {ex.Message}";
         }
+        WorkspaceDirectory = ExplicitWorkspace ?? WorkspaceDirectory;
         bool startMinimized = ShouldStartMinimized(args.Arguments, processArguments);
         _window = new MainWindow();
         _window.Activate();

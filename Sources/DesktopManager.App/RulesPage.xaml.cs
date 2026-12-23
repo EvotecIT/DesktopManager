@@ -51,8 +51,8 @@ public sealed partial class RulesPage : UserControl {
     }
 
     private static (WindowLayoutProfileDefinition Layout, WindowRuleDefinition Rule)? Find(HotkeyProfile profile, (string Layout, string Rule)? id) {
-        var layout = profile.Layouts?.FirstOrDefault(item => item.Id == id?.Layout);
-        var rule = layout?.Rules?.FirstOrDefault(item => item.Id == id?.Rule);
+        var layout = profile.Layouts?.FirstOrDefault(item => item?.Id == id?.Layout);
+        var rule = layout?.Rules?.FirstOrDefault(item => item?.Id == id?.Rule);
         return rule == null ? null : (layout!, rule);
     }
 
@@ -64,7 +64,7 @@ public sealed partial class RulesPage : UserControl {
         if (editable) {
             _loading = true;
             try {
-                NameBox.Text = rule!.Name;
+                NameBox.Text = rule!.Name ?? "";
                 ProcessBox.Text = Field(rule.Match.ProcessNamePattern);
                 TitleBox.Text = TitleField(rule.Match.TitlePattern);
                 string path = Field(rule.Match.ProcessPathPattern);
@@ -108,7 +108,7 @@ public sealed partial class RulesPage : UserControl {
 
     private void TextEdited(object sender, TextChangedEventArgs args) {
         // WinUI raises this after loading finished, so compare with the saved rule.
-        if (Find(_host.Profile, _selected)?.Rule is { Match: { } match } rule && (NameBox.Text != rule.Name ||
+        if (Find(_host.Profile, _selected)?.Rule is { Match: { } match } rule && (NameBox.Text != (rule.Name ?? "") ||
             ProcessBox.Text != Field(match.ProcessNamePattern) || TitleBox.Text != TitleField(match.TitlePattern))) {
             SetDirty(true);
         }
@@ -167,8 +167,8 @@ public sealed partial class RulesPage : UserControl {
             return;
         }
         var layouts = _host.Profile.Layouts;
-        var layout = layouts?.FirstOrDefault(item => item.Id == _selected?.Layout) ??
-            layouts?.FirstOrDefault(item => item.Enabled && item.Rules != null);
+        var layout = layouts?.FirstOrDefault(item => item?.Id == _selected?.Layout) ??
+            layouts?.FirstOrDefault(item => item is { Enabled: true } && item.Rules != null);
         string layoutId = layout?.Id ?? "default";
         var rule = HotkeyProfileEditor.CreateWindowRule(layout?.Rules);
         _selected = (layoutId, rule.Id);
@@ -230,7 +230,6 @@ public sealed partial class RulesPage : UserControl {
         }
         // Choosing the first condition finishes a new rule, so it starts working without a second step.
         bool enable = current.Enabled || !HotkeyProfileEditor.HasCondition(current.Match);
-        _dirty = false;
         bool saved = _host.TryEditProfile(profile => {
             var rule = Find(profile, id)!.Value.Rule;
             rule.Name = name;
@@ -239,8 +238,10 @@ public sealed partial class RulesPage : UserControl {
             rule.RunWhenOpened = OpenedBox.IsChecked == true;
             Picker.Write(rule.Action);
         }, $"Saved “{name}”.");
-        if (!saved) {
-            SetDirty(true);
+        // A failed save keeps the edits on screen.
+        if (saved) {
+            SetDirty(false);
+            Refresh();
         }
         return saved;
     }
@@ -264,7 +265,6 @@ public sealed partial class RulesPage : UserControl {
         if (Find(_host.Profile, id)?.Rule is not { } rule || !await _host.Confirm("Delete this rule?", rule.Name, "Delete") || _selected != id) {
             return;
         }
-        _dirty = false;
         _host.TryEditProfile(profile => {
             var found = Find(profile, id)!.Value;
             found.Layout.Rules.Remove(found.Rule);

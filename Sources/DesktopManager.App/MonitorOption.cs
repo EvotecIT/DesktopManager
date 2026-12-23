@@ -32,7 +32,7 @@ internal sealed record MonitorOption(string Label, string Target, int? Index = n
                 : options.FirstOrDefault(option => option.Index == action.MonitorIndex);
         if (found == null) {
             // Keep the saved choice selectable, so saving another field does not silently redirect the window.
-            found = new(named ? ActionText.Words(action.Monitor) : "Saved display (not connected)", action.Monitor, action.MonitorIndex, action.MonitorStableKey);
+            found = new(named ? ActionText.Words(action.Monitor ?? "Unknown display") : "Saved display (not connected)", action.Monitor ?? "", action.MonitorIndex, action.MonitorStableKey);
             options.Add(found);
         }
         return found;

@@ -13,6 +13,8 @@ public class WindowOpenRuleRunnerTests {
     private readonly ConcurrentQueue<string> _placed = new();
     private volatile bool _suspended;
     private volatile bool _displaysChanging;
+    private readonly TaskCompletionSource _waited = new();
+    private Func<bool>? _isCurrent;
 
     [TestMethod]
     public async Task NewWindow_IsPlacedOnceEvenWhenShownAgain() {
@@ -64,13 +66,36 @@ public class WindowOpenRuleRunnerTests {
         using var runner = Create(_ => Window("Inbox"), settle: TimeSpan.FromMilliseconds(50));
         _displaysChanging = true;
         Task placing = runner.WindowShown(Handle);
-        await Task.Delay(150);
+        await _waited.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.IsTrue(_placed.IsEmpty);
 
         _displaysChanging = false;
         await placing;
 
         Assert.AreEqual(1, _placed.Count);
+    }
+
+    [TestMethod]
+    [DataRow("closed")]
+    [DataRow("paused")]
+    [DataRow("restoring")]
+    public async Task QueuedPlacement_IsDroppedWhenItNoLongerApplies(string change) {
+        using var runner = Create(_ => Window("Inbox"));
+        await runner.WindowShown(Handle);
+        Assert.IsTrue(_isCurrent!());
+
+        switch (change) {
+            case "closed":
+                // The handle now belongs to another window.
+                runner.WindowDestroyed(Handle);
+                Func<bool> first = _isCurrent;
+                await runner.WindowShown(Handle);
+                Assert.IsFalse(first());
+                return;
+            case "paused": runner.Dispose(); break;
+            default: _suspended = true; break;
+        }
+        Assert.IsFalse(_isCurrent());
     }
 
     [TestMethod]
@@ -95,6 +120,13 @@ public class WindowOpenRuleRunnerTests {
         Assert.IsTrue(_placed.IsEmpty);
     }
 
+    private bool WaitForDisplays() {
+        if (_displaysChanging) {
+            _waited.TrySetResult();
+        }
+        return _displaysChanging;
+    }
+
     private static WindowRuleObservation Window(string title) => new() { Handle = Handle, Title = title, ProcessName = "mail" };
 
     private WindowOpenRuleRunner Create(Func<IntPtr, WindowRuleObservation?> observe, IntPtr existing = default,
@@ -105,7 +137,7 @@ public class WindowOpenRuleRunnerTests {
         } } };
         return new WindowOpenRuleRunner(new[] { existing }, observe,
             window => WindowRuleEvaluator.Evaluate(layouts, window, openedOnly: true),
-            (evaluation, _) => _placed.Enqueue(evaluation.Rule!.Id), () => _suspended, () => _displaysChanging,
+            (evaluation, _, isCurrent) => { _isCurrent = isCurrent; _placed.Enqueue(evaluation.Rule!.Id); }, () => _suspended, WaitForDisplays,
             settle ?? TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(1));
     }
 }

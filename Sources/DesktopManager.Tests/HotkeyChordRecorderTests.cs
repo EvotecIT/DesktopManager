@@ -37,6 +37,17 @@ public class HotkeyChordRecorderTests {
     }
 
     [TestMethod]
+    public void Modifier_StaysActiveWhileEitherSideIsHeld() {
+        var recorder = new HotkeyChordRecorder(VirtualKey.VK_LCONTROL);
+
+        recorder.KeyDown(VirtualKey.VK_RCONTROL);
+        recorder.KeyUp(VirtualKey.VK_LCONTROL);
+        recorder.KeyDown(VirtualKey.VK_K);
+
+        Assert.AreEqual("Ctrl+K", recorder.Gesture);
+    }
+
+    [TestMethod]
     public void KeyWithoutModifier_KeepsRecording() {
         var recorder = new HotkeyChordRecorder();
 
