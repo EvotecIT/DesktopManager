@@ -1,0 +1,100 @@
+using System.Runtime.InteropServices;
+
+namespace DesktopManager.Cli;
+
+/// <summary>Returns the foreground to the user's window when the app being used takes it.</summary>
+internal sealed class FocusKeeper : IDisposable {
+    private const uint Previous = 3; // GW_HWNDPREV
+    private const int Tail = 250; // Browsers can come forward shortly after the call has returned.
+
+    private readonly IntPtr _target;
+    private readonly IntPtr _user;
+    private readonly IntPtr _above;
+    private readonly Thread? _watch;
+    private volatile bool _finished;
+
+    internal int HandedBack { get; private set; }
+    internal long LongestMilliseconds { get; private set; }
+
+    internal FocusKeeper(IntPtr target) {
+        _target = target;
+        _user = MonitorNativeMethods.GetForegroundWindow();
+        if (_user == IntPtr.Zero || _user == target) {
+            return;
+        }
+        _above = MonitorNativeMethods.GetWindow(target, Previous);
+        _watch = new Thread(Watch) { IsBackground = true, Name = "DesktopManager focus" };
+        _watch.Start();
+    }
+
+    // The user may choose this window themselves with a click on it or the taskbar, Alt+Tab or the Windows key.
+    private bool UserIsSwitching() {
+        foreach (int key in new[] { 0x12, 0x5B, 0x5C }) {
+            if (Down(key)) {
+                return true;
+            }
+        }
+        if (!Down(0x01) || !MonitorNativeMethods.GetCursorPos(out var point)) {
+            return false;
+        }
+        IntPtr under = MonitorNativeMethods.GetAncestor(WindowFromPoint(point), MonitorNativeMethods.GA_ROOT);
+        return under == _target || under == FindWindow("Shell_TrayWnd", null);
+    }
+
+    private static bool Down(int key) => (MonitorNativeMethods.GetAsyncKeyState(key) & 0x8000) != 0;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(MonitorNativeMethods.POINT point);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? className, string? title);
+
+    private void Watch() {
+        var tail = new System.Diagnostics.Stopwatch();
+        while (!_finished || tail.ElapsedMilliseconds < Tail) {
+            if (_finished && !tail.IsRunning) {
+                tail.Start();
+            }
+            if (UserIsSwitching()) {
+                return;
+            }
+            if (MonitorNativeMethods.GetForegroundWindow() == _target) {
+                GiveBack();
+            }
+            Thread.Sleep(5);
+        }
+    }
+
+    private void GiveBack() {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < 1000 && MonitorNativeMethods.IsWindowVisible(_user)) {
+            uint own = MonitorNativeMethods.GetCurrentThreadId();
+            uint owner = MonitorNativeMethods.GetWindowThreadProcessId(_target, out _);
+            // Windows lets only the foreground thread pass focus on. Setting the window, and not a control in it,
+            // keeps the caret where the user left it.
+            bool attached = MonitorNativeMethods.AttachThreadInput(own, owner, true);
+            try {
+                MonitorNativeMethods.SetForegroundWindow(_user);
+            } finally {
+                if (attached) {
+                    MonitorNativeMethods.AttachThreadInput(own, owner, false);
+                }
+            }
+            if (MonitorNativeMethods.GetForegroundWindow() != _target) {
+                if (_above != IntPtr.Zero && MonitorNativeMethods.IsWindowVisible(_above)) {
+                    MonitorNativeMethods.SetWindowPos(_target, _above, 0, 0, 0, 0, MonitorNativeMethods.SWP_NOSIZE |
+                        MonitorNativeMethods.SWP_NOACTIVATE | 0x0002);
+                }
+                HandedBack++;
+                LongestMilliseconds = Math.Max(LongestMilliseconds, clock.ElapsedMilliseconds);
+                return;
+            }
+            Thread.Sleep(5);
+        }
+    }
+
+    public void Dispose() {
+        _finished = true;
+        _watch?.Join();
+    }
+}

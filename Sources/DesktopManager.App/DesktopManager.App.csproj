@@ -32,6 +32,10 @@
     <Compile Include="..\DesktopManager.Cli\InspectorPlan.cs" Link="Automation\InspectorPlan.cs" />
     <Compile Include="..\DesktopManager.Cli\InspectorAssistant.cs" Link="Automation\InspectorAssistant.cs" />
     <Compile Include="..\DesktopManager.Cli\ActionSnippet.cs" Link="Automation\ActionSnippet.cs" />
+    <Compile Include="..\DesktopManager.Cli\BackgroundTask.cs" Link="Automation\BackgroundTask.cs" />
+    <Compile Include="..\DesktopManager.Cli\BackgroundTaskWindow.cs" Link="Automation\BackgroundTaskWindow.cs" />
+    <Compile Include="..\DesktopManager.Cli\BrowserPage.cs" Link="Automation\BrowserPage.cs" />
+    <Compile Include="..\DesktopManager.Cli\FocusKeeper.cs" Link="Automation\FocusKeeper.cs" />
     <Compile Include="..\DesktopManager.Cli\AutomationInventory.cs" Link="Automation\AutomationInventory.cs" />
     <ProjectReference Include="..\DesktopManager\DesktopManager.csproj" />
     <ProjectReference Include="..\DesktopManager.App.Core\DesktopManager.App.Core.csproj" />

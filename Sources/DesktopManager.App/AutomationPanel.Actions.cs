@@ -199,7 +199,7 @@ public sealed partial class AutomationPanel {
                 Report("Showing a preview command.");
                 break;
             case "show history":
-                Pages.SelectedItem = Pages.Items[4];
+                Pages.SelectedItem = Pages.Items[5];
                 Report("Showing local session history.");
                 break;
         }

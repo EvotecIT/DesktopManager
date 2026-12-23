@@ -48,7 +48,7 @@
                 <Button Grid.Row="5" Content="Highlight selection" Click="Highlight" HorizontalAlignment="Stretch"/>
             </Grid>
             <Grid Grid.Column="1" Padding="16" Background="{ThemeResource PanelBrush}" CornerRadius="7" RowSpacing="8" BorderBrush="{ThemeResource LineBrush}" BorderThickness="1">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <TextBlock x:Name="Target" Text="Choose a control" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                 <TextBlock Grid.Row="1" x:Name="Details" Text="Select a window or try the interactive demo." Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                 <SelectorBar x:Name="Pages" Grid.Row="2" SelectionChanged="SelectPane">
@@ -56,6 +56,7 @@
                     <SelectorBarItem Text="Code"/>
                     <SelectorBarItem Text="Workflow"/>
                     <SelectorBarItem Text="Assistant"/>
+                    <SelectorBarItem Text="Task"/>
                     <SelectorBarItem Text="History"/>
                 </SelectorBar>
                 <ScrollViewer x:Name="PaneContent" Grid.Row="3" VerticalScrollBarVisibility="Visible">
@@ -105,9 +106,24 @@
                             <TextBox x:Name="Prompt" Header="Instruction" TextWrapping="Wrap" MaxLength="512"/>
                             <Button Content="Ask ChatGPT via IntelligenceX" Click="Ask"/>
                         </StackPanel>
+                        <StackPanel x:Name="TaskPane" Visibility="Collapsed" Spacing="10">
+                            <TextBlock TextWrapping="Wrap" Text="Describe what to do in the target window. DesktopManager looks at it, does one step, checks the result and continues. You can keep working in other windows."/>
+                            <TextBox x:Name="Goal" Header="Goal" PlaceholderText="Fill in Contoso as the project name and save it" TextWrapping="Wrap" MaxLength="500"/>
+                            <CheckBox x:Name="AskEveryStep" Content="Ask me before every step" IsChecked="True"/>
+                            <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="When this is off, buttons, links and menus still ask first."/>
+                            <Button x:Name="StartTask" Content="Start task" Click="BeginTask" Style="{StaticResource AccentButtonStyle}"/>
+                            <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Each step sends your goal and the text in the target window to ChatGPT through IntelligenceX. Password fields are left out. Choose a window without private information."/>
+                            <StackPanel x:Name="TaskLog" Spacing="4" AutomationProperties.Name="Task steps"/>
+                        </StackPanel>
                         <ListView x:Name="History" Visibility="Collapsed" SelectionMode="None"/>
                     </StackPanel>
                 </ScrollViewer>
+                <Grid x:Name="Approval" Grid.Row="5" Visibility="Collapsed" Padding="12" ColumnSpacing="10" CornerRadius="6" Background="{ThemeResource SuccessPanelBrush}">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ApprovalText" TextWrapping="Wrap" MaxLines="6" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <Button x:Name="ApproveStep" Grid.Column="1" Content="Do it" Click="Approve"/>
+                    <Button x:Name="DeclineStep" Grid.Column="2" Content="Stop task" Click="Decline"/>
+                </Grid>
                 <Grid Grid.Row="4" ColumnSpacing="10">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <StackPanel x:Name="ActionBar" Orientation="Horizontal" Spacing="8">

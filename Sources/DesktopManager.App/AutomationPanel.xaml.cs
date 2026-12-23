@@ -117,7 +117,7 @@ public sealed partial class AutomationPanel : UserControl {
             return;
         }
         UpdateActionBar();
-        FrameworkElement[] panes = [ActionPane, CodePane, WorkflowPane, AssistantPane, History];
+        FrameworkElement[] panes = [ActionPane, CodePane, WorkflowPane, AssistantPane, TaskPane, History];
         for (int i = 0; i < panes.Length; i++) {
             panes[i].Visibility = i == Pane ? Visibility.Visible : Visibility.Collapsed;
         }

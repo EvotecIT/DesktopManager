@@ -1,0 +1,157 @@
+namespace DesktopManager.Cli;
+
+/// <summary>Reads and uses one window through UI Automation and window messages, without the mouse or keyboard.</summary>
+internal sealed class BackgroundTaskWindow : ITaskWindow {
+    private const int ControlLimit = 200;
+    // Browsers take the foreground when a field is filled. Fill it in a pause, so typed keys do not go astray.
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(800);
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(10);
+    private static readonly string[] Decoration = ["TitleBar", "ScrollBar", "Thumb", "Separator", "Image"];
+
+    // Anything with its own native window accepts messages, a label included. Go by what the control is.
+    private static readonly string[] Fields = ["Edit", "Document", "ComboBox", "Spinner"];
+    private static readonly string[] Static = ["Text", "Pane", "Window", "Group", "Edit", "Document", "StatusBar", "ToolBar"];
+
+    private readonly DesktopAutomationService _service = new();
+    private readonly IntPtr _handle;
+    private readonly uint _process;
+    private readonly Action<string>? _log;
+    private bool _asked;
+    private Dictionary<string, WindowControlInfo> _controls = new(StringComparer.Ordinal);
+
+    internal BackgroundTaskWindow(IntPtr handle, uint process, Action<string>? log = null) {
+        _handle = handle;
+        _process = process;
+        _log = log;
+    }
+
+    private WindowInfo? Target() {
+        var window = _service.GetWindow(_handle, includeHidden: false, includeCloaked: true);
+        return window?.ProcessId == _process && MonitorNativeMethods.IsWindowEnabled(_handle) ? window : null;
+    }
+
+    private IReadOnlyList<WindowControlTargetInfo> Controls() =>
+        _service.GetControls(new WindowQueryOptions { Handle = _handle, IncludeCloaked = true, IncludeEmptyTitles = true },
+            new WindowControlQueryOptions { UseUiAutomation = true }, allWindows: false, allControls: true);
+
+    private static bool IsPage(WindowControlTargetInfo target) => target.Control.ControlType == "Document";
+
+    public TaskView? Read(CancellationToken token) {
+        token.ThrowIfCancellationRequested();
+        if (Target() == null) {
+            return null;
+        }
+        var found = Controls();
+        if (!_asked) {
+            _asked = true;
+            if (!found.Any(IsPage) && BrowserPage.Ask(_handle)) {
+                // The page follows about a second later.
+                for (int i = 0; i < 12 && !found.Any(IsPage); i++) {
+                    token.WaitHandle.WaitOne(250);
+                    token.ThrowIfCancellationRequested();
+                    found = Controls();
+                }
+            }
+        }
+        var known = new Dictionary<string, WindowControlInfo>(StringComparer.Ordinal);
+        var controls = new List<TaskControl>();
+        var offscreen = new HashSet<TaskControl>();
+        foreach (var info in found.Select(target => target.Control)) {
+            if (info.IsPassword == true || info.Handle == _handle ||
+                Decoration.Contains(info.ControlType, StringComparer.Ordinal)) {
+                continue;
+            }
+            string key = info.Handle != IntPtr.Zero ? $"h{info.Handle.ToInt64():X}" : info.RuntimeId;
+            bool type = info.SupportsBackgroundText && info.IsPassword == false && Fields.Contains(info.ControlType, StringComparer.Ordinal) &&
+                !(info.ControlType == "Document" && info.FrameworkId == "Chrome");
+            bool click = info.SupportsBackgroundClick && !Static.Contains(info.ControlType, StringComparer.Ordinal);
+            string name = TaskControl.Clean(info.Text);
+            string value = info.IsPassword == false ? TaskControl.Clean(info.Value) : "";
+            bool repeats = !click && !type && controls.Count > 0 && controls[^1].Name == name;
+            if (string.IsNullOrEmpty(key) || known.ContainsKey(key) || repeats ||
+                (name.Length == 0 && value.Length == 0 && !type && !click)) {
+                continue;
+            }
+            known.Add(key, info);
+            var control = new TaskControl(key, info.ControlType, name, value, info.IsEnabled != false, click, type);
+            controls.Add(control);
+            if (info.IsOffscreen == true) {
+                offscreen.Add(control);
+            }
+        }
+        // Browsers call everything in a covered or minimized window off screen, so leave such controls out only to save room.
+        bool partial = controls.Count > ControlLimit;
+        if (partial) {
+            controls = controls.Where(control => !offscreen.Contains(control))
+                .Concat(controls.Where(offscreen.Contains)).Take(ControlLimit).ToList();
+        }
+        _controls = known;
+        return Target() == null ? null : new TaskView(controls, partial);
+    }
+
+    public string? Obstacle() => BrowserPage.IsBrowser(_handle) && !BrowserPage.IsShowing(_handle)
+        ? "Leave part of this window visible. Browsers and apps built on them stop updating when they are fully covered or minimized."
+        : null;
+
+    public TaskActOutcome Act(TaskStep step, TaskControl control, CancellationToken token) {
+        if (!_controls.TryGetValue(control.Key, out var info)) {
+            return TaskActOutcome.Refused;
+        }
+        if (info.Handle == IntPtr.Zero) {
+            WaitForPause(token);
+        }
+        using var lease = DesktopInteractionLease.TryAcquire(_handle, DesktopInteractionMode.Background);
+        var window = Target();
+        if (lease == null || window == null) {
+            return TaskActOutcome.Refused;
+        }
+        token.ThrowIfCancellationRequested();
+        using var focus = new FocusKeeper(_handle);
+        try {
+            return step.Kind == TaskStepKind.Type ? Type(info, step.Text) : Click(window, info, lease);
+        } catch (Exception ex) when (ex is NativeOperationOutcomeUnknownException or UiAutomationMutationOutcomeUnknownException) {
+            // A click that opens a dialog does not return until the dialog closes.
+            return MonitorNativeMethods.IsWindowEnabled(_handle) ? TaskActOutcome.Unknown : TaskActOutcome.Applied;
+        } catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException) {
+            return TaskActOutcome.Refused;
+        } finally {
+            focus.Dispose();
+            if (focus.HandedBack > 0) {
+                _log?.Invoke($"The app came to the front. Your window was back after {focus.LongestMilliseconds} ms.");
+            }
+        }
+    }
+
+    private TaskActOutcome Click(WindowInfo window, WindowControlInfo info, DesktopInteractionLease lease) {
+        if (info.Handle != IntPtr.Zero) {
+            _service.ClickControl(info);
+            return TaskActOutcome.Applied;
+        }
+        var provider = new UiAutomationControlService();
+        if (provider.TryInvoke(window, info, lease: lease)) {
+            return TaskActOutcome.Applied;
+        }
+        return !provider.LastOperationTimedOut ? TaskActOutcome.Refused
+            : MonitorNativeMethods.IsWindowEnabled(_handle) ? TaskActOutcome.Unknown : TaskActOutcome.Applied;
+    }
+
+    private TaskActOutcome Type(WindowControlInfo info, string text) {
+        var result = _service.EditControlText(info, new DesktopTextEditRequest { Text = text },
+            // A native field takes the text as a message. Going through UI Automation would bring its window forward.
+            new DesktopControlObservationOptions { UseUiAutomation = info.Handle == IntPtr.Zero, IncludeNativeFallback = info.Handle != IntPtr.Zero });
+        return result.Success ? TaskActOutcome.Applied : result.FailureCode switch {
+            "mutation-outcome-unknown" => TaskActOutcome.Unknown,
+            "verification-failed" => TaskActOutcome.Differs,
+            _ => TaskActOutcome.Refused
+        };
+    }
+
+    private static void WaitForPause(CancellationToken token) {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.Elapsed < LongestWait && ForegroundInteraction.TryStart(out uint last) &&
+            unchecked((uint)Environment.TickCount - last) < Pause.TotalMilliseconds) {
+            token.WaitHandle.WaitOne(100);
+            token.ThrowIfCancellationRequested();
+        }
+    }
+}
