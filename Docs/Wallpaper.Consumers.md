@@ -171,8 +171,9 @@ the desktop. `SetWallpaper(..., Stream)` and `SetWallpaperFromUrl` therefore kee
 `%APPDATA%\DesktopManager\wallpapers`. Applying the same image again reuses its file.
 
 After each successful call, DesktopManager deletes its own older files from that folder. It keeps the ten
-most recently applied images and every image still assigned to a display or virtual desktop. If an assignment
-cannot be read, nothing is deleted. A saved profile that refers to an older image can outlive it; use a file
+most recently applied images and every image still assigned to a display or virtual desktop. Images from calls
+that failed do not count towards the ten and are removed by a later cleanup once they are an hour old. If an
+assignment cannot be read, or another process keeps the folder locked for five seconds, nothing is deleted. A saved profile that refers to an older image can outlive it; use a file
 you manage yourself, applied by path, when an image has to stay available indefinitely.
 
 ## Platform references

@@ -16,17 +16,23 @@ public partial class MonitorService {
     }
 
     private void SetStoredWallpaper(Stream stream, Action<string> operation) {
-        string path = WallpaperImageStore.Save(stream);
+        WallpaperImageStore.PendingImage image = WallpaperImageStore.Receive(stream);
         WallpaperComApartment.Invoke(() => {
+            // The worker owns the lock, so it stays held when the caller stops waiting for a slow request.
+            using IDisposable? storeLock = WallpaperImageStore.TryLock();
+            string path = WallpaperImageStore.Store(image, isLocked: storeLock != null);
             operation(path);
-            PruneStoredWallpapers();
+            RecordAppliedWallpaper(path, prune: storeLock != null);
             return true;
         });
     }
 
-    private void PruneStoredWallpapers() {
+    private void RecordAppliedWallpaper(string path, bool prune) {
         try {
-            WallpaperImageStore.Prune(GetAssignedWallpapers());
+            WallpaperImageStore.MarkApplied(path);
+            if (prune) {
+                WallpaperImageStore.Prune(GetAssignedWallpapers());
+            }
         } catch (Exception ex) {
             // An assignment that cannot be read might still use an older image, so keep them all.
             DesktopManagerDiagnostics.Report($"Stored wallpaper cleanup skipped: {ex.Message}");
@@ -34,7 +40,11 @@ public partial class MonitorService {
     }
 
     private List<string> GetAssignedWallpapers() {
-        var paths = new List<string> { GetSystemWallpaper() };
+        if (!TryGetSystemWallpaper(out string systemWallpaper)) {
+            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+        }
+
+        var paths = new List<string> { systemWallpaper };
         uint count = _desktopManager.GetMonitorDevicePathCount();
         for (uint index = 0; index < count; index++) {
             string monitorId = _desktopManager.GetMonitorDevicePathAt(index);

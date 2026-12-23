@@ -11,6 +11,13 @@ internal sealed class RecordingMonitorService : MonitorService {
 
     public List<string> SystemWallpaperPaths { get; } = new();
 
+    public bool SystemWallpaperReadable { get; set; } = true;
+
+    internal override bool TryGetSystemWallpaper(out string path) {
+        path = string.Empty;
+        return SystemWallpaperReadable;
+    }
+
     internal override void SetSystemWallpaper(string path) {
         SystemWallpaperPaths.Add(path);
     }
