@@ -11,13 +11,13 @@ namespace DesktopManager.Tests;
 /// </summary>
 public class MonitorServiceCleanupTests {
     private class ThrowingWallpaperDesktopManager : IDesktopManager {
-        /// <summary>Temporary path used during testing.</summary>
-        public string? TempPath;
+        /// <summary>Image path the rejected call received.</summary>
+        public string? AttemptedPath;
         /// <summary>
         /// Test for SetWallpaper.
         /// </summary>
         public void SetWallpaper(string monitorId, string wallpaper) {
-            TempPath = wallpaper;
+            AttemptedPath = wallpaper;
             throw new COMException();
         }
         /// <summary>
@@ -120,88 +120,40 @@ public class MonitorServiceCleanupTests {
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     /// <summary>
-    /// Test for SetWallpaper_FromStream_DeletesTempFileOnFailure.
+    /// The session-wide fallback stores the same path, so its image must outlive the call too.
     /// </summary>
-    public void SetWallpaper_FromStream_DeletesTempFileOnFailure() {
+    public void SetWallpaper_FromStream_NativeFailure_KeepsImageForSystemFallback(bool allMonitors) {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
             Assert.Inconclusive("Test requires Windows");
         }
+        using var state = new TemporaryStateRoot();
         var fake = new ThrowingWallpaperDesktopManager();
-        var service = new MonitorService(fake);
+        var service = new RecordingMonitorService(fake);
         using var ms = new MemoryStream(new byte[] { 1, 2, 3 });
-        service.SetWallpaper("mon", ms);
-        Assert.IsNotNull(fake.TempPath);
-        Assert.IsFalse(File.Exists(fake.TempPath!));
+        if (allMonitors) {
+            service.SetWallpaper(ms);
+        } else {
+            service.SetWallpaper("mon", ms);
+        }
+        CollectionAssert.AreEqual(new[] { fake.AttemptedPath }, service.SystemWallpaperPaths);
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, File.ReadAllBytes(fake.AttemptedPath!));
     }
 
     [TestMethod]
     /// <summary>
-    /// Test for SetWallpaper_AllMonitors_FromStream_DeletesTempFileOnFailure.
+    /// A source that fails while it is read must not leave a partial image behind.
     /// </summary>
-    public void SetWallpaper_AllMonitors_FromStream_DeletesTempFileOnFailure() {
+    public void SetWallpaper_FromStream_ReadFailure_LeavesNoFile() {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
             Assert.Inconclusive("Test requires Windows");
         }
-        var fake = new ThrowingWallpaperDesktopManager();
-        var service = new MonitorService(fake);
-        using var ms = new MemoryStream(new byte[] { 1, 2, 3 });
-        service.SetWallpaper(ms);
-        Assert.IsNotNull(fake.TempPath);
-        Assert.IsFalse(File.Exists(fake.TempPath!));
-    }
-
-    [TestMethod]
-    /// <summary>
-    /// Test for SetWallpaper_FromStream_DeletesTempFileOnWriteFailure.
-    /// </summary>
-    public void SetWallpaper_FromStream_DeletesTempFileOnWriteFailure() {
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
-            Assert.Inconclusive("Test requires Windows");
-        }
-        string dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        Directory.CreateDirectory(dir);
-        string? oldTemp = Environment.GetEnvironmentVariable("TEMP");
-        string? oldTmp = Environment.GetEnvironmentVariable("TMP");
-        Environment.SetEnvironmentVariable("TEMP", dir);
-        Environment.SetEnvironmentVariable("TMP", dir);
-        try {
-            var fake = new FakeDesktopManager();
-            var service = new MonitorService(fake);
-            using var stream = new ThrowingStream();
-            Assert.ThrowsExactly<IOException>(() => service.SetWallpaper("mon", stream));
-            Assert.AreEqual(0, Directory.GetFiles(dir).Length);
-        } finally {
-            Environment.SetEnvironmentVariable("TEMP", oldTemp);
-            Environment.SetEnvironmentVariable("TMP", oldTmp);
-            Directory.Delete(dir, true);
-        }
-    }
-
-    [TestMethod]
-    /// <summary>
-    /// Test for SetWallpaper_AllMonitors_FromStream_DeletesTempFileOnWriteFailure.
-    /// </summary>
-    public void SetWallpaper_AllMonitors_FromStream_DeletesTempFileOnWriteFailure() {
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
-            Assert.Inconclusive("Test requires Windows");
-        }
-        string dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        Directory.CreateDirectory(dir);
-        string? oldTemp = Environment.GetEnvironmentVariable("TEMP");
-        string? oldTmp = Environment.GetEnvironmentVariable("TMP");
-        Environment.SetEnvironmentVariable("TEMP", dir);
-        Environment.SetEnvironmentVariable("TMP", dir);
-        try {
-            var fake = new FakeDesktopManager();
-            var service = new MonitorService(fake);
-            using var stream = new ThrowingStream();
-            Assert.ThrowsExactly<IOException>(() => service.SetWallpaper(stream));
-            Assert.AreEqual(0, Directory.GetFiles(dir).Length);
-        } finally {
-            Environment.SetEnvironmentVariable("TEMP", oldTemp);
-            Environment.SetEnvironmentVariable("TMP", oldTmp);
-            Directory.Delete(dir, true);
-        }
+        using var state = new TemporaryStateRoot();
+        var service = new RecordingMonitorService(new FakeDesktopManager());
+        using var stream = new ThrowingStream();
+        Assert.ThrowsExactly<IOException>(() => service.SetWallpaper("mon", stream));
+        Assert.IsEmpty(Directory.GetFiles(WallpaperImageStore.DirectoryPath));
     }
 }

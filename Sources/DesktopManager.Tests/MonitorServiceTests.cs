@@ -64,22 +64,6 @@ public class MonitorServiceTests {
         public override int Wait(IntPtr[] handles, bool waitAll, int millisecondsTimeout) => WaitHandle.WaitTimeout;
     }
 
-    private sealed class RecordingMonitorService : MonitorService {
-        public RecordingMonitorService(IDesktopManager desktopManager)
-            : base(desktopManager) {
-        }
-
-        public List<string> SystemWallpaperPaths { get; } = new();
-
-        internal override void SetSystemWallpaper(string path) {
-            SystemWallpaperPaths.Add(path);
-        }
-
-        internal override Task<MemoryStream> DownloadWallpaperAsync(Uri uri, CancellationToken cancellationToken) {
-            return Task.FromResult(new MemoryStream(new byte[] { 1, 2, 3 }));
-        }
-    }
-
     private static string CreateHistoryPath() {
         return Path.Combine(
             Path.GetTempPath(),
@@ -195,9 +179,10 @@ public class MonitorServiceTests {
 
     [TestMethod]
     /// <summary>
-    /// Stream-based wallpaper updates should use the same null-device fallback and clean up their temporary file.
+    /// Stream-based wallpaper updates should use the same null-device fallback and leave Windows a readable file.
     /// </summary>
-    public void SetWallpaper_ByIndexStream_NullDevicePath_FallsBackAndDeletesTempFile() {
+    public void SetWallpaper_ByIndexStream_NullDevicePath_FallsBackAndKeepsImage() {
+        using var state = new TemporaryStateRoot();
         var fake = new FakeDesktopManager { DevicePathCount = 2 };
         fake.DevicePaths[0] = null!;
         fake.DevicePaths[1] = "other-monitor";
@@ -207,7 +192,7 @@ public class MonitorServiceTests {
         service.SetWallpaper(0, stream);
 
         Assert.HasCount(1, service.SystemWallpaperPaths);
-        Assert.IsFalse(File.Exists(service.SystemWallpaperPaths[0]));
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, File.ReadAllBytes(service.SystemWallpaperPaths[0]));
         Assert.AreEqual(0, fake.SetWallpaperCalls.Count);
     }
 
@@ -216,6 +201,7 @@ public class MonitorServiceTests {
     /// URL-based wallpaper updates should download once and use the direct system fallback for a null device ID.
     /// </summary>
     public void SetWallpaperFromUrl_ByIndex_NullDevicePath_UsesSystemFallback() {
+        using var state = new TemporaryStateRoot();
         WithIsolatedWallpaperHistory(_ => {
             var fake = new FakeDesktopManager { DevicePathCount = 2 };
             fake.DevicePaths[0] = null!;
@@ -226,7 +212,7 @@ public class MonitorServiceTests {
             service.SetWallpaperFromUrl(0, url);
 
             Assert.HasCount(1, service.SystemWallpaperPaths);
-            Assert.IsFalse(File.Exists(service.SystemWallpaperPaths[0]));
+            Assert.IsTrue(File.Exists(service.SystemWallpaperPaths[0]));
             Assert.AreEqual(0, fake.SetWallpaperCalls.Count);
             CollectionAssert.AreEqual(new[] { url }, WallpaperHistory.GetHistory());
         });
@@ -253,15 +239,65 @@ public class MonitorServiceTests {
 
     [TestMethod]
     /// <summary>
-    /// Test for SetWallpaper_FromStream_DeletesTempFile.
+    /// Windows reads the applied path again after sign-in and display changes, so the image must still be there.
     /// </summary>
-    public void SetWallpaper_FromStream_DeletesTempFile() {
+    public void SetWallpaper_FromStream_KeepsOneReadableCopyOfTheAppliedImage() {
+        using var state = new TemporaryStateRoot();
         var fake = new FakeDesktopManager();
-        var service = new MonitorService(fake);
-        using var ms = new MemoryStream(new byte[] {1,2,3});
+        var service = new RecordingMonitorService(fake);
+        byte[] image = { 0x89, 0x50, 0x4E, 0x47, 1, 2, 3 };
+        using var ms = new MemoryStream(image);
+
         service.SetWallpaper("mon", ms);
+        service.SetWallpaper("mon", ms);
+
         string path = fake.SetWallpaperCalls[0].path;
-        Assert.IsFalse(File.Exists(path));
+        CollectionAssert.AreEqual(image, File.ReadAllBytes(path));
+        Assert.AreEqual(".png", Path.GetExtension(path));
+        Assert.AreEqual(path, fake.SetWallpaperCalls[1].path);
+        Assert.HasCount(1, Directory.GetFiles(WallpaperImageStore.DirectoryPath));
+    }
+
+    [TestMethod]
+    /// <summary>
+    /// Cleanup must never take away an image that a display still shows, however old it is.
+    /// </summary>
+    public void SetWallpaper_FromStream_PrunesOldImagesButKeepsAssignedOnes() {
+        using var state = new TemporaryStateRoot();
+        var native = new AssignedWallpaperDesktopManager();
+        native.DevicePaths[0] = "mon";
+        var service = new RecordingMonitorService(native);
+        string unrelated = Path.Combine(DesktopStateStore.RootDirectory, "wallpapers", "holiday.jpg");
+        var applied = new List<string>();
+        DateTime start = DateTime.UtcNow.AddDays(-30);
+        for (byte i = 0; i < WallpaperImageStore.RetainedImages + 3; i++) {
+            using var image = new MemoryStream(new[] { i });
+            service.SetWallpaper("mon", image);
+            string path = native.SetWallpaperCalls[i].path;
+            applied.Add(path);
+            File.SetLastWriteTimeUtc(path, start.AddMinutes(i));
+            if (i == 0) {
+                native.Assigned = path;
+                File.WriteAllText(unrelated, "not ours");
+                File.SetLastWriteTimeUtc(unrelated, start.AddDays(-1));
+            }
+        }
+
+        Assert.IsTrue(File.Exists(applied[0]), "The oldest image is still assigned to a display.");
+        Assert.IsFalse(File.Exists(applied[1]), "An old, unassigned image must be removed.");
+        Assert.IsTrue(applied.Skip(3).All(File.Exists), "The most recent images must stay.");
+        Assert.IsTrue(File.Exists(unrelated), "Files the store did not create must stay.");
+
+        native.Assigned = null;
+        using var last = new MemoryStream(new byte[] { 200 });
+        service.SetWallpaper("mon", last);
+        Assert.IsTrue(applied.Skip(3).All(File.Exists), "Unreadable assignments must stop the cleanup.");
+    }
+
+    private sealed class AssignedWallpaperDesktopManager : FakeDesktopManager, IDesktopManager {
+        internal string? Assigned = string.Empty;
+        string IDesktopManager.GetWallpaper(string monitorId) =>
+            Assigned ?? throw new System.Runtime.InteropServices.COMException("The assignment cannot be read.");
     }
 
     [TestMethod]

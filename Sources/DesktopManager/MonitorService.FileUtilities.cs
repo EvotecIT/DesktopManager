@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using Microsoft.Win32;
 
 namespace DesktopManager;
 
@@ -13,42 +15,41 @@ public partial class MonitorService {
         }
     }
 
-    private static void SetTemporaryWallpaper(Stream stream, Action<string> operation) {
-        string temp = WriteStreamToTempFile(stream);
-        // Transfer the input to the request: cancellation retires it before execution,
-        // while an executing request retains it even if its caller's wait throws.
+    private void SetStoredWallpaper(Stream stream, Action<string> operation) {
+        string path = WallpaperImageStore.Save(stream);
         WallpaperComApartment.Invoke(() => {
-            operation(temp);
+            operation(path);
+            PruneStoredWallpapers();
             return true;
-        }, operationCleanup: () => DeleteTempFile(temp));
+        });
     }
 
-    private static string WriteStreamToTempFile(Stream stream) {
-        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        long? originalPosition = null;
-        if (stream.CanSeek) {
-            originalPosition = stream.Position;
-            stream.Position = 0;
-        }
+    private void PruneStoredWallpapers() {
         try {
-            using FileStream fs = File.Create(path);
-            stream.CopyTo(fs);
-            return path;
-        } catch {
-            DeleteTempFile(path);
-            throw;
-        } finally {
-            if (originalPosition.HasValue) {
-                stream.Position = originalPosition.Value;
+            WallpaperImageStore.Prune(GetAssignedWallpapers());
+        } catch (Exception ex) {
+            // An assignment that cannot be read might still use an older image, so keep them all.
+            DesktopManagerDiagnostics.Report($"Stored wallpaper cleanup skipped: {ex.Message}");
+        }
+    }
+
+    private List<string> GetAssignedWallpapers() {
+        var paths = new List<string> { GetSystemWallpaper() };
+        uint count = _desktopManager.GetMonitorDevicePathCount();
+        for (uint index = 0; index < count; index++) {
+            string monitorId = _desktopManager.GetMonitorDevicePathAt(index);
+            if (!string.IsNullOrWhiteSpace(monitorId)) {
+                paths.Add(_desktopManager.GetWallpaper(monitorId));
             }
         }
-    }
 
-    private static void DeleteTempFile(string path) {
-        try {
-            File.Delete(path);
-        } catch (Exception ex) {
-            DesktopManagerDiagnostics.Report($"DeleteTempFile failed: {ex.Message}");
+        using RegistryKey? desktops = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops", false);
+        foreach (string name in desktops?.GetSubKeyNames() ?? Array.Empty<string>()) {
+            using RegistryKey? desktop = desktops!.OpenSubKey(name, false);
+            if (desktop?.GetValue("Wallpaper") is string path) {
+                paths.Add(path);
+            }
         }
+        return paths;
     }
 }
