@@ -8,6 +8,29 @@ For a first run, choose **Interactive Demo**. Select **SampleSave**, preview the
 
 **Code** produces a preview example for the selected control. **Workflow** records verified actions, previews steps and requests confirmation before playback. Save the recording or clear it before exiting. **Assistant** accepts the optional inspection commands described below. **History** shows results from this session.
 
+## Give a window a task
+
+**Task** works toward a goal in one window while you use others. Select the target window, open **Task**, describe the goal, turn on **Allow background actions** and choose **Start task**. DesktopManager reads the window, asks ChatGPT for one step, does it, reads the window again and continues. It can click a control, replace the text of a field, or wait.
+
+Each step sends your goal, the steps so far, and the names and values of up to 200 controls in the target window to ChatGPT through [IntelligenceX](Workspace.Recovery.md#preview-a-suggestion-with-intelligencex). Password fields are left out. Screenshots and other windows are not sent. Choose a window without private information.
+
+By default every step asks first. With **Ask me before every step** off, typing and selecting tabs, list items and tree items continue on their own. Such a click only selects the item and never opens it. Buttons, links, check boxes and menu items always ask, because they can send, buy or delete something. The taskbar button flashes while a question waits. An answer covers the control as it was shown. If the control changes before the step, the step is skipped.
+
+A task stops when:
+
+- you choose **Stop**, decline a step, leave Automation or hide the app
+- the goal is met, or the next step needs something the task cannot do
+- the window closes or opens a dialog that needs an answer
+- a click may or may not have arrived, or the same click is suggested again after it showed no effect, because repeating it could do it twice
+- a browser window is fully covered, minimized or off screen
+- three steps in a row change nothing, or 20 steps are used
+
+Steps use UI Automation and window messages, so the pointer stays where it is. Browsers come to the front for a moment on each step, and other apps can do so when a box is ticked. Before such a step, DesktopManager waits up to 30 seconds for a short pause in your input, and stops the task if there is none. It then does the step and gives the foreground back to your window. Steps sent as window messages leave the foreground alone and do not wait. A key pressed in that moment can reach the other app.
+
+Leave part of a browser window visible. Browsers and apps built on them stop updating their page when they are fully covered, minimized or off screen. Other apps can be covered, and a minimized window can be used if the app still describes its controls.
+
+Text in a page can try to steer the task. ChatGPT is told to ignore such text and has no tools of its own, but review each question before you agree.
+
 ## Open the standalone CLI workspace
 
 Run these commands from a Windows session with the DesktopManager CLI available.

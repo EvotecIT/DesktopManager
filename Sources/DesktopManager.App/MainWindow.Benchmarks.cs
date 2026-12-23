@@ -17,7 +17,7 @@ public sealed partial class MainWindow {
         return true;
     }
 
-    private static string AssistantError(Exception error) => error switch {
+    internal static string AssistantError(Exception error) => error switch {
         AssistantLoginException => "Sign in to ChatGPT again through IntelligenceX, then retry.",
         OperationCanceledException => "IntelligenceX timed out. Try again.",
         InvalidDataException => "IntelligenceX returned an unsupported reply. Try a single action.",

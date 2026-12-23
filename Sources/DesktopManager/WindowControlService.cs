@@ -234,7 +234,7 @@ public static partial class WindowControlService {
     public static void SetText(WindowControlInfo control, string text) =>
         SetTextCore(control, text, allowReplacementFallback: true);
 
-    private static bool SetTextCore(WindowControlInfo control, string text, bool allowReplacementFallback) {
+    private static bool SetTextCore(WindowControlInfo control, string text, bool allowReplacementFallback, Action? beforeMessage = null) {
         if (control == null) {
             throw new ArgumentNullException(nameof(control));
         }
@@ -267,7 +267,7 @@ public static partial class WindowControlService {
         }
 
         EnsureNativeTextMutationAllowed(control.Handle);
-        ReplaceAllText(control.Handle, text);
+        ReplaceSelectedText(control.Handle, text, appendToEnd: false, beforeMessage);
         if (!ControlTextMatches(control.Handle, text)) {
             throw new NativeTextMutationOutcomeUnknownException(
                 "The native control accepted text mutation messages but the verified value differs from the requested value; the mutation outcome is unknown.");
@@ -305,7 +305,7 @@ public static partial class WindowControlService {
             }
             writeGuard.CheckForeground();
         }
-        bool accepted = SetTextCore(control, text, allowReplacementFallback);
+        bool accepted = SetTextCore(control, text, allowReplacementFallback, writeGuard?.CheckForeground);
         failureCode = accepted ? string.Empty : "native-edit-rejected";
         return accepted;
     }
@@ -522,10 +522,6 @@ public static partial class WindowControlService {
 
         ReplaceSelectedText(handle, printableBuffer.ToString(), appendToEnd: true, beforeMessage);
         printableBuffer.Clear();
-    }
-
-    private static void ReplaceAllText(IntPtr handle, string text) {
-        ReplaceSelectedText(handle, text, appendToEnd: false);
     }
 
     private static void ReplaceSelectedText(IntPtr handle, string text, bool appendToEnd, Action? beforeMessage = null) {

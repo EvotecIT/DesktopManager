@@ -163,6 +163,34 @@ internal sealed partial class UiAutomationControlService {
         }, window.Handle, isMutation: true);
     }
 
+    /// <summary>Invokes a control only while its name and state are still as given.</summary>
+    internal bool TryInvokeUnchanged(WindowInfo window, WindowControlInfo control, Action beforeDispatch, DesktopInteractionLease lease) {
+        return RunInSta(service => {
+            using var providerLease = lease.Retain();
+            return service.TryInvokeCore(window, control, beforeDispatch, element => service.IsUnchanged(element, control));
+        }, window.Handle, isMutation: true);
+    }
+
+    // Finding the control takes a moment. Native captions can mark the access key, automation names do not.
+    private bool IsUnchanged(object element, WindowControlInfo control) {
+        var current = CreateControlInfo(element, readValue: false);
+        return current != null && current.State == control.State &&
+            current.Text.Replace("&", string.Empty) == control.Text.Replace("&", string.Empty);
+    }
+
+    /// <summary>Selects an item without running its default action.</summary>
+    internal bool TrySelectItem(WindowInfo window, WindowControlInfo control, Action beforeDispatch, DesktopInteractionLease lease) {
+        return RunInSta(service => {
+            using var providerLease = lease.Retain();
+            object? element = service.ResolveMatchingElement(window.Handle, control).Element;
+            return element != null && service.TryPatternAction(element, "System.Windows.Automation.SelectionItemPattern", "Select", true, () => {
+                bool unchanged = service.IsUnchanged(element, control);
+                beforeDispatch();
+                return unchanged;
+            });
+        }, window.Handle, isMutation: true);
+    }
+
     public bool TrySetValue(WindowInfo window, WindowControlInfo control, string value) {
         if (window == null) {
             throw new ArgumentNullException(nameof(window));
@@ -514,7 +542,7 @@ internal sealed partial class UiAutomationControlService {
         return controls;
     }
 
-    private bool TryInvokeCore(WindowInfo window, WindowControlInfo control, Action? beforeDispatch) {
+    private bool TryInvokeCore(WindowInfo window, WindowControlInfo control, Action? beforeDispatch, Func<object, bool>? isUnchanged = null) {
         UiAutomationElementMatchResult match = ResolveMatchingElement(window.Handle, control);
         object? element = match.Element;
         if (element == null) {
@@ -522,8 +550,9 @@ internal sealed partial class UiAutomationControlService {
         }
 
         bool PrepareInvoke() {
+            bool unchanged = isUnchanged?.Invoke(element) != false;
             beforeDispatch?.Invoke();
-            return true;
+            return unchanged;
         }
 
         bool Invoke(string pattern, string method) =>
@@ -1376,6 +1405,7 @@ internal sealed partial class UiAutomationControlService {
             SupportsBackgroundText = control.SupportsBackgroundText,
             SupportsBackgroundKeys = control.SupportsBackgroundKeys,
             SupportsForegroundInputFallback = control.SupportsForegroundInputFallback,
+            State = control.State,
             Left = control.Left,
             Top = control.Top,
             Width = control.Width,
@@ -1735,6 +1765,7 @@ internal sealed partial class UiAutomationControlService {
             IsKeyboardFocusable = isKeyboardFocusable,
             IsEnabled = isEnabled,
             IsPassword = isPassword,
+            State = canAccessText && hasInvokeAction ? ReadStateText(element) : string.Empty,
             SupportsBackgroundClick = hasNativeHandle || hasInvokeAction,
             SupportsBackgroundText = canAccessText && (hasNativeHandle || hasDirectTextAction),
             SupportsBackgroundKeys = hasNativeHandle,
@@ -1745,6 +1776,28 @@ internal sealed partial class UiAutomationControlService {
             Height = height,
             IsOffscreen = isOffscreen
         };
+    }
+
+    private string ReadStateText(object element) {
+        var ignored = new List<string>();
+        string check = string.Empty;
+        var toggleType = ResolveAutomationType("System.Windows.Automation.TogglePattern", throwOnError: false);
+        object? toggle = toggleType == null ? null : GetCurrentPattern(element, toggleType);
+        if (toggle != null) {
+            string state = ReadPatternCurrentString(toggle, "ToggleState", ignored, "toggle.state");
+            check = state.EndsWith("On", StringComparison.OrdinalIgnoreCase) ? "checked"
+                : state.EndsWith("Off", StringComparison.OrdinalIgnoreCase) ? "not checked"
+                : state.Length > 0 ? "partly checked" : string.Empty;
+        }
+        var itemType = ResolveAutomationType("System.Windows.Automation.SelectionItemPattern", throwOnError: false);
+        object? item = itemType == null ? null : GetCurrentPattern(element, itemType);
+        string selection = item == null ? string.Empty : ReadPatternCurrentBoolean(item, "IsSelected", ignored, "selectionItem.isSelected") switch {
+            true => "selected",
+            false => "not selected",
+            _ => string.Empty
+        };
+        // An item in a list with check boxes has both.
+        return selection.Length > 0 && check.Length > 0 ? $"{selection}, {check}" : selection + check;
     }
 
     private string ReadValue(object element) {

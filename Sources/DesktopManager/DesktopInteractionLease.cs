@@ -52,6 +52,15 @@ internal sealed class DesktopInteractionLease : IDisposable {
         return null;
     }
 
+    /// <summary>True while someone else, such as a slow provider, still holds this lease.</summary>
+    internal bool IsRetained {
+        get {
+            lock (_owner) {
+                return _owner.References > (_disposed ? 0 : 1);
+            }
+        }
+    }
+
     internal DesktopInteractionLease Retain() {
         lock (_owner) {
             if (_disposed) {

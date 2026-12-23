@@ -64,6 +64,7 @@ public class AutomationWorkspaceTests {
         using (var lease = DesktopInteractionLease.TryAcquire(window, DesktopInteractionMode.Background)) {
             Assert.IsNotNull(lease);
             worker = lease.Retain();
+            Assert.IsTrue(lease.IsRetained);
             Assert.IsFalse(AcquireElsewhere(DesktopInteractionMode.Background));
             Assert.IsFalse(AcquireElsewhere(DesktopInteractionMode.Foreground));
             Assert.IsTrue(AcquireElsewhere(DesktopInteractionMode.Preview));
