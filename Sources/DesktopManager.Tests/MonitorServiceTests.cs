@@ -364,6 +364,7 @@ public class MonitorServiceTests {
             using var image = new MemoryStream(new[] { (byte)i });
             service.SetWallpaper("mon", image);
         }) { IsBackground = true }).ToArray();
+        Directory.CreateDirectory(WallpaperImageStore.DirectoryPath);
         try {
             foreach (Thread caller in callers) { caller.Start(); }
             Assert.IsTrue(SpinWait.SpinUntil(() => Directory.GetFiles(WallpaperImageStore.DirectoryPath).Length == requests, 5000),
