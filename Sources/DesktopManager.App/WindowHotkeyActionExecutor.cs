@@ -5,6 +5,9 @@ namespace DesktopManager.App;
 internal sealed class WindowHotkeyActionExecutor {
     private readonly global::DesktopManager.WindowPlacementService _placementService = new();
 
+    /// <summary>Stable identities of displays that next and previous step over.</summary>
+    internal IReadOnlyCollection<string> SkippedDisplays { get; set; } = Array.Empty<string>();
+
     public HotkeyExecutionResult Execute(HotkeyFunctionDefinition function, IntPtr targetWindowHandle) {
         if (!string.Equals(function.ActionType, HotkeyActionKinds.ManageWindow, StringComparison.OrdinalIgnoreCase)) {
             throw new InvalidOperationException($"Unsupported action type '{function.ActionType}'.");
@@ -13,6 +16,13 @@ internal sealed class WindowHotkeyActionExecutor {
         HotkeyExecutionDiagnostic diagnostic = CreateDiagnostic(function, targetWindowHandle);
         try {
             global::DesktopManager.WindowPlacementRequest request = WindowHotkeyPlacementRequestFactory.Create(function.WindowAction, targetWindowHandle);
+            IReadOnlyCollection<string> skipped = SkippedDisplays;
+            if (skipped.Count > 0 && request.MonitorIndex == null &&
+                request.MonitorTarget is global::DesktopManager.WindowMonitorTargetKind.Next or global::DesktopManager.WindowMonitorTargetKind.Previous) {
+                request.SkippedMonitorIndexes = new global::DesktopManager.Monitors().GetMonitorTopology(refresh: true).Items
+                    .Where(item => skipped.Contains(item.Identity.StableKey, StringComparer.OrdinalIgnoreCase))
+                    .Select(item => item.Monitor.Index).ToArray();
+            }
             global::DesktopManager.WindowPlacementResult placement = _placementService.Apply(request);
 
             diagnostic.ResolvedHandle = FormatHandle(placement.ResolvedHandle);

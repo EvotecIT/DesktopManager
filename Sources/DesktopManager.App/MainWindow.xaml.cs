@@ -179,6 +179,7 @@ public sealed partial class MainWindow : Window {
             ApplyRulesOnStartupSwitch.IsOn = _profile.ApplyRulesOnStartup;
             ThemeChoice.SelectedIndex = _profile.Theme switch { AppThemes.Light => 1, AppThemes.Dark => 2, _ => 0 };
             ProfilePathText.Text = _profilePath;
+            ShowCycleDisplay();
         } finally {
             _loadingProfile = false;
         }
@@ -285,6 +286,11 @@ public sealed partial class MainWindow : Window {
         DisposeShell();
         WorkspacePanel.Dispose();
         _runtime.Dispose();
+        try {
+            RestoreUnconfirmedLayout();
+        } catch (Exception) {
+            // Exit must finish. Windows display settings can still change the layout.
+        }
         DisposeTray();
     }
 

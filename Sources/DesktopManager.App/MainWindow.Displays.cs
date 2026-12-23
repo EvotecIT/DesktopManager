@@ -1,3 +1,4 @@
+using DesktopManager.App.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
@@ -8,6 +9,7 @@ public sealed partial class MainWindow {
     private IReadOnlyList<DisplayTile> _displays = Array.Empty<DisplayTile>();
     private DisplayTile? _selectedDisplay;
     private (DisplayTile Tile, int X, int Y)? _proposal;
+    private DisplayTile[]? _unconfirmedLayout;
 
     private void DetectDisplays(object sender, RoutedEventArgs args) {
         try {
@@ -45,12 +47,36 @@ public sealed partial class MainWindow {
         DisplayNameText.Text = tile?.Label ?? "No display selected";
         DisplayResolution.Text = tile?.Resolution ?? "";
         DisplayDetails.Text = "";
+        bool loading = _loadingProfile;
+        _loadingProfile = true;
+        ShowCycleDisplay();
+        _loadingProfile = loading;
         if (tile != null) {
             DisplayBadge.Background = DisplayMap.Accent(tile);
             var monitor = tile.Item.Monitor;
             string rate = tile.Hertz > 1 ? $"{tile.Hertz} Hz" : "Unknown";
             DisplayDetails.Text = $"Position       {tile.Position}\nScale           {tile.ScaleText}\nRefresh        {rate}\nDevice         {monitor.DeviceName}\nPrimary        {(monitor.IsPrimary ? "Yes" : "No")}";
         }
+    }
+
+    private void ShowCycleDisplay() {
+        CycleDisplaySwitch.IsEnabled = _selectedDisplay != null && _displays.Count > 1;
+        CycleDisplaySwitch.IsOn = _selectedDisplay is not { } tile ||
+            !_profile.SkippedDisplays.Contains(tile.Item.Identity.StableKey, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private void CycleDisplaySwitch_Toggled(object sender, RoutedEventArgs args) {
+        if (_loadingProfile || _selectedDisplay is not { } tile) {
+            return;
+        }
+        bool include = CycleDisplaySwitch.IsOn;
+        string key = tile.Item.Identity.StableKey;
+        TryEditProfile(profile => {
+            profile.SkippedDisplays.RemoveAll(item => string.Equals(item, key, StringComparison.OrdinalIgnoreCase));
+            if (!include) {
+                profile.SkippedDisplays.Add(key);
+            }
+        }, include ? $"Next and previous display include {tile.Label}." : $"Next and previous display skip {tile.Label}.");
     }
 
     private void ProposePosition(DisplayTile tile, int x, int y) {
@@ -61,28 +87,13 @@ public sealed partial class MainWindow {
             AddLog("Choose a secondary display with a stable identity.");
             return;
         }
-        // Snap the closest edge to its neighbour in physical desktop pixels.
         int snap = Math.Max(32, tile.Width / 15);
-        foreach (var other in _displays.Where(d => d != tile)) {
-            if (Math.Abs(x - other.Bounds.Right) < snap) {
-                x = other.Bounds.Right;
-            } else if (Math.Abs(x + tile.Width - other.Bounds.Left) < snap) {
-                x = other.Bounds.Left - tile.Width;
-            } else if (Math.Abs(x - other.Bounds.Left) < snap) {
-                x = other.Bounds.Left;
-            }
-            if (Math.Abs(y - other.Bounds.Bottom) < snap) {
-                y = other.Bounds.Bottom;
-            } else if (Math.Abs(y + tile.Height - other.Bounds.Top) < snap) {
-                y = other.Bounds.Top - tile.Height;
-            } else if (Math.Abs(y - other.Bounds.Top) < snap) {
-                y = other.Bounds.Top;
-            }
-        }
-        if (OverlapsDisplay(_displays, tile, x, y)) {
-            AddLog(OverlapMessage, true);
+        var others = _displays.Where(d => d != tile).Select(d => d.Bounds).ToArray();
+        if (DisplayDocking.Attach(others, new MonitorPosition(x, y, x + tile.Width, y + tile.Height), snap) is not { } position) {
+            AddLog(SeparatedMessage, true);
             return;
         }
+        (x, y) = (position.Left, position.Top);
         var preview = tile with { Bounds = new MonitorPosition(x, y, x + tile.Width, y + tile.Height) };
         DisplayCanvas.Show(_displays.Select(d => d == tile ? preview : d).ToArray(), preview);
         _proposal = (tile, x, y);
@@ -95,29 +106,82 @@ public sealed partial class MainWindow {
             $"Move {proposal.Tile.Label} to {proposal.X}, {proposal.Y} in Windows display settings?", "Apply")) {
             return;
         }
+        string result;
+        bool failed = false;
         try {
-            var current = ValidatePosition(DisplayTile.Read(_monitors), proposal.Tile, proposal.X, proposal.Y);
-            current.Item.Monitor.SetMonitorPosition(proposal.X, proposal.Y);
+            var before = DisplayTile.Read(_monitors).ToArray();
+            var current = ValidatePosition(before, proposal.Tile, proposal.X, proposal.Y);
+            _unconfirmedLayout = before;
+            // The others keep their positions, so send the whole arrangement at once.
+            MoveDisplays(before.Select(d => (d.Item.Monitor.DeviceName, d == current ? proposal.X : d.Bounds.Left, d == current ? proposal.Y : d.Bounds.Top)));
             DetectDisplays(this, args);
-            AddLog("Display position submitted. Check the detected layout.");
+            if (await KeepLayout()) {
+                _unconfirmedLayout = null;
+                AddLog($"{current.Label} moved to {proposal.X}, {proposal.Y}.");
+                return;
+            }
+            result = "The previous display layout is back.";
         } catch (Exception ex) {
-            AddLog(ex.Message, true);
+            result = ex.Message;
+            failed = true;
+        }
+        try {
+            RestoreUnconfirmedLayout();
+        } catch (Exception ex) {
+            result = $"Could not put the previous display layout back. {ex.Message}";
+            failed = true;
+        }
+        DetectDisplays(this, args);
+        AddLog(result, failed);
+    }
+
+    private static void MoveDisplays(IEnumerable<(string DeviceName, int Left, int Top)> positions) =>
+        new MonitorService(DesktopManagerWrapper.Create()).SetMonitorPositions(positions.ToArray());
+
+    /// <summary>Puts back the layout from before a change that nobody confirmed, also when the app exits during the countdown.</summary>
+    private void RestoreUnconfirmedLayout() {
+        if (_unconfirmedLayout is { } before) {
+            _unconfirmedLayout = null;
+            MoveDisplays(before.Select(d => (d.Item.Monitor.DeviceName, d.Bounds.Left, d.Bounds.Top)));
         }
     }
 
-    private const string OverlapMessage = "Displays cannot overlap. Drag the display next to another one.";
+    /// <summary>Asks to keep a new layout. No answer means no, because the dialog may be on a display that is hard to reach.</summary>
+    private async Task<bool> KeepLayout() {
+        int seconds = 15;
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        void ShowTime() => text.Text = $"The previous layout comes back in {seconds} seconds.";
+        ShowTime();
+        var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot, RequestedTheme = Shell.ActualTheme, Title = "Keep this display layout?", Content = text,
+            PrimaryButtonText = "Keep", CloseButtonText = "Go back", DefaultButton = ContentDialogButton.Close };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) => {
+            if (--seconds <= 0) {
+                timer.Stop();
+                dialog.Hide();
+                return;
+            }
+            ShowTime();
+        };
+        timer.Start();
+        try {
+            return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        } finally {
+            timer.Stop();
+        }
+    }
 
-    private static bool OverlapsDisplay(IReadOnlyList<DisplayTile> displays, DisplayTile tile, int x, int y) =>
-        displays.Any(d => d != tile && d.Bounds.Left < (long)x + tile.Width && d.Bounds.Right > x &&
-            d.Bounds.Top < (long)y + tile.Height && d.Bounds.Bottom > y);
+    private const string SeparatedMessage = "Every display must touch another one. Move the display that depends on this one first.";
 
     private static DisplayTile ValidatePosition(IReadOnlyList<DisplayTile> displays, DisplayTile requested, int x, int y) {
         var current = CurrentDisplay(displays, requested);
         if (current.Item.Monitor.IsPrimary) {
             throw new InvalidOperationException("The selected display became primary.");
         }
-        if (OverlapsDisplay(displays, current, x, y)) {
-            throw new InvalidOperationException(OverlapMessage);
+        var target = new MonitorPosition(x, y, x + current.Width, y + current.Height);
+        var others = displays.Where(d => d != current).Select(d => d.Bounds).ToArray();
+        if (others.Any(other => DisplayDocking.Overlaps(other, target)) || !DisplayDocking.AllTouch(others.Append(target).ToArray())) {
+            throw new InvalidOperationException(SeparatedMessage);
         }
         return current;
     }

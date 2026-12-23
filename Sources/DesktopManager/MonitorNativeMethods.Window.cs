@@ -38,7 +38,7 @@ public static partial class MonitorNativeMethods
     /// </summary>
     /// <param name="hWnd">The window handle.</param>
     /// <returns>The length of the window text.</returns>
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetWindowTextLength(IntPtr hWnd);
 
     /// <summary>
@@ -48,7 +48,7 @@ public static partial class MonitorNativeMethods
     /// <param name="lpString">The buffer to receive the text.</param>
     /// <param name="nMaxCount">The maximum number of characters to copy.</param>
     /// <returns>The number of characters copied.</returns>
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
     /// <summary>

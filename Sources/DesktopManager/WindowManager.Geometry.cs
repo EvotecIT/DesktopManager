@@ -120,10 +120,20 @@ public partial class WindowManager {
                 WorkspaceWindowPlacement.RestoreToNormalBounds(handle, visibleTarget);
             }
 
-            bool hasFrame = TryGetVisibleFrame(handle, out RECT windowRect, out RECT frame);
-            RECT target = GetFramePlacement(visibleTarget, windowRect, hasFrame ? frame : windowRect, monitorBounds, IsPerMonitorDpiAware(handle));
-            SetWindowPosOrThrow(handle, IntPtr.Zero, target.Left, target.Top, target.Right - target.Left, target.Bottom - target.Top,
-                MonitorNativeMethods.SWP_NOZORDER | MonitorNativeMethods.SWP_NOACTIVATE, operation);
+            bool perMonitorAware = IsPerMonitorDpiAware(handle);
+            RECT Move() {
+                bool hasFrame = TryGetVisibleFrame(handle, out RECT windowRect, out RECT frame);
+                RECT target = GetFramePlacement(visibleTarget, windowRect, hasFrame ? frame : windowRect, monitorBounds, perMonitorAware);
+                SetWindowPosOrThrow(handle, IntPtr.Zero, target.Left, target.Top, target.Right - target.Left, target.Bottom - target.Top,
+                    MonitorNativeMethods.SWP_NOZORDER | MonitorNativeMethods.SWP_NOACTIVATE, operation);
+                return target;
+            }
+
+            RECT requested = Move();
+            // A window that reaches a monitor with another scale resizes itself, which replaces the requested size.
+            if (perMonitorAware && MonitorNativeMethods.GetWindowRect(handle, out RECT placed) && !placed.Equals(requested)) {
+                Move();
+            }
         });
     }
 

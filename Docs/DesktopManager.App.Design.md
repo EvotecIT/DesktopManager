@@ -12,7 +12,7 @@ This document captures the image-model design direction for the DesktopManager d
 
 ## Current App Surface
 
-The WinUI app opens on **Monitors**. Select a display to inspect its size, scale, position and refresh rate. Dragging a secondary display previews a position. **Apply position** asks for confirmation, and **Reset** reads the actual layout again. **Move the last window you used** acts on the last eligible foreground window outside DesktopManager. The **Color and HDR** tab covers HDR on each display. The work area switch controls whether the placement grid excludes the taskbar.
+The WinUI app opens on **Monitors**. Select a display to inspect its size, scale, position and refresh rate. Dragging a secondary display previews a position. It attaches to the closest free edge, and a move that would leave a display on its own is refused. **Apply position** asks for confirmation and then waits 15 seconds for **Keep**. Without an answer the previous layout comes back. **Reset** reads the actual layout again. Turn off **Next and previous display hotkeys** for a display that those hotkeys should step over, such as one that another app reserves. **Move the last window you used** acts on the last eligible foreground window outside DesktopManager. The **Color and HDR** tab covers HDR on each display. The work area switch controls whether the placement grid excludes the taskbar.
 
 **Hotkeys** lists each shortcut with what it does. Select one to edit it. Choose the shortcut button and press the keys to record a new one. The keys stay inside DesktopManager while recording. Pick a display, including the next or previous one, then a position. **Try it** runs the action on the last window you used.
 

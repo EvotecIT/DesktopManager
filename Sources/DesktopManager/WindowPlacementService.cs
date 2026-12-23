@@ -199,7 +199,7 @@ public sealed class WindowPlacementService {
         }
 
         if (IsRelativeTarget(request)) {
-            return ResolveAdjacentMonitor(connectedMonitors, ResolveCurrentMonitor(window), request.MonitorTarget);
+            return ResolveAdjacentMonitor(connectedMonitors, ResolveCurrentMonitor(window), request.MonitorTarget, request.SkippedMonitorIndexes);
         }
 
         return request.MonitorTarget switch {
@@ -226,7 +226,8 @@ public sealed class WindowPlacementService {
         return MonitorTopologySnapshot.SelectCornerMonitor(GroupMonitorRows(monitors), top, left);
     }
 
-    internal static Monitor ResolveAdjacentMonitor(IReadOnlyList<Monitor> monitors, Monitor current, WindowMonitorTargetKind target) {
+    internal static Monitor ResolveAdjacentMonitor(IReadOnlyList<Monitor> monitors, Monitor current, WindowMonitorTargetKind target,
+        IReadOnlyCollection<int>? skipped = null) {
         List<Monitor> ordered = GroupMonitorRows(monitors).SelectMany(row => row).ToList();
         int position = ordered.FindIndex(monitor => monitor.Index == current.Index);
         if (position < 0) {
@@ -234,7 +235,13 @@ public sealed class WindowPlacementService {
         }
 
         int step = target == WindowMonitorTargetKind.Previous ? ordered.Count - 1 : 1;
-        return ordered[(position + step) % ordered.Count];
+        for (int moves = 1; moves < ordered.Count; moves++) {
+            Monitor candidate = ordered[(position + moves * step) % ordered.Count];
+            if (skipped?.Contains(candidate.Index) != true) {
+                return candidate;
+            }
+        }
+        return ordered[position];
     }
 
     internal static IReadOnlyList<IReadOnlyList<Monitor>> GroupMonitorRows(IReadOnlyList<Monitor> monitors) {

@@ -128,6 +128,7 @@
                                 <TextBlock x:Name="DisplayResolution" Margin="36,0,0,0"/>
                                 <TextBlock x:Name="DisplayDetails" LineHeight="26" FontSize="13" TextWrapping="Wrap"/>
                                 <Border Height="1" Background="{ThemeResource LineBrush}"/>
+                                <ToggleSwitch x:Name="CycleDisplaySwitch" Header="Next and previous display hotkeys" OnContent="Include this display" OffContent="Skip this display" Toggled="CycleDisplaySwitch_Toggled"/>
                                 <ToggleSwitch x:Name="UseWorkArea" Header="Work area" IsOn="True" OnContent="Exclude taskbar" OffContent="Full display"/>
                                 <Border Height="1" Background="{ThemeResource LineBrush}"/>
                                 <TextBlock Text="Move the last window you used" FontWeight="SemiBold"/>

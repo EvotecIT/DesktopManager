@@ -26,6 +26,8 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
     public void Start(HotkeyProfile profile) {
         ObjectDisposedException.ThrowIf(_disposed, this);
         Stop();
+        // Try it also works while hotkeys are paused.
+        _executor.SkippedDisplays = profile.SkippedDisplays.ToArray();
 
         if (!profile.Enabled) {
             return;
