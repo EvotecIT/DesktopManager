@@ -61,6 +61,8 @@ Build the daily tray app portable output only:
 .\Build\Build-DesktopManagerApp.ps1
 ```
 
+The portable output includes `DesktopManager.portable`, which makes the app keep its settings in its own folder. The MSI leaves that file out, so an installed app uses the per-user folders.
+
 Plan the app MSI without compiling:
 
 ```powershell

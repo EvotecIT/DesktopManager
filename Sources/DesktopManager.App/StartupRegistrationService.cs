@@ -24,6 +24,22 @@ internal static class StartupRegistrationService {
         return false;
     }
 
+    /// <summary>Reads the sign-in command, which can belong to another copy or workspace.</summary>
+    public static string? GetRegisteredCommand() {
+        using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKeyPath);
+        return key?.GetValue(ValueName) as string;
+    }
+
+    /// <summary>Puts back a sign-in command read before a change that failed.</summary>
+    public static void Restore(string? command) {
+        using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKeyPath);
+        if (command == null) {
+            key.DeleteValue(ValueName, throwOnMissingValue: false);
+        } else {
+            key.SetValue(ValueName, command, RegistryValueKind.String);
+        }
+    }
+
     public static void SetEnabled(bool enabled) {
         using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKeyPath);
         if (enabled) {
@@ -36,6 +52,6 @@ internal static class StartupRegistrationService {
 
     private static string GetCommand(bool startMinimized) {
         string executable = Environment.ProcessPath ?? System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
-        return Core.StartupCommand.Build(executable, startMinimized, App.WorkspaceDirectory);
+        return Core.StartupCommand.Build(executable, startMinimized, App.ExplicitWorkspace);
     }
 }

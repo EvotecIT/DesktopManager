@@ -1,0 +1,2 @@
+This file makes DesktopManager keep its settings in the Data folder next to the app.
+Delete it to use the settings of your Windows account instead.

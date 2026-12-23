@@ -57,7 +57,7 @@ internal static partial class McpCatalog {
                     ["processId"] = CreateIntegerSchema("Process identifier."),
                     ["handle"] = CreateStringSchema("Window handle in decimal or hexadecimal format."),
                     ["activeWindow"] = CreateBooleanSchema("Target only the current foreground window."),
-                    ["placement"] = CreateStringSchema("Placement: restore, maximize, left-half, right-half, or exact-rectangle."),
+                    ["placement"] = CreateStringSchema("Placement: restore, maximize, left-half, right-half, top-half, bottom-half, top-left, top-right, bottom-left, bottom-right, center, or exact-rectangle."),
                     ["monitorTarget"] = CreateStringSchema("Semantic monitor target: current, top-left, top-right, bottom-left, or bottom-right."),
                     ["monitor"] = CreateIntegerSchema("Explicit target monitor index."),
                     ["x"] = CreateIntegerSchema("Exact rectangle left coordinate."),

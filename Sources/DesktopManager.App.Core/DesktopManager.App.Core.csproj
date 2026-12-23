@@ -13,4 +13,7 @@
     <ProjectReference Include="..\DesktopManager\DesktopManager.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="DesktopManager.Tests" />
+  </ItemGroup>
 </Project>

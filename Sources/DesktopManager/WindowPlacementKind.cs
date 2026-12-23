@@ -17,5 +17,26 @@ public enum WindowPlacementKind {
     RightHalf,
 
     /// <summary>Move and resize the target window to the exact rectangle in the request.</summary>
-    ExactRectangle
+    ExactRectangle,
+
+    /// <summary>Place the target window in the top half of the target monitor.</summary>
+    TopHalf,
+
+    /// <summary>Place the target window in the bottom half of the target monitor.</summary>
+    BottomHalf,
+
+    /// <summary>Place the target window in the top-left quarter of the target monitor.</summary>
+    TopLeft,
+
+    /// <summary>Place the target window in the top-right quarter of the target monitor.</summary>
+    TopRight,
+
+    /// <summary>Place the target window in the bottom-left quarter of the target monitor.</summary>
+    BottomLeft,
+
+    /// <summary>Place the target window in the bottom-right quarter of the target monitor.</summary>
+    BottomRight,
+
+    /// <summary>Center the target window on the target monitor, keeping its size when it fits.</summary>
+    Center
 }

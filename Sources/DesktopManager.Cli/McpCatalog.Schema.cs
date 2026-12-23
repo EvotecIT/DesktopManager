@@ -628,31 +628,16 @@ internal static partial class McpCatalog {
     }
 
     private static WindowPlacementKind ReadWindowPlacement(JsonElement element, string propertyName) {
-        string value = ReadRequiredString(element, propertyName);
-        return value.ToLowerInvariant() switch {
-            "restore" => WindowPlacementKind.Restore,
-            "maximize" => WindowPlacementKind.Maximize,
-            "left-half" or "lefthalf" => WindowPlacementKind.LeftHalf,
-            "right-half" or "righthalf" => WindowPlacementKind.RightHalf,
-            "exact-rectangle" or "exactrectangle" or "exact" => WindowPlacementKind.ExactRectangle,
-            _ => throw new CommandLineException($"Unsupported placement '{value}'.")
-        };
+        return WindowCommands.ParsePlacement(ReadRequiredString(element, propertyName));
     }
 
     private static WindowMonitorTargetKind ReadWindowMonitorTarget(JsonElement element, string propertyName) {
         string? value = ReadOptionalString(element, propertyName);
-        if (string.IsNullOrWhiteSpace(value)) {
-            return WindowMonitorTargetKind.Current;
-        }
-
-        return value.ToLowerInvariant() switch {
-            "current" => WindowMonitorTargetKind.Current,
-            "top-left" or "topleft" => WindowMonitorTargetKind.TopLeft,
-            "top-right" or "topright" => WindowMonitorTargetKind.TopRight,
-            "bottom-left" or "bottomleft" => WindowMonitorTargetKind.BottomLeft,
-            "bottom-right" or "bottomright" => WindowMonitorTargetKind.BottomRight,
-            _ => throw new CommandLineException($"Unsupported monitor target '{value}'.")
-        };
+        WindowMonitorTargetKind target = WindowCommands.ParseMonitorTarget(value);
+        // The tool is declared idempotent, and a repeated relative move would step to another monitor.
+        return target is WindowMonitorTargetKind.Next or WindowMonitorTargetKind.Previous
+            ? throw new CommandLineException($"Unsupported monitor target '{value}'.")
+            : target;
     }
 
     private static uint ReadColor(JsonElement element, string propertyName) {

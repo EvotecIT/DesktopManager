@@ -10,6 +10,11 @@ public sealed class WindowRuleDefinition {
     public bool Enabled { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets whether this rule places a matching window as soon as it opens.
+    /// </summary>
+    public bool RunWhenOpened { get; set; }
+
+    /// <summary>
     /// Gets or sets the stable rule identifier.
     /// </summary>
     public string Id { get; set; } = Guid.NewGuid().ToString("N");

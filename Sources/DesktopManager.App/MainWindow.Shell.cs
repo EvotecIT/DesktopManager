@@ -20,8 +20,10 @@ public sealed partial class MainWindow {
     private void InitializeShell() {
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
-        AppWindow.TitleBar.ButtonForegroundColor = Colors.Black;
         AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
+        AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        Shell.ActualThemeChanged += (_, _) => ShowThemeInTitleBar();
+        ShowThemeInTitleBar();
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         double scale = GetDpiForWindow(_windowHandle) / 96d;
         int w = Math.Min((int)(1400 * scale), area.Width - 24);
@@ -44,15 +46,14 @@ public sealed partial class MainWindow {
             _pages.Add(name, view);
         }
         Page("Monitors", "\uE7F4", MonitorsPage);
-        Page("Hotkeys", "\uE765", HotkeysPage);
-        Page("Layout Rules", "\uECA5", MonitorsPage);
-        Page("Automation", "\uE945", AutomationPage);
-        Page("Desktop state", "\uE770", StatePage);
+        Page("Hotkeys", "\uE765", HotkeysView);
+        Page("Window Rules", "\uECA5", RulesView);
         Page("Workspace", "\uE8B7", WorkspacePanel);
+        Page("Automation", "\uE945", AutomationPage);
+        Page("PC Controls", "\uE770", StatePage);
         Page("Diagnostics", "\uE9D9", DiagnosticsPage);
-        Page("Startup", "\uE7E8", SettingsPage);
-        Page("Display color", "\uE790", ColorPage, true);
         Page("Settings", "\uE713", SettingsPage, true);
+        _pages.Add("Color and HDR", ColorPage);
         Navigate("Monitors");
         AutomationPage.Initialize(_windowHandle, AddLog);
         DisplayCanvas.Selected += SelectDisplay;
@@ -66,6 +67,7 @@ public sealed partial class MainWindow {
         _targetTimer.Start();
         Activated += (_, e) => {
             if (e.WindowActivationState == WindowActivationState.Deactivated) {
+                HotkeysView.CancelRecording();
                 CaptureTarget();
             }
         };
@@ -79,6 +81,11 @@ public sealed partial class MainWindow {
                 e.Cancel = true;
                 _exitRequested = false;
                 ShowAutomationForExit();
+                return;
+            }
+            if (!e.Cancel && AskAboutEditsBeforeExit()) {
+                e.Cancel = true;
+                _exitRequested = false;
             }
         };
     }
@@ -109,7 +116,7 @@ public sealed partial class MainWindow {
                 return;
             }
             _external = window;
-            WindowTarget.Text = $"Last active • {process.ProcessName}  0x{handle.ToInt64():X}";
+            WindowTarget.Text = $"{process.ProcessName} · {window.Title}";
         } catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception) {
             // Foreground windows can close during a sample.
         }
@@ -130,7 +137,6 @@ public sealed partial class MainWindow {
     private void RefreshStatus() {
         HotkeyStatus.Text = !_profile.Enabled ? "Hotkeys paused" : _runtime.RegisteredCount > 0
             ? $"Hotkeys active • {_runtime.RegisteredCount}" : "No hotkeys registered";
-        ProfileStatus.Text = $"Hotkey profile   {_profile.ProfileName}";
     }
 
     private void ToggleSidebar(object sender, RoutedEventArgs args) => SetRail(!_compactRail);
@@ -151,7 +157,6 @@ public sealed partial class MainWindow {
             SetRail(args.NewSize.Width < 1120);
         }
         SideDetails.Width = args.NewSize.Width < 1100 ? 260 : 294;
-        ProfileTab.Visibility = args.NewSize.Width < 760 || _current != "Monitors" ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ViewportResized(object sender, SizeChangedEventArgs args) {
@@ -160,15 +165,7 @@ public sealed partial class MainWindow {
     }
 
     private void DashboardResized(object sender, SizeChangedEventArgs args) {
-        Dashboard.Height = Math.Max(620, args.NewSize.Height);
-        SizeRuleTable();
-    }
-
-    private void SizeRuleTable() {
-        var ruleRow = Dashboard.RowDefinitions[3];
-        double available = double.IsNaN(Dashboard.Height) ? 620 : Dashboard.Height;
-        double limit = _current == "Layout Rules" ? available - 100 : Math.Max(160, available - 390);
-        ruleRow.Height = new GridLength(Math.Min(limit, 88 + 50 * Math.Max(_ruleOptions.Count, 1)));
+        Dashboard.Height = Math.Max(480, args.NewSize.Height);
     }
 
     private void OpenPage(object sender, RoutedEventArgs args) => Navigate((string)((FrameworkElement)sender).Tag);
@@ -188,83 +185,53 @@ public sealed partial class MainWindow {
         var view = _pages[name];
         foreach (var pair in _pages) {
             pair.Value.Visibility = pair.Value == view ? Visibility.Visible : Visibility.Collapsed;
-            bool selected = pair.Key == name;
-            _navigation[pair.Key].Background = DisplayMap.Brush(0xFFFFFF, selected ? (byte)25 : (byte)0);
-            _navigation[pair.Key].BorderBrush = DisplayMap.Brush(0x409CEF, selected ? (byte)255 : (byte)0);
         }
-        PageTitle.Text = name == "Monitors" ? "Monitor Layout" : name;
-        ProfileTab.Visibility = name == "Monitors" && (Shell.ActualWidth == 0 || Shell.ActualWidth >= 760)
-            ? Visibility.Visible : Visibility.Collapsed;
-        Dashboard.RowDefinitions[0].Height = name == "Layout Rules" ? new GridLength(0) : GridLength.Auto;
-        Dashboard.RowDefinitions[1].MinHeight = name == "Layout Rules" ? 0 : 260;
-        Dashboard.RowDefinitions[1].Height = new GridLength(name == "Layout Rules" ? 0 : 3, GridUnitType.Star);
-        Dashboard.Children[0].Visibility = Dashboard.Children[1].Visibility = name == "Layout Rules" ? Visibility.Collapsed : Visibility.Visible;
-        SideDetails.Visibility = name == "Layout Rules" ? Visibility.Collapsed : Visibility.Visible;
-        SizeRuleTable();
+        // Color and HDR is a tab of Monitors, so it has no link of its own.
+        string link = view == ColorPage ? "Monitors" : name;
+        foreach (var pair in _navigation) {
+            bool selected = pair.Key == link;
+            pair.Value.Background = DisplayMap.Brush(0xFFFFFF, selected ? (byte)25 : (byte)0);
+            pair.Value.BorderBrush = DisplayMap.Brush(0x409CEF, selected ? (byte)255 : (byte)0);
+        }
+        bool display = view == MonitorsPage || view == ColorPage;
+        PageTitle.Text = name;
+        PageTitle.Visibility = display ? Visibility.Collapsed : Visibility.Visible;
+        DisplayTabs.Visibility = display ? Visibility.Visible : Visibility.Collapsed;
+        LayoutTab.IsChecked = view == MonitorsPage;
+        ColorTab.IsChecked = view == ColorPage;
     }
 
-    private void StartRule(object sender, RoutedEventArgs args) {
-        Navigate("Hotkeys");
-        RuleTitlePatternBox.Focus(FocusState.Programmatic);
-        RuleTitlePatternBox.StartBringIntoView();
-    }
-
-    private void ToggleDashboardRule(object sender, RoutedEventArgs args) {
-        if ((sender as FrameworkElement)?.DataContext is WindowRuleOption item) {
-            RulesList.SelectedItem = item;
-            ToggleRuleButton_Click(sender, args);
+    internal async Task<bool> Confirm(string title, object content, string? label) {
+        var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot, RequestedTheme = Shell.ActualTheme, Title = title, Content = content,
+            CloseButtonText = label == null ? "Close" : "Cancel", DefaultButton = ContentDialogButton.Close };
+        if (label != null) {
+            dialog.PrimaryButtonText = label;
         }
-    }
-
-    private async void EditRule(object sender, RoutedEventArgs args) {
-        if (TryBlockRecoveryProfileEdit() || !TryGetSelectedRule(out var rule, out var layout) || rule?.Match == null || layout == null) {
-            AddLog("Select a rule to edit.");
-            return;
-        }
-        var name = new TextBox { Header = "Rule name", Text = rule.Name };
-        var title = new TextBox { Header = "Window title pattern", Text = rule.Match.TitlePattern };
-        var process = new TextBox { Header = "Process name pattern", Text = rule.Match.ProcessNamePattern };
-        var fields = new StackPanel { Spacing = 10, Children = { name, title, process } };
-        if (await Confirm($"Edit rule in {layout.Name}", fields, "Save") && !string.IsNullOrWhiteSpace(name.Text) &&
-            TryGetSelectedRule(out var current, out _) && current == rule) {
-            var previous = (rule.Name, rule.Match.TitlePattern, rule.Match.ProcessNamePattern);
-            rule.Name = name.Text.Trim();
-            rule.Match.TitlePattern = title.Text;
-            rule.Match.ProcessNamePattern = process.Text;
-            if (!TrySaveRuleChange(() => (rule.Name, rule.Match.TitlePattern, rule.Match.ProcessNamePattern) = previous)) {
-                return;
-            }
-            RefreshRuleOptions(layout.Id, rule.Id);
-            AddLog($"Updated {rule.Name}.");
-        }
-    }
-
-    private bool TrySaveRuleChange(Action undo) {
-        try {
-            SaveProfile();
-        } catch (Exception ex) {
-            undo();
-            AddLog($"Could not save the rule. {ex.Message}", true);
-            ValidationInfo.Title = "Rule change was not saved";
-            ValidationInfo.Message = ex.Message;
-            ValidationInfo.IsOpen = true;
-            return false;
-        }
-        RefreshProfileWarnings();
-        return true;
-    }
-
-    private async void ConfirmDelete(object sender, RoutedEventArgs args) {
-        if (TryGetSelectedRule(out var rule, out var layout) && rule != null && layout != null &&
-            await Confirm($"Delete rule from {layout.Name}?", rule.Name, "Delete") && TryGetSelectedRule(out var current, out _) && current == rule) {
-            DeleteRuleButton_Click(sender, args);
-        }
-    }
-
-    private async Task<bool> Confirm(string title, object content, string label) {
-        var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot, Title = title, Content = content,
-            PrimaryButtonText = label, CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    /// <summary>Asks what to do with unsaved edits. Returns null when the person wants to keep editing.</summary>
+    internal async Task<bool?> AskToSave(string name) {
+        var dialog = new ContentDialog { XamlRoot = Shell.XamlRoot, RequestedTheme = Shell.ActualTheme, Title = "Save your changes?",
+            Content = new TextBlock { Text = $"“{name}” has changes that are not saved.", TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "Save", SecondaryButtonText = "Discard", CloseButtonText = "Keep editing", DefaultButton = ContentDialogButton.Primary };
+        return await dialog.ShowAsync() switch {
+            ContentDialogResult.Primary => true,
+            ContentDialogResult.Secondary => false,
+            _ => null
+        };
+    }
+
+    private void ApplyTheme() {
+        Shell.RequestedTheme = _profile.Theme switch {
+            AppThemes.Light => ElementTheme.Light,
+            AppThemes.Dark => ElementTheme.Dark,
+            _ => ElementTheme.Default
+        };
+    }
+
+    private void ShowThemeInTitleBar() {
+        AppWindow.TitleBar.ButtonForegroundColor = Shell.ActualTheme == ElementTheme.Dark ? Colors.White : Colors.Black;
     }
 
     private void Exit_Click(object sender, RoutedEventArgs args) => ExitFromTray();

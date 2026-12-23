@@ -6,7 +6,7 @@ using System.Diagnostics;
 namespace DesktopManager.App;
 
 public sealed partial class MainWindow {
-    private CancellationTokenSource? _benchmarkRun;
+    private volatile CancellationTokenSource? _benchmarkRun;
 
     private bool _exitAfterBenchmark;
 
@@ -73,9 +73,7 @@ public sealed partial class MainWindow {
         bool closed = false;
         try {
             TextBlock Label(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
-            var local = new Button { Content = "Run local benchmark", Style = (Style)Shell.Resources["ConfirmAction"],
-                HorizontalAlignment = HorizontalAlignment.Left, Background = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["AccentFillColorDefaultBrush"],
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["TextOnAccentFillColorPrimaryBrush"] };
+            var local = new Button { Content = "Run local benchmark", Style = (Style)Application.Current.Resources["ConfirmAction"], HorizontalAlignment = HorizontalAlignment.Left };
             var crossApp = new Button { Content = "Run cross-app benchmark" };
             var installed = new Button { Content = "Run Windows apps benchmark" };
             var online = new Button { Content = "Test IntelligenceX" };

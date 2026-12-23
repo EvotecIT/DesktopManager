@@ -17,18 +17,22 @@ public sealed partial class MainWindow {
             if (_external == null) {
                 WindowTarget.Text = "Activate another window first.";
             }
-            DashboardStatus.Text = $"{_displays.Count} connected display(s)";
+            ActivityText.Text = _displays.Count == 1 ? "1 display connected" : $"{_displays.Count} displays connected";
         } catch (Exception ex) {
             _displays = Array.Empty<DisplayTile>();
             SelectDisplay(null);
             AddLog($"Display detection failed. {ex.Message}", true);
         }
-        RefreshRuleSummaries();
+        if (_navigation.Count > 0) {
+            RefreshAdvancedColorStatus();
+            HotkeysView.Refresh();
+            RulesView.Refresh();
+        }
     }
 
     private void SelectDisplay(DisplayTile? tile) {
         if (_proposal != null) {
-            DashboardStatus.Text = "Display preview cleared.";
+            ActivityText.Text = "Display preview cleared.";
         }
         if (tile != null) {
             tile = _displays.FirstOrDefault(d => d.Number == tile.Number);
@@ -83,7 +87,7 @@ public sealed partial class MainWindow {
         DisplayCanvas.Show(_displays.Select(d => d == tile ? preview : d).ToArray(), preview);
         _proposal = (tile, x, y);
         CommitLayout.IsEnabled = true;
-        DashboardStatus.Text = $"Preview • {tile.Label} at {x}, {y}. Apply or reset this change.";
+        ActivityText.Text = $"Preview • {tile.Label} at {x}, {y}. Apply or reset this change.";
     }
 
     private async void CommitPosition(object sender, RoutedEventArgs args) {

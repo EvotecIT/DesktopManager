@@ -48,7 +48,10 @@ internal static class HotkeyDiagnosticsWriter {
         return path;
     }
 
-    private static string GetDiagnosticDirectory() {
+    internal static string GetDiagnosticDirectory() {
+        if (App.WorkspaceDirectory != null) {
+            return Path.Combine(App.WorkspaceDirectory, "Diagnostics");
+        }
         string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         return Path.Combine(appData, "Evotec", "DesktopManager", "Diagnostics");
     }

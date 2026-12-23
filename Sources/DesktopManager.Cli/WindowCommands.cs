@@ -804,18 +804,25 @@ internal static class WindowCommands {
         return value.Value ? "True" : "False";
     }
 
-    private static WindowPlacementKind ParsePlacement(string value) {
+    internal static WindowPlacementKind ParsePlacement(string value) {
         return value.ToLowerInvariant() switch {
             "restore" => WindowPlacementKind.Restore,
             "maximize" => WindowPlacementKind.Maximize,
             "left-half" or "lefthalf" => WindowPlacementKind.LeftHalf,
             "right-half" or "righthalf" => WindowPlacementKind.RightHalf,
+            "top-half" or "tophalf" => WindowPlacementKind.TopHalf,
+            "bottom-half" or "bottomhalf" => WindowPlacementKind.BottomHalf,
+            "top-left" or "topleft" => WindowPlacementKind.TopLeft,
+            "top-right" or "topright" => WindowPlacementKind.TopRight,
+            "bottom-left" or "bottomleft" => WindowPlacementKind.BottomLeft,
+            "bottom-right" or "bottomright" => WindowPlacementKind.BottomRight,
+            "center" => WindowPlacementKind.Center,
             "exact-rectangle" or "exactrectangle" or "exact" => WindowPlacementKind.ExactRectangle,
             _ => throw new CommandLineException($"Unsupported placement '{value}'.")
         };
     }
 
-    private static WindowMonitorTargetKind ParseMonitorTarget(string? value) {
+    internal static WindowMonitorTargetKind ParseMonitorTarget(string? value) {
         if (string.IsNullOrWhiteSpace(value)) {
             return WindowMonitorTargetKind.Current;
         }
@@ -826,6 +833,8 @@ internal static class WindowCommands {
             "top-right" or "topright" => WindowMonitorTargetKind.TopRight,
             "bottom-left" or "bottomleft" => WindowMonitorTargetKind.BottomLeft,
             "bottom-right" or "bottomright" => WindowMonitorTargetKind.BottomRight,
+            "next" => WindowMonitorTargetKind.Next,
+            "previous" => WindowMonitorTargetKind.Previous,
             _ => throw new CommandLineException($"Unsupported monitor target '{value}'.")
         };
     }

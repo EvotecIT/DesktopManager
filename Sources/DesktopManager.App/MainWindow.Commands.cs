@@ -28,10 +28,7 @@ public sealed partial class MainWindow {
     }
 
     private void StyleConfirmation(ContentDialog dialog) {
-        dialog.PrimaryButtonStyle = (Style)Shell.Resources["ConfirmAction"];
-        dialog.Resources["AccentButtonBackground"] = Shell.Resources["AccentFillColorDefaultBrush"];
-        dialog.Resources["AccentButtonBackgroundPointerOver"] = Shell.Resources["AccentFillColorSecondaryBrush"];
-        dialog.Resources["AccentButtonForeground"] = Shell.Resources["TextOnAccentFillColorPrimaryBrush"];
+        dialog.PrimaryButtonStyle = (Style)Application.Current.Resources["ConfirmAction"];
     }
 
     private async void OpenCommands(object sender, RoutedEventArgs args) {
@@ -56,8 +53,7 @@ public sealed partial class MainWindow {
             var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             var ask = new Button { Content = "Ask IntelligenceX", IsEnabled = false };
             var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            var busy = new ProgressRing { Width = 24, Height = 24, IsActive = false,
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["AccentFillColorDefaultBrush"] };
+            var busy = new ProgressRing { Width = 24, Height = 24, IsActive = false };
             var activity = new Grid { VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed,
                 Children = {
                     new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 21, Height = 21, StrokeThickness = 2,
@@ -105,7 +101,7 @@ public sealed partial class MainWindow {
                 if (spoken) {
                     dialog.ClearValue(ContentDialog.PrimaryButtonStyleProperty);
                 } else {
-                    dialog.PrimaryButtonStyle = (Style)Shell.Resources["ConfirmAction"];
+                    dialog.PrimaryButtonStyle = (Style)Application.Current.Resources["ConfirmAction"];
                 }
                 proposal = proposed;
                 previewInput = input.Text;

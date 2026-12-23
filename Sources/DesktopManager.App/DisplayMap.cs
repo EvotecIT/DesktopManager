@@ -34,11 +34,12 @@ internal sealed record DisplayTile(MonitorTopologyItem Item, MonitorPosition Bou
 }
 
 internal sealed partial class DisplayMap : Grid {
-    private static readonly uint[] ColorsByIndex = [0x208747, 0x1168BB, 0x8048B9, 0xC05613, 0x08777C, 0xAD4076];
-    private static readonly uint[] TrayColors = [0x87CF63, 0x52ABFF, 0xC28BFF, 0xFFAB42, 0x5CDED4, 0xFC75AC];
+    private static readonly uint[] LightColors = [0x208747, 0x1168BB, 0x8048B9, 0xC05613, 0x08777C, 0xAD4076];
+    private static readonly uint[] DarkColors = [0x87CF63, 0x52ABFF, 0xC28BFF, 0xFFAB42, 0x5CDED4, 0xFC75AC];
     private readonly Canvas _surface = new();
     private IReadOnlyList<DisplayTile> _items = Array.Empty<DisplayTile>();
     private bool _compact;
+    private bool Dark => ActualTheme == ElementTheme.Dark;
     private DisplayTile? _selected;
     private double _scale;
     private Windows.Foundation.Point _origin;
@@ -49,13 +50,14 @@ internal sealed partial class DisplayMap : Grid {
     public DisplayMap() {
         Children.Add(_surface);
         SizeChanged += (_, _) => Render();
+        ActualThemeChanged += (_, _) => Render();
     }
 
     internal static SolidColorBrush Brush(uint rgb, byte opacity = 255) =>
         new(ColorHelper.FromArgb(opacity, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
 
-    internal static SolidColorBrush Accent(DisplayTile tile, bool compact = false) =>
-        Brush((compact ? TrayColors : ColorsByIndex)[(tile.Number - 1) % ColorsByIndex.Length]);
+    internal static SolidColorBrush Accent(DisplayTile tile, bool dark = false) =>
+        Brush((dark ? DarkColors : LightColors)[(tile.Number - 1) % LightColors.Length]);
 
     internal void Show(IReadOnlyList<DisplayTile> items, DisplayTile? selected, bool compact = false) {
         _items = items;
@@ -80,7 +82,7 @@ internal sealed partial class DisplayMap : Grid {
                     dots.Children.Add(new EllipseGeometry { Center = new(x, y), RadiusX = 0.8, RadiusY = 0.8 });
                 }
             }
-            _surface.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = dots, Fill = Brush(0xDBE0E7), IsHitTestVisible = false });
+            _surface.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = dots, Fill = Brush(Dark ? 0x343B44u : 0xDBE0E7u), IsHitTestVisible = false });
         }
         if (_items.Count == 0) {
             _surface.Children.Add(new TextBlock { Text = "No connected displays", Margin = new Thickness(12) });
@@ -102,8 +104,9 @@ internal sealed partial class DisplayMap : Grid {
     }
 
     private Border Tile(DisplayTile tile, double width, double height) {
-        var accent = Accent(tile, _compact);
-        var text = _compact ? Brush(0xF5F7FC) : Brush(0x203144);
+        bool dark = Dark;
+        var accent = Accent(tile, dark);
+        var text = Brush(dark ? 0xF5F7FCu : 0x203144u);
         var layout = new Grid();
         bool inset = _compact || (height < 110 && width < 220);
         // Reserve the same space below every title for the optional Primary line.
@@ -134,7 +137,7 @@ internal sealed partial class DisplayMap : Grid {
         var card = new Border {
             Width = width, Height = height, CornerRadius = new CornerRadius(5),
             BorderBrush = accent, BorderThickness = new Thickness(tile == _selected ? 3 : 1.5),
-            Background = _compact ? Brush(0x202327) : Brush(ColorsByIndex[(tile.Number - 1) % ColorsByIndex.Length], 31),
+            Background = Brush((dark ? DarkColors : LightColors)[(tile.Number - 1) % LightColors.Length], 31),
             Child = layout
         };
         bool small = strip || height < 38 || width < 50;
@@ -147,7 +150,7 @@ internal sealed partial class DisplayMap : Grid {
         double badge = Math.Clamp(Math.Min(width, height) - 6, 12, 22);
         // On very short strips a filled badge would touch the selection border.
         bool inline = strip && height < 26;
-        var button = new Button { Content = tile.Number.ToString(), Foreground = inline ? accent : _compact ? Brush(0x102032) : Brush(0xFFFFFF),
+        var button = new Button { Content = tile.Number.ToString(), Foreground = inline ? accent : Brush(dark ? 0x102032u : 0xFFFFFFu),
             Background = inline ? Brush(0, 0) : accent, BorderThickness = new Thickness(0), Padding = new Thickness(0), Width = badge, Height = badge, MinWidth = 0, MinHeight = 0,
             FontSize = badge < 16 ? 10 : 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Margin = strip ? new Thickness(3, 0, 0, 0) : new Thickness(small ? 0 : inset ? 5 : 9),

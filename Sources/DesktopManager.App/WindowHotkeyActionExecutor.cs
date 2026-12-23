@@ -23,21 +23,12 @@ internal sealed class WindowHotkeyActionExecutor {
             }
 
             string diagnosticPath = TryWriteDiagnostic(diagnostic);
-            HotkeyExecutionResult result = new(
-                function.Name,
-                placement.Window.Title,
-                placement.Window.Handle,
-                placement.Window.MonitorIndex,
-                function.WindowAction.Placement,
-                placement.Verified,
-                placement.Attempts,
-                diagnosticPath,
-                BuildDiagnosticSummary(diagnostic));
+            HotkeyExecutionResult result = new(placement.Window.Title, placement.Window.Handle, placement.Verified, placement.Attempts, diagnosticPath);
 
             if (!placement.Verified) {
                 diagnostic.Error = $"Final geometry was not confirmed for {FormatHandle(placement.Window.Handle)}.";
                 TryWriteDiagnostic(diagnostic);
-                throw new InvalidOperationException($"Window action was executed but final geometry was not confirmed for {FormatHandle(placement.Window.Handle)}.");
+                throw new InvalidOperationException($"“{placement.Window.Title}” moved, but the app did not keep that position.");
             }
 
             return result;
@@ -67,16 +58,6 @@ internal sealed class WindowHotkeyActionExecutor {
             MonitorIndex = function.WindowAction.MonitorIndex,
             RequestedHandle = FormatHandle(targetWindowHandle)
         };
-    }
-
-    private static string BuildDiagnosticSummary(HotkeyExecutionDiagnostic diagnostic) {
-        HotkeyWindowSnapshot? first = diagnostic.Snapshots.FirstOrDefault();
-        HotkeyWindowSnapshot? last = diagnostic.Snapshots.LastOrDefault();
-        if (first == null || last == null) {
-            return "No diagnostic snapshots captured";
-        }
-
-        return $"Diagnostics {first.State} {first.Left},{first.Top} {first.Width}x{first.Height} -> {last.State} {last.Left},{last.Top} {last.Width}x{last.Height}";
     }
 
     private static string FormatHandle(IntPtr handle) {

@@ -119,6 +119,35 @@ public static class HotkeyGestureParser {
         return true;
     }
 
+    /// <summary>
+    /// Writes a gesture in the form that profiles store, such as Ctrl+Alt+Shift+5.
+    /// </summary>
+    /// <param name="modifiers">Modifier flags.</param>
+    /// <param name="key">Trigger key, or null to write only the modifiers.</param>
+    /// <returns>Gesture text accepted by <see cref="TryParse"/> when it has a supported trigger key.</returns>
+    public static string Format(DesktopHotkeyModifiers modifiers, DesktopVirtualKey? key) {
+        var parts = new List<string>();
+        if ((modifiers & DesktopHotkeyModifiers.Win) != 0) {
+            parts.Add("Win");
+        }
+        if ((modifiers & DesktopHotkeyModifiers.Control) != 0) {
+            parts.Add("Ctrl");
+        }
+        if ((modifiers & DesktopHotkeyModifiers.Alt) != 0) {
+            parts.Add("Alt");
+        }
+        if ((modifiers & DesktopHotkeyModifiers.Shift) != 0) {
+            parts.Add("Shift");
+        }
+        if (key is { } trigger) {
+            string name = trigger.ToString().Replace("VK_", string.Empty);
+            // Named keys read better as words; letters, digits and function keys stay as they are.
+            bool word = name.Length > 3 && name.All(char.IsLetter);
+            parts.Add(word ? name[0] + name[1..].ToLowerInvariant() : name);
+        }
+        return string.Join("+", parts);
+    }
+
     private static string NormalizeKey(string key) {
         string trimmed = key.Trim();
         if (trimmed.StartsWith("VK_", StringComparison.OrdinalIgnoreCase)) {

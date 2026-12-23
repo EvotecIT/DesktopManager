@@ -27,9 +27,7 @@ public sealed partial class MainWindow {
         var inputs = new List<TextBox>();
         var removeButtons = new List<Button>();
         var append = new Button { Content = "Add step" };
-        var add = new Button { Content = "Save phrase", Style = (Style)Shell.Resources["ConfirmAction"],
-            Background = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["AccentFillColorDefaultBrush"],
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Shell.Resources["TextOnAccentFillColorPrimaryBrush"] };
+        var add = new Button { Content = "Save phrase", Style = (Style)Application.Current.Resources["ConfirmAction"] };
         var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         string? editing = null;
 

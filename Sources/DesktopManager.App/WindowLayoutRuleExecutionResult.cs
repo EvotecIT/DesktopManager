@@ -8,6 +8,7 @@ internal sealed class WindowLayoutRuleExecutionResult {
     public List<string> Messages { get; } = new();
 
     public string ToStatusMessage() {
-        return $"Layout rules scanned {WindowsScanned} window(s), matched {Matches}, applied {Applied}, failed {Failed}.";
+        return Matches == 0 ? $"No rule matched the {WindowsScanned} open windows."
+            : $"Rules placed {Applied} of {Matches} matching windows.";
     }
 }

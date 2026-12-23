@@ -56,6 +56,15 @@ public static class HotkeyProfileStore {
     }
 
     /// <summary>
+    /// Copies a profile, so an edit can be saved before it replaces the profile in use.
+    /// </summary>
+    /// <param name="profile">Profile to copy.</param>
+    /// <returns>An independent profile with the same values.</returns>
+    public static HotkeyProfile Clone(HotkeyProfile profile) {
+        return JsonSerializer.Deserialize(JsonSerializer.Serialize(profile, JsonContext.HotkeyProfile), JsonContext.HotkeyProfile)!;
+    }
+
+    /// <summary>
     /// Saves a hotkey profile as source-generated JSON.
     /// </summary>
     /// <param name="path">Profile JSON path.</param>

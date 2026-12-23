@@ -30,54 +30,35 @@ public class HotkeyProfileEditorTests {
     }
 
     [TestMethod]
-    /// <summary>
-    /// Rules created from actions should normalize empty patterns and clone the placement action.
-    /// </summary>
-    public void CreateRuleFromFunction_NormalizesPatternsAndClonesAction() {
-        HotkeyFunctionDefinition function = new() {
-            Id = "move-left",
-            Name = "Move Left",
-            WindowAction = new WindowHotkeyActionDefinition {
-                Monitor = MonitorTargets.TopLeft,
-                MonitorIndex = 1,
-                MonitorStableKey = "device-id:DISPLAY1",
-                Placement = WindowPlacements.LeftHalf
-            }
-        };
-
-        WindowRuleDefinition rule = HotkeyProfileEditor.CreateRuleFromFunction(
-            function,
-            "  *PowerShell*  ",
-            " ",
-            Array.Empty<WindowRuleDefinition>());
-
-        Assert.AreEqual("move-left", rule.Id);
-        Assert.AreEqual("*PowerShell*", rule.Match.TitlePattern);
-        Assert.AreEqual("*", rule.Match.ProcessNamePattern);
-        Assert.AreEqual(WindowPlacements.LeftHalf, rule.Action.Placement);
-        Assert.AreEqual(1, rule.Action.MonitorIndex);
-        Assert.AreEqual("device-id:DISPLAY1", rule.Action.MonitorStableKey);
-        Assert.AreNotSame(function.WindowAction, rule.Action);
+    [DataRow("outlook.exe", "outlook")]
+    [DataRow(" pwsh* ", "pwsh*")]
+    [DataRow("", "*")]
+    public void NormalizeProcessPattern_DropsExtensionThatRulesNeverSee(string typed, string expected) {
+        Assert.AreEqual(expected, HotkeyProfileEditor.NormalizeProcessPattern(typed));
     }
 
     [TestMethod]
-    /// <summary>
-    /// Rule ids should be made unique inside a layout.
-    /// </summary>
-    public void CreateRuleFromFunction_DuplicateRuleId_AddsSuffix() {
-        HotkeyFunctionDefinition function = new() {
-            Id = "move-left",
-            Name = "Move Left"
-        };
-        List<WindowRuleDefinition> existing = new() {
-            new WindowRuleDefinition {
-                Id = "move-left"
-            }
-        };
+    [DataRow("*", "*", "*", false)]
+    [DataRow("", null, " ", false)]
+    [DataRow("**", "*", "*", false)]
+    [DataRow("*", "outlook", "*", true)]
+    [DataRow("*Report*", "*", "*", true)]
+    public void HasCondition_RejectsRulesThatMatchEveryWindow(string title, string? process, string path, bool expected) {
+        Assert.AreEqual(expected, HotkeyProfileEditor.HasCondition(new WindowRuleMatchDefinition {
+            TitlePattern = title, ProcessNamePattern = process!, ProcessPathPattern = path
+        }));
+    }
 
-        WindowRuleDefinition rule = HotkeyProfileEditor.CreateRuleFromFunction(function, "*", "*", existing);
+    [TestMethod]
+    public void NewRule_StaysOffAndTypedTitleMatchesAnywhere() {
+        WindowRuleDefinition rule = HotkeyProfileEditor.CreateWindowRule(new[] { new WindowRuleDefinition { Id = "window-rule" } });
+        Assert.AreEqual("window-rule-2", rule.Id);
+        Assert.IsFalse(rule.Enabled);
 
-        Assert.AreEqual("move-left-2", rule.Id);
+        rule.Enabled = true;
+        rule.Match.TitlePattern = HotkeyProfileEditor.NormalizeTitlePattern("Inbox");
+        Assert.IsTrue(WindowRuleEvaluator.Matches(rule.Match, new WindowRuleObservation { Title = "Work Inbox - Mail" }));
+        Assert.AreEqual("Inbox?", HotkeyProfileEditor.NormalizeTitlePattern("Inbox?"));
     }
 }
 #endif
