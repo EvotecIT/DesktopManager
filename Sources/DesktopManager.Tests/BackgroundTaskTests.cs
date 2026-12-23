@@ -157,12 +157,21 @@ public class BackgroundTaskTests {
     }
 
     [TestMethod]
-    public async Task StopDoesNotWaitForAnAppThatDoesNotAnswer() {
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task StopDoesNotWaitForAnAppThatDoesNotAnswer(bool duringAStep) {
         using var release = new ManualResetEventSlim();
         using var reading = new ManualResetEventSlim();
         using var stop = new CancellationTokenSource();
-        var window = new FakeWindow { OnRead = () => { reading.Set(); release.Wait(); } };
-        var task = new BackgroundTask(window, (_, _) => Task.FromResult<string?>("wait"), (_, _) => Task.FromResult(true), _ => { })
+        void Block() {
+            reading.Set();
+            release.Wait();
+        }
+        var window = new FakeWindow { OnRead = duringAStep ? null : Block };
+        if (duringAStep) {
+            window.OnAct = (_, _) => { Block(); return TaskActOutcome.Applied; };
+        }
+        var task = new BackgroundTask(window, (_, _) => Task.FromResult<string?>(duringAStep ? "type 1 Ada" : "wait"), (_, _) => Task.FromResult(true), _ => { })
             .Run("Send my name", () => true, stop.Token);
         try {
             Assert.IsTrue(reading.Wait(TimeSpan.FromSeconds(10)));

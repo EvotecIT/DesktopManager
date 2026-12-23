@@ -158,7 +158,7 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
             return TaskActOutcome.Applied;
         }
         var provider = new UiAutomationControlService();
-        if (step.SelectOnly ? provider.TrySelectItem(window, info, checkStop, lease) : provider.TryInvoke(window, info, checkStop, lease)) {
+        if (step.SelectOnly ? provider.TrySelectItem(window, info, checkStop, lease) : provider.TryInvokeUnchanged(window, info, checkStop, lease)) {
             return TaskActOutcome.Applied;
         }
         return provider.LastOperationTimedOut ? TaskActOutcome.Unknown : TaskActOutcome.Refused;

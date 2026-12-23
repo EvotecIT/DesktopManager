@@ -163,16 +163,30 @@ internal sealed partial class UiAutomationControlService {
         }, window.Handle, isMutation: true);
     }
 
+    /// <summary>Invokes a control only while its name and state are still as given.</summary>
+    internal bool TryInvokeUnchanged(WindowInfo window, WindowControlInfo control, Action beforeDispatch, DesktopInteractionLease lease) {
+        return RunInSta(service => {
+            using var providerLease = lease.Retain();
+            return service.TryInvokeCore(window, control, beforeDispatch, element => service.IsUnchanged(element, control));
+        }, window.Handle, isMutation: true);
+    }
+
+    // Finding the control takes a moment. Native captions can mark the access key, automation names do not.
+    private bool IsUnchanged(object element, WindowControlInfo control) {
+        var current = CreateControlInfo(element, readValue: false);
+        return current != null && current.State == control.State &&
+            current.Text.Replace("&", string.Empty) == control.Text.Replace("&", string.Empty);
+    }
+
     /// <summary>Selects an item without running its default action.</summary>
     internal bool TrySelectItem(WindowInfo window, WindowControlInfo control, Action beforeDispatch, DesktopInteractionLease lease) {
         return RunInSta(service => {
             using var providerLease = lease.Retain();
             object? element = service.ResolveMatchingElement(window.Handle, control).Element;
             return element != null && service.TryPatternAction(element, "System.Windows.Automation.SelectionItemPattern", "Select", true, () => {
-                // Finding the item takes a moment. It must still be the one that was shown.
-                var current = service.CreateControlInfo(element, readValue: false);
+                bool unchanged = service.IsUnchanged(element, control);
                 beforeDispatch();
-                return current != null && current.Text == control.Text && current.State == control.State;
+                return unchanged;
             });
         }, window.Handle, isMutation: true);
     }
@@ -528,7 +542,7 @@ internal sealed partial class UiAutomationControlService {
         return controls;
     }
 
-    private bool TryInvokeCore(WindowInfo window, WindowControlInfo control, Action? beforeDispatch) {
+    private bool TryInvokeCore(WindowInfo window, WindowControlInfo control, Action? beforeDispatch, Func<object, bool>? isUnchanged = null) {
         UiAutomationElementMatchResult match = ResolveMatchingElement(window.Handle, control);
         object? element = match.Element;
         if (element == null) {
@@ -536,8 +550,9 @@ internal sealed partial class UiAutomationControlService {
         }
 
         bool PrepareInvoke() {
+            bool unchanged = isUnchanged?.Invoke(element) != false;
             beforeDispatch?.Invoke();
-            return true;
+            return unchanged;
         }
 
         bool Invoke(string pattern, string method) =>

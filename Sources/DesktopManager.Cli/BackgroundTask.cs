@@ -216,7 +216,8 @@ internal sealed class BackgroundTask {
                     if (_window.Obstacle() is { } late) {
                         return Stop(late);
                     }
-                    var outcome = await Task.Run(() => _window.Act(step, control, token), token);
+                    // After Stop, an abandoned step ends at its own check before anything is sent.
+                    var outcome = await Task.Run(() => _window.Act(step, control, token), token).WaitAsync(token);
                     if (outcome == TaskActOutcome.Unknown) {
                         return Stop($"{label} may or may not have happened. Check the window, and any dialog it opened, before trying again.");
                     }
