@@ -164,11 +164,14 @@ internal sealed partial class UiAutomationControlService {
     }
 
     /// <summary>Selects an item without running its default action.</summary>
-    internal bool TrySelectItem(WindowInfo window, WindowControlInfo control, DesktopInteractionLease lease) {
+    internal bool TrySelectItem(WindowInfo window, WindowControlInfo control, Action beforeDispatch, DesktopInteractionLease lease) {
         return RunInSta(service => {
             using var providerLease = lease.Retain();
             object? element = service.ResolveMatchingElement(window.Handle, control).Element;
-            return element != null && service.TryPatternMutation(element, "System.Windows.Automation.SelectionItemPattern", "Select");
+            return element != null && service.TryPatternAction(element, "System.Windows.Automation.SelectionItemPattern", "Select", true, () => {
+                beforeDispatch();
+                return true;
+            });
         }, window.Handle, isMutation: true);
     }
 

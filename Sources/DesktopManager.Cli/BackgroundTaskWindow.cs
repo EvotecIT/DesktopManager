@@ -122,16 +122,17 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
             }
             // Reading takes a moment, and typing may have started again.
             if (UsesMessages(step, info) || (ForegroundInteraction.TryStart(out uint latest) && latest == input)) {
-                token.ThrowIfCancellationRequested();
-                return Dispatch(window, step, info, before, lease);
+                return Dispatch(window, step, info, before, lease, token);
             }
         }
     }
 
-    private TaskActOutcome Dispatch(WindowInfo window, TaskStep step, WindowControlInfo info, string? before, DesktopInteractionLease lease) {
+    private TaskActOutcome Dispatch(WindowInfo window, TaskStep step, WindowControlInfo info, string? before, DesktopInteractionLease lease, CancellationToken token) {
+        token.ThrowIfCancellationRequested();
         using var focus = new FocusKeeper(_handle);
         try {
-            return step.Kind == TaskStepKind.Type ? Type(window, info, step.Text, before, lease) : Click(window, step, info, lease);
+            return step.Kind == TaskStepKind.Type ? Type(window, info, step.Text, before, lease, token.ThrowIfCancellationRequested)
+                : Click(window, step, info, lease, token.ThrowIfCancellationRequested);
         } catch (Exception ex) when (ex is NativeOperationOutcomeUnknownException or UiAutomationMutationOutcomeUnknownException) {
             return TaskActOutcome.Unknown;
         } catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException
@@ -149,13 +150,14 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
     private static bool UsesMessages(TaskStep step, WindowControlInfo info) => info.Handle != IntPtr.Zero &&
         (step.Kind == TaskStepKind.Type || !step.SelectOnly && info.ControlType is not ("CheckBox" or "RadioButton"));
 
-    private TaskActOutcome Click(WindowInfo window, TaskStep step, WindowControlInfo info, DesktopInteractionLease lease) {
+    // An app can take a while to find the control, so Stop is checked once more right before it is used.
+    private TaskActOutcome Click(WindowInfo window, TaskStep step, WindowControlInfo info, DesktopInteractionLease lease, Action checkStop) {
         if (UsesMessages(step, info)) {
             _service.ClickControl(info);
             return TaskActOutcome.Applied;
         }
         var provider = new UiAutomationControlService();
-        if (step.SelectOnly ? provider.TrySelectItem(window, info, lease) : provider.TryInvoke(window, info, lease: lease)) {
+        if (step.SelectOnly ? provider.TrySelectItem(window, info, checkStop, lease) : provider.TryInvoke(window, info, checkStop, lease)) {
             return TaskActOutcome.Applied;
         }
         return provider.LastOperationTimedOut ? TaskActOutcome.Unknown : TaskActOutcome.Refused;
@@ -174,10 +176,10 @@ internal sealed class BackgroundTaskWindow : ITaskWindow {
         return text is { IsComplete: true, ContentFingerprint.Length: > 0 } ? text.ContentFingerprint : null;
     }
 
-    private TaskActOutcome Type(WindowInfo window, WindowControlInfo info, string text, string? before, DesktopInteractionLease lease) {
+    private TaskActOutcome Type(WindowInfo window, WindowControlInfo info, string text, string? before, DesktopInteractionLease lease, Action checkStop) {
         // A slow provider can still be writing when this returns. The guard keeps the lease until it is done.
         var result = _service.EditResolvedControlText(window, info, new DesktopTextEditRequest { Text = text, ExpectedFingerprint = before },
-            Route(info), priorEditContextFingerprint: null, writeGuard: new ControlWriteGuard(() => { }, () => { }, lease));
+            Route(info), priorEditContextFingerprint: null, writeGuard: new ControlWriteGuard(checkStop, checkStop, lease));
         return result.Success ? TaskActOutcome.Applied : result.FailureCode switch {
             "mutation-outcome-unknown" => TaskActOutcome.Unknown,
             "verification-failed" => TaskActOutcome.Differs,

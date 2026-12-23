@@ -5,7 +5,7 @@ namespace DesktopManager.Cli;
 /// <summary>Returns the foreground to the user's window when the app being used takes it.</summary>
 internal sealed class FocusKeeper : IDisposable {
     private const uint Previous = 3; // GW_HWNDPREV
-    private const uint RootOwner = 3; // GA_ROOTOWNER
+    private const uint Owner = 4; // GW_OWNER
     private const int Tail = 250; // Browsers can come forward shortly after the call has returned.
 
     private readonly IntPtr _target;
@@ -69,7 +69,7 @@ internal sealed class FocusKeeper : IDisposable {
             } else if (front != IntPtr.Zero && front != _user) {
                 if (ChosenByUser(front)) {
                     _user = front;
-                } else if (MonitorNativeMethods.GetAncestor(front, RootOwner) == _target && !GiveBack(front)) {
+                } else if (OwnedByTarget(front) && !GiveBack(front)) {
                     return; // A dialog the step opened stays open behind the user's window.
                 }
             }
@@ -83,6 +83,16 @@ internal sealed class FocusKeeper : IDisposable {
         MonitorNativeMethods.GetWindowThreadProcessId(window, out uint process);
         MonitorNativeMethods.GetWindowThreadProcessId(_target, out uint own);
         return Down(0x01) || (process != own && ForegroundInteraction.TryStart(out uint latest) && latest != _input);
+    }
+
+    private bool OwnedByTarget(IntPtr window) {
+        for (int depth = 0; window != IntPtr.Zero && depth < 16; depth++) {
+            window = MonitorNativeMethods.GetWindow(window, Owner);
+            if (window == _target) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>Returns false when the user chose the window that is in front.</summary>
