@@ -76,17 +76,20 @@ internal sealed class WindowLayoutRuleExecutor {
         GetVisibleWindows().Where(window => window.ProcessId != Environment.ProcessId).Select(CreateObservation).ToArray();
 
     /// <summary>
-    /// Applies one matching rule. Returns null without moving anything when <paramref name="isCurrent"/> says that the
-    /// request is out of date, because another placement can keep it waiting.
+    /// Applies one matching rule. Another placement can keep it waiting, so <paramref name="refresh"/> reads the match again
+    /// when its turn comes. Returns null without moving anything when there is no match any more.
     /// </summary>
-    internal string? Place(WindowRuleEvaluation evaluation, WindowRuleObservation window, Func<bool>? isCurrent, out bool applied) {
+    internal string? Place(WindowRuleEvaluation evaluation, WindowRuleObservation window, Func<WindowRuleEvaluation?>? refresh, out bool applied) {
         applied = false;
-        string rule = evaluation.Rule!.Name;
         lock (_placing) {
-            if (isCurrent?.Invoke() == false) {
-                return null;
+            if (refresh != null) {
+                if (refresh() is not { } latest) {
+                    return null;
+                }
+                evaluation = latest;
             }
-            _lastRuns[(evaluation.Layout!.Id, evaluation.Rule.Id)] = DateTimeOffset.Now;
+            string rule = evaluation.Rule!.Name;
+            _lastRuns[(evaluation.Layout!.Id, evaluation.Rule!.Id)] = DateTimeOffset.Now;
             try {
                 applied = _placementService.Apply(evaluation.Request!).Verified;
                 return applied ? $"Rule “{rule}” placed “{window.Title}”."

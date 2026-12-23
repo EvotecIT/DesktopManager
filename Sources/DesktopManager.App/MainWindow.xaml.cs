@@ -92,13 +92,13 @@ public sealed partial class MainWindow : Window {
         }
         bool on = StartWithWindowsSwitch.IsOn;
         try {
+            string? previous = StartupRegistrationService.GetRegisteredCommand();
             if (_profileLoadError == null) {
                 StartupRegistrationService.SetEnabled(on);
             }
             if (!TryEditProfile(profile => profile.StartWithWindows = on,
                 on ? "DesktopManager starts when you sign in." : "DesktopManager no longer starts when you sign in.") && _profileLoadError == null) {
-                // Windows must match the switch, which went back to the saved value.
-                StartupRegistrationService.SetEnabled(!on);
+                StartupRegistrationService.Restore(previous);
                 LoadProfileIntoView();
             }
         } catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) {

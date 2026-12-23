@@ -95,10 +95,12 @@ public sealed partial class MainWindow {
     }
 
     private void PlaceNewWindow(WindowRuleEvaluation evaluation, WindowRuleObservation window, Func<bool> isCurrent) {
-        // The rule can be turned off or changed while this window waits for another placement.
-        bool StillWanted() => isCurrent() && WindowRuleEvaluator.Evaluate(_openRules, window, openedOnly: true).Rule is { } rule &&
-            rule.Id == evaluation.Rule!.Id;
-        if (_layoutRuleExecutor.Place(evaluation, window, StillWanted, out bool applied) is not { } message) {
+        // Rules can change while this window waits for another placement, so use the ones that are saved when its turn comes.
+        WindowRuleEvaluation? Latest() {
+            var latest = WindowRuleEvaluator.Evaluate(_openRules, window, openedOnly: true);
+            return latest.Matched && isCurrent() ? latest : null;
+        }
+        if (_layoutRuleExecutor.Place(evaluation, window, Latest, out bool applied) is not { } message) {
             return;
         }
         DispatcherQueue.TryEnqueue(() => {
