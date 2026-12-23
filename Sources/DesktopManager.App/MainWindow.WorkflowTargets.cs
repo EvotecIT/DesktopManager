@@ -165,6 +165,8 @@ public sealed partial class MainWindow {
         using var stop = new CancellationTokenSource();
         progress.Closing += (_, _) => stop.Cancel();
         _commandsDialog = progress;
+        // This step places its own window, so rules for new windows leave it alone.
+        _launchingApp = true;
         var closing = progress.ShowAsync();
         try {
             using var child = app.Start();
@@ -177,6 +179,7 @@ public sealed partial class MainWindow {
             if (!stop.IsCancellationRequested) { progress.Hide(); }
             await closing;
             _commandsDialog = null;
+            _launchingApp = false;
         }
     }
 }

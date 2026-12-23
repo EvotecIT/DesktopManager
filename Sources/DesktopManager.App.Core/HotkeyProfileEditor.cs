@@ -13,7 +13,7 @@ public static class HotkeyProfileEditor {
         string id = CreateUniqueId("custom-window-action", existingFunctions?.Select(function => function.Id));
         return new HotkeyFunctionDefinition {
             Id = id,
-            Name = "New Window Action",
+            Name = "New hotkey",
             Category = "Custom Functions",
             Enabled = false,
             Hotkey = string.Empty,
@@ -28,36 +28,47 @@ public static class HotkeyProfileEditor {
     }
 
     /// <summary>
-    /// Creates a layout rule from a window action.
+    /// Creates a window rule ready for user editing. It starts disabled so that it cannot move windows before it is saved.
     /// </summary>
-    /// <param name="function">Source function.</param>
-    /// <param name="titlePattern">Window title wildcard pattern.</param>
-    /// <param name="processNamePattern">Process name wildcard pattern.</param>
     /// <param name="existingRules">Existing rules used to select a unique id.</param>
-    /// <returns>A new layout rule.</returns>
-    public static WindowRuleDefinition CreateRuleFromFunction(
-        HotkeyFunctionDefinition function,
-        string? titlePattern,
-        string? processNamePattern,
-        IEnumerable<WindowRuleDefinition>? existingRules) {
-        if (function == null) {
-            throw new ArgumentNullException(nameof(function));
-        }
-
-        if (function.WindowAction == null) {
-            throw new InvalidOperationException("Function does not have a window action.");
-        }
-
+    /// <returns>A new window rule.</returns>
+    public static WindowRuleDefinition CreateWindowRule(IEnumerable<WindowRuleDefinition>? existingRules) {
         return new WindowRuleDefinition {
-            Id = CreateUniqueId(NormalizeId(function.Id, "rule"), existingRules?.Select(rule => rule.Id)),
-            Name = function.Name,
-            Match = new WindowRuleMatchDefinition {
-                TitlePattern = NormalizePattern(titlePattern),
-                ProcessNamePattern = NormalizePattern(processNamePattern),
-                ProcessPathPattern = "*"
-            },
-            Action = CloneWindowAction(function.WindowAction)
+            Id = CreateUniqueId("window-rule", existingRules?.Select(rule => rule.Id)),
+            Name = "New rule",
+            Enabled = false,
+            RunWhenOpened = true
         };
+    }
+
+    /// <summary>
+    /// Normalizes a process pattern. Windows shows names with an extension, while rules match the name without it.
+    /// </summary>
+    /// <param name="value">User-entered process name.</param>
+    /// <returns>A usable wildcard pattern.</returns>
+    public static string NormalizeProcessPattern(string? value) {
+        string pattern = NormalizePattern(value);
+        return pattern.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && pattern.Length > 4 ? pattern[..^4] : pattern;
+    }
+
+    /// <summary>
+    /// Builds a title pattern that matches the entered text anywhere, unless it already contains wildcards.
+    /// </summary>
+    /// <param name="value">User-entered title text.</param>
+    /// <returns>A usable wildcard pattern.</returns>
+    public static string NormalizeTitlePattern(string? value) {
+        string pattern = NormalizePattern(value);
+        return pattern.IndexOfAny(['*', '?']) >= 0 ? pattern : $"*{pattern}*";
+    }
+
+    /// <summary>
+    /// Determines whether a rule names a window, rather than matching every window on the desktop.
+    /// </summary>
+    /// <param name="match">Rule match criteria.</param>
+    /// <returns><c>true</c> when at least one pattern narrows the match.</returns>
+    public static bool HasCondition(WindowRuleMatchDefinition match) {
+        return new[] { match.TitlePattern, match.ProcessNamePattern, match.ProcessPathPattern }
+            .Any(pattern => !string.IsNullOrWhiteSpace(pattern) && pattern.Trim().Trim('*').Length > 0);
     }
 
     /// <summary>

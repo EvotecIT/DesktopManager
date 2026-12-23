@@ -12,7 +12,11 @@ public sealed partial class WorkspaceRecoveryPanel : UserControl, IDisposable {
     private string _snapshotPath => WorkspaceRecoverySettings.GetSnapshotPath(ProfileRoot);
     private WorkspaceRecoverySettings _settings = new();
     private DispatcherQueueTimer? _timer;
-    private bool _busy;
+    private volatile bool _busy;
+
+    /// <summary>Gets whether a layout restore is opening or moving windows.</summary>
+    internal bool IsPlacingWindows => _busy;
+    internal bool DisplaysChanging => _settling;
     private bool _started;
     private bool _automaticCaptureReady;
     private bool _settingsFailed;

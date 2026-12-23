@@ -1,10 +1,10 @@
 namespace DesktopManager.App;
 
 internal sealed class MonitorAdvancedColorOption {
-    public MonitorAdvancedColorOption(MonitorAdvancedColorInfo info) {
+    public MonitorAdvancedColorOption(MonitorAdvancedColorInfo info, string displayName) {
         Index = info.Index;
         DeviceId = info.DeviceId;
-        DisplayName = $"{info.Index}: {info.DeviceName}";
+        DisplayName = displayName;
         HdrState = info.HdrSupported
             ? info.HdrEnabled ? "HDR on" : "HDR off"
             : "HDR unavailable";

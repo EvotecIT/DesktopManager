@@ -18,10 +18,7 @@ public static class WallpaperHistory
     private const int MutexWaitTimeoutMilliseconds = 5000;
 
     private static string DefaultHistoryFilePath =>
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "DesktopManager",
-            "wallpaper-history.json");
+        Path.Combine(DesktopStateStore.RootDirectory, "wallpaper-history.json");
 
     private static string HistoryFilePath =>
         GetHistoryFilePath();

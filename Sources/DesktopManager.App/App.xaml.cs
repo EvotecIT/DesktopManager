@@ -15,6 +15,8 @@ public sealed partial class App : Application {
     // Explicit alternate workspace keeps recovery snapshots and the hotkey profile together.
     internal static WorkspaceCatalog Catalog { get; set; } = WorkspaceCatalog.Empty;
     internal static string? WorkspaceDirectory { get; private set; }
+    internal static bool IsPortable { get; private set; }
+    internal static string? PortableError { get; private set; }
 
     /// <summary>
     /// Initializes the DesktopManager application.
@@ -36,6 +38,19 @@ public sealed partial class App : Application {
             if (processArguments[index] == "--workspace-directory") {
                 if (index + 1 >= processArguments.Length) { throw new ArgumentException("--workspace-directory requires a path."); }
                 WorkspaceDirectory = Path.GetFullPath(processArguments[++index]);
+            }
+        }
+        // The sign-in command names the Data folder, so an explicit path can still be this portable copy.
+        if (WorkspaceDirectory == null || Core.PortableData.IsDataDirectory(AppContext.BaseDirectory, WorkspaceDirectory)) {
+            try {
+                WorkspaceDirectory = Core.PortableData.Find(AppContext.BaseDirectory) ?? WorkspaceDirectory;
+                IsPortable = Core.PortableData.IsDataDirectory(AppContext.BaseDirectory, WorkspaceDirectory);
+                if (IsPortable) {
+                    DesktopStateStore.RootDirectory = Path.Combine(WorkspaceDirectory!, "State");
+                }
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                WorkspaceDirectory = null;
+                PortableError = $"This portable copy cannot save next to the app, so it uses your Windows account settings. Move it to a folder you can write to. {ex.Message}";
             }
         }
         bool startMinimized = ShouldStartMinimized(args.Arguments, processArguments);

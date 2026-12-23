@@ -92,7 +92,7 @@ The monitor target to use when MonitorIndex is not specified.
 Type: WindowMonitorTargetKind
 Parameter Sets: __AllParameterSets
 Aliases: None
-Possible values: Current, TopLeft, TopRight, BottomLeft, BottomRight
+Possible values: Current, TopLeft, TopRight, BottomLeft, BottomRight, Next, Previous
 
 Required: False
 Position: named
@@ -156,7 +156,7 @@ The placement to apply.
 Type: WindowPlacementKind
 Parameter Sets: __AllParameterSets
 Aliases: None
-Possible values: Restore, Maximize, LeftHalf, RightHalf, ExactRectangle
+Possible values: Restore, Maximize, LeftHalf, RightHalf, ExactRectangle, TopHalf, BottomHalf, TopLeft, TopRight, BottomLeft, BottomRight, Center
 
 Required: True
 Position: named

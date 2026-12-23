@@ -12,17 +12,15 @@ This document captures the image-model design direction for the DesktopManager d
 
 ## Current App Surface
 
-The WinUI app opens on **Monitors**. Select a display to inspect its size, scale, position and refresh rate. Dragging a secondary display previews a position. **Apply position** asks for confirmation, and **Reset** reads the actual layout again. **Move Active Window** uses the last eligible foreground window outside DesktopManager. The work area switch controls whether the placement grid excludes the taskbar.
+The WinUI app opens on **Monitors**. Select a display to inspect its size, scale, position and refresh rate. Dragging a secondary display previews a position. **Apply position** asks for confirmation, and **Reset** reads the actual layout again. **Move the last window you used** acts on the last eligible foreground window outside DesktopManager. The **Color and HDR** tab covers HDR on each display. The work area switch controls whether the placement grid excludes the taskbar.
 
-The dashboard lists rules from the loaded profile. **Last run** shows the last placement attempt for each matching rule in the current session. A dash means no placement was attempted. Check **Diagnostics** for verification results. Select a rule to edit its name or match criteria. **Add Rule** opens the hotkey editor where a saved window action supplies the placement. **Monitor Profiles** opens **Desktop state**, which provides the following controls.
+**Hotkeys** lists each shortcut with what it does. Select one to edit it. Choose the shortcut button and press the keys to record a new one. The keys stay inside DesktopManager while recording. Pick a display, including the next or previous one, then a position. **Try it** runs the action on the last window you used.
 
-- power and interactive-session status, bounded keep-awake, and session lock
-- cohesive workstation profile capture, apply, and removal
-- active audio endpoint volume, mute, and default-role controls
-- personalization snapshots and taskbar auto-hide
-- supported per-radio inventory and explicit state changes
-- an isolated, acknowledged experimental airplane-mode control
-- the supported virtual-desktop window inspection and move operations
+**Window Rules** places windows by app name or title. A rule can run when a matching window opens, or only when you choose **Apply now**. The first matching rule wins. A new window is placed once, so moving it afterwards sticks. Windows that are already open when DesktopManager starts are left alone. **Preview matches** shows which open windows each rule would move. **Pick** fills in the app name from an open window.
+
+**PC Controls** covers power and keep-awake, saved PC profiles, sound devices, the taskbar and appearance, wireless devices, and moving a window to another virtual desktop.
+
+**Settings** holds the light, dark or Windows color choice, startup and tray behavior, and the hotkey switch.
 
 Click the notification icon to open quick actions, double-click to show the main window, or right-click for the native menu. The flyout includes the live map, placement buttons, rules, hotkeys, diagnostics, [automation](DesktopManager.AutomationWorkspace.md) and recent session activity. The rail collapses to icons when the window narrows.
 
@@ -46,9 +44,12 @@ The app should use a compact left navigation rail and keep all product surfaces 
 
 - `Monitors`
 - `Hotkeys`
-- `Layout Rules`
+- `Window Rules`
+- `Workspace`
+- `Automation`
+- `PC Controls`
 - `Diagnostics`
-- `Startup`
+- `Settings`
 
 The top area should include runtime status, hotkey status, active profile, and quick actions:
 

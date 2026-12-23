@@ -50,9 +50,8 @@ public sealed partial class DesktopStatePanel : UserControl {
         try {
             SystemPowerStatus power = _powerService.GetStatus();
             DesktopSessionInfo session = _sessionService.GetCurrentSession();
-            string battery = power.HasBattery ? $", battery {power.BatteryPercent?.ToString() ?? "unknown"}%" : ", no battery";
-            string lockState = session.IsLocked.HasValue ? (session.IsLocked.Value ? "locked" : "unlocked") : "lock unknown";
-            SystemStateText.Text = $"{power.PowerLineState}{battery}. Session {session.SessionId}: {session.DomainName}\\{session.UserName}, {session.Protocol}, {lockState}, idle {session.IdleTime:g}.";
+            string source = !power.HasBattery ? "Running on mains power" : $"{(power.PowerLineState == PowerLineState.Online ? "Plugged in" : "On battery")}, {power.BatteryPercent?.ToString() ?? "unknown"}% charged";
+            SystemStateText.Text = $"Signed in as {session.UserName}. {source}.";
 
             ReplaceItems(_audioEndpoints, _audioService.GetEndpoints(AudioDataFlow.All, AudioEndpointState.Active));
             if (_audioEndpoints.Count > 0 && AudioEndpointsComboBox.SelectedItem == null) {
@@ -67,7 +66,7 @@ public sealed partial class DesktopStatePanel : UserControl {
             ReplaceItems(_workstationProfiles, WorkstationProfileStore.List());
             ReplaceItems(_personalizationSnapshots, PersonalizationStateStore.ListSnapshots());
             TaskbarAutoHideSwitch.IsOn = _taskbarService.GetTaskbarAutoHide();
-            ShowStatus("Desktop state refreshed.", InfoBarSeverity.Success);
+            StatusInfo.IsOpen = false;
         } catch (Exception ex) {
             ShowStatus(ex.Message, InfoBarSeverity.Error);
         } finally {
@@ -89,7 +88,7 @@ public sealed partial class DesktopStatePanel : UserControl {
 
     private async void ApplyAudioButton_Click(object sender, RoutedEventArgs e) {
         if (AudioEndpointsComboBox.SelectedItem is not AudioEndpointInfo endpoint) {
-            ShowStatus("Select an audio endpoint first.", InfoBarSeverity.Warning);
+            ShowStatus("Choose a sound device first.", InfoBarSeverity.Warning);
             return;
         }
 
@@ -100,8 +99,8 @@ public sealed partial class DesktopStatePanel : UserControl {
             if (roles.Length > 0) {
                 _audioService.SetDefaultAudioDevice(endpoint.Id, roles);
             }
-            ShowStatus($"Updated {endpoint.Name}.", InfoBarSeverity.Success);
             await RefreshAllAsync();
+            ShowStatus($"Updated {endpoint.Name}.", InfoBarSeverity.Success);
         } catch (Exception ex) {
             ShowStatus(ex.Message, InfoBarSeverity.Error);
         }
@@ -117,7 +116,7 @@ public sealed partial class DesktopStatePanel : UserControl {
             _keepAwakeLease = KeepAwakeSwitch.IsOn
                 ? _powerService.CreateKeepAwakeLease(KeepAwakeOptions.System | KeepAwakeOptions.Display)
                 : null;
-            ShowStatus(KeepAwakeSwitch.IsOn ? "Keep-awake request started." : "Keep-awake request stopped.", InfoBarSeverity.Success);
+            ShowStatus(KeepAwakeSwitch.IsOn ? "This PC and its displays stay awake." : "This PC can sleep again.", InfoBarSeverity.Success);
         } catch (Exception ex) {
             KeepAwakeSwitch.IsOn = false;
             ShowStatus(ex.Message, InfoBarSeverity.Error);
@@ -126,7 +125,7 @@ public sealed partial class DesktopStatePanel : UserControl {
 
     private async void LockSessionButton_Click(object sender, RoutedEventArgs e) {
         try {
-            if (await ConfirmAsync("Lock this session?", "DesktopManager will lock the current Windows session immediately.")) {
+            if (await ConfirmAsync("Lock this PC?", "You will need to sign in again.")) {
                 _powerService.LockWorkstation();
             }
         } catch (Exception ex) {
@@ -140,17 +139,17 @@ public sealed partial class DesktopStatePanel : UserControl {
             WorkstationProfile profile = _workstationProfileService.CaptureProfile();
             WorkstationProfileStore.Save(name, profile);
             await RefreshAllAsync();
-        }, $"Saved workstation profile '{name}'.");
+        }, $"Saved PC profile '{name}'.");
     }
 
     private async void ApplyWorkstationProfileButton_Click(object sender, RoutedEventArgs e) {
         string? name = WorkstationProfilesComboBox.SelectedItem as string;
         if (string.IsNullOrWhiteSpace(name)) {
-            ShowStatus("Select a workstation profile first.", InfoBarSeverity.Warning);
+            ShowStatus("Select a PC profile first.", InfoBarSeverity.Warning);
             return;
         }
 
-        if (!await ConfirmAsync("Apply workstation profile?", $"Apply monitor, audio, taskbar, and personalization state from '{name}'?")) {
+        if (!await ConfirmAsync("Apply PC profile?", $"Change displays, sound, taskbar and appearance to '{name}'?")) {
             return;
         }
 
@@ -167,12 +166,12 @@ public sealed partial class DesktopStatePanel : UserControl {
                 string error = string.IsNullOrWhiteSpace(result.Error) ? "The operation failed without an error message." : result.Error;
                 string rollback = result.RolledBack ? " Previous desktop state was restored." : string.Empty;
                 string restart = result.RestartRequired ? " Display changes also require a system restart." : string.Empty;
-                ShowStatus($"Could not apply workstation profile '{name}': {error}{rollback}{restart}{warnings}", InfoBarSeverity.Error);
+                ShowStatus($"Could not apply PC profile '{name}': {error}{rollback}{restart}{warnings}", InfoBarSeverity.Error);
                 return;
             }
 
             ShowStatus(
-                $"Applied workstation profile '{name}'.{warnings}",
+                $"Applied PC profile '{name}'.{warnings}",
                 result.Warnings.Count == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
         } catch (Exception ex) {
             ShowStatus(ex.Message, InfoBarSeverity.Error);
@@ -181,14 +180,14 @@ public sealed partial class DesktopStatePanel : UserControl {
 
     private async void DeleteWorkstationProfileButton_Click(object sender, RoutedEventArgs e) {
         string? name = WorkstationProfilesComboBox.SelectedItem as string;
-        if (string.IsNullOrWhiteSpace(name) || !await ConfirmAsync("Delete workstation profile?", $"Delete '{name}'?")) {
+        if (string.IsNullOrWhiteSpace(name) || !await ConfirmAsync("Delete PC profile?", $"Delete '{name}'?")) {
             return;
         }
 
         await RunOperationAsync(async () => {
             WorkstationProfileStore.Delete(name);
             await RefreshAllAsync();
-        }, $"Deleted workstation profile '{name}'.");
+        }, $"Deleted PC profile '{name}'.");
     }
 
     private void ApplyTaskbarButton_Click(object sender, RoutedEventArgs e) {
@@ -205,12 +204,12 @@ public sealed partial class DesktopStatePanel : UserControl {
         await RunOperationAsync(async () => {
             PersonalizationStateStore.SaveSnapshot(name, _personalizationService.CaptureSnapshot());
             await RefreshAllAsync();
-        }, $"Saved personalization snapshot '{name}'.");
+        }, $"Saved saved appearance '{name}'.");
     }
 
     private async void RestorePersonalizationButton_Click(object sender, RoutedEventArgs e) {
         string? name = PersonalizationSnapshotsComboBox.SelectedItem as string;
-        if (string.IsNullOrWhiteSpace(name) || !await ConfirmAsync("Restore personalization?", $"Restore the settings in '{name}'?")) {
+        if (string.IsNullOrWhiteSpace(name) || !await ConfirmAsync("Restore this appearance?", $"Restore the settings in '{name}'?")) {
             return;
         }
 
@@ -218,19 +217,19 @@ public sealed partial class DesktopStatePanel : UserControl {
             () => Task.Run(() => _personalizationService.Restore(
                 PersonalizationStateStore.LoadSnapshot(name),
                 restoreMachinePolicies: false)),
-            $"Restored personalization snapshot '{name}'.");
+            $"Restored saved appearance '{name}'.");
     }
 
     private async void DeletePersonalizationButton_Click(object sender, RoutedEventArgs e) {
         string? name = PersonalizationSnapshotsComboBox.SelectedItem as string;
-        if (string.IsNullOrWhiteSpace(name) || !await ConfirmAsync("Delete personalization snapshot?", $"Delete '{name}'?")) {
+        if (string.IsNullOrWhiteSpace(name) || !await ConfirmAsync("Delete saved appearance?", $"Delete '{name}'?")) {
             return;
         }
 
         await RunOperationAsync(async () => {
             PersonalizationStateStore.DeleteSnapshot(name);
             await RefreshAllAsync();
-        }, $"Deleted personalization snapshot '{name}'.");
+        }, $"Deleted saved appearance '{name}'.");
     }
 
     private void RadiosComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) {
@@ -241,7 +240,7 @@ public sealed partial class DesktopStatePanel : UserControl {
 
     private async void ApplyRadioButton_Click(object sender, RoutedEventArgs e) {
         if (RadiosComboBox.SelectedItem is not DesktopRadioInfo radio || RadioStateComboBox.SelectedItem is not DesktopRadioState state) {
-            ShowStatus("Select a radio and explicit state first.", InfoBarSeverity.Warning);
+            ShowStatus("Choose a device and whether to turn it on or off.", InfoBarSeverity.Warning);
             return;
         }
 
@@ -252,7 +251,7 @@ public sealed partial class DesktopStatePanel : UserControl {
             if (failed.Length > 0) {
                 string details = string.Join(", ", failed.Select(result =>
                     $"{result.Radio.Name}: access {result.AccessStatus}, effective {result.Radio.State}"));
-                ShowStatus($"Windows did not apply the requested radio state. {details}", InfoBarSeverity.Error);
+                ShowStatus($"Windows did not make the change. {details}", InfoBarSeverity.Error);
                 return;
             }
 
@@ -276,42 +275,67 @@ public sealed partial class DesktopStatePanel : UserControl {
 
     private void RunExperimentalAirplaneOperation(Func<ExperimentalAirplaneModeService, AirplaneModeState> operation) {
         if (ExperimentalAirplaneAcknowledgement.IsChecked != true) {
-            ShowStatus("Acknowledge the experimental API before using global airplane mode.", InfoBarSeverity.Warning);
+            ShowStatus("Select Use the experimental control first.", InfoBarSeverity.Warning);
             return;
         }
 
         try {
             AirplaneModeState state = operation(new ExperimentalAirplaneModeService());
-            AirplaneModeStateText.Text = $"Global airplane mode: {state}";
+            AirplaneModeStateText.Text = $"Airplane mode: {state}";
         } catch (Exception ex) {
             ShowStatus(ex.Message, InfoBarSeverity.Error);
         }
     }
 
-    private void InspectVirtualDesktopButton_Click(object sender, RoutedEventArgs e) {
+    private sealed record WindowChoice(IntPtr Handle, string Title) {
+        public override string ToString() => Title;
+    }
+
+    private sealed record DesktopOption(Guid Id, string Name) {
+        public override string ToString() => Name;
+    }
+
+    private void ListDesktopWindows(object? sender, object e) {
         try {
-            IntPtr handle = ParseHandle(VirtualDesktopWindowHandleBox.Text);
-            using var service = new VirtualDesktopService();
-            Guid desktopId = service.GetWindowDesktopId(handle);
-            VirtualDesktopIdBox.Text = desktopId.ToString();
-            ShowStatus(service.IsWindowOnCurrentDesktop(handle) ? "Window is on the current desktop." : "Window is on another desktop.", InfoBarSeverity.Success);
+            var selected = DesktopWindowChoice.SelectedItem as WindowChoice;
+            // Windows on other desktops are cloaked.
+            var windows = new WindowManager().GetWindows(new WindowQueryOptions {
+                IncludeHidden = false, IncludeCloaked = true, IncludeOwned = false, IncludeEmptyTitles = false
+            }).Where(window => window.ProcessId != Environment.ProcessId)
+                .Select(window => new WindowChoice(window.Handle, window.Title)).OrderBy(window => window.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+            DesktopWindowChoice.ItemsSource = windows;
+            DesktopWindowChoice.SelectedItem = windows.FirstOrDefault(window => window.Handle == selected?.Handle);
         } catch (Exception ex) {
             ShowStatus(ex.Message, InfoBarSeverity.Error);
         }
     }
 
-    private async void MoveVirtualDesktopButton_Click(object sender, RoutedEventArgs e) {
+    private void ShowWindowDesktop(object sender, SelectionChangedEventArgs e) {
+        if (DesktopWindowChoice.SelectedItem is not WindowChoice window) {
+            return;
+        }
         try {
-            IntPtr handle = ParseHandle(VirtualDesktopWindowHandleBox.Text);
-            if (!Guid.TryParse(VirtualDesktopIdBox.Text, out Guid desktopId)) {
-                throw new ArgumentException("Enter a valid desktop ID.");
-            }
-            if (!await ConfirmAsync("Move window?", $"Move window {VirtualDesktopWindowHandleBox.Text} to desktop {desktopId}?")) {
-                return;
-            }
+            using var shell = new ExperimentalVirtualDesktopService();
+            var desktops = shell.GetDesktops().Select(desktop => new DesktopOption(desktop.Id,
+                string.IsNullOrWhiteSpace(desktop.Name) ? $"Desktop {desktop.Index}" : desktop.Name)).ToArray();
+            DesktopChoice.ItemsSource = desktops;
             using var service = new VirtualDesktopService();
-            service.MoveWindowToDesktop(handle, desktopId);
-            ShowStatus("Window moved to the requested virtual desktop.", InfoBarSeverity.Success);
+            Guid current = service.GetWindowDesktopId(window.Handle);
+            DesktopChoice.SelectedItem = desktops.FirstOrDefault(desktop => desktop.Id == current);
+        } catch (Exception ex) {
+            ShowStatus(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private void MoveToDesktop(object sender, RoutedEventArgs e) {
+        if (DesktopWindowChoice.SelectedItem is not WindowChoice window || DesktopChoice.SelectedItem is not DesktopOption desktop) {
+            ShowStatus("Choose a window and a desktop first.", InfoBarSeverity.Warning);
+            return;
+        }
+        try {
+            using var shell = new ExperimentalVirtualDesktopService();
+            shell.RestoreWindow(new WindowPosition { VirtualDesktopId = desktop.Id }, window.Handle);
+            ShowStatus($"Moved “{window.Title}” to {desktop.Name}.", InfoBarSeverity.Success);
         } catch (Exception ex) {
             ShowStatus(ex.Message, InfoBarSeverity.Error);
         }
@@ -337,6 +361,7 @@ public sealed partial class DesktopStatePanel : UserControl {
     private async Task<bool> ConfirmAsync(string title, string message) {
         var dialog = new ContentDialog {
             XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
             Title = title,
             Content = message,
             PrimaryButtonText = "Continue",
@@ -350,17 +375,6 @@ public sealed partial class DesktopStatePanel : UserControl {
         StatusInfo.Message = message;
         StatusInfo.Severity = severity;
         StatusInfo.IsOpen = true;
-    }
-
-    private static IntPtr ParseHandle(string value) {
-        string normalized = value.Trim();
-        long parsed = normalized.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-            ? Convert.ToInt64(normalized.Substring(2), 16)
-            : Convert.ToInt64(normalized, 10);
-        if (parsed == 0) {
-            throw new ArgumentException("Window handle cannot be zero.");
-        }
-        return new IntPtr(parsed);
     }
 
     private static void ReplaceItems<T>(ObservableCollection<T> destination, IEnumerable<T> source) {

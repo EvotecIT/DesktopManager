@@ -394,8 +394,8 @@ the previous app snapshot.
 
 **Restore when DesktopManager starts** retries only missing windows, up to twelve
 attempts separated by two seconds. Already restored and ambiguous windows are not
-reapplied. Closing the app cancels pending retries. Enable the existing **Startup**
-switch separately to launch the app at Windows sign-in; saving recovery settings
+reapplied. Closing the app cancels pending retries. Turn on **Settings > Start
+when I sign in to Windows** separately to launch the app at sign-in; saving recovery settings
 does not create another scheduled task or startup entry.
 
 Periodic capture runs every five minutes after a successful recovery or manual
@@ -413,7 +413,11 @@ keeps recovery files and a separate hotkey profile together:
 DesktopManager.App.exe --workspace-directory "C:\Workspaces\Coding"
 ```
 
-The app's Startup switch preserves this directory in its Windows logon command.
+The **Start when I sign in to Windows** switch preserves this directory in its Windows logon command.
+
+The portable zip contains a `DesktopManager.portable` file. While that file sits next to
+the app, settings, snapshots and logs stay in a `Data` folder beside it. Delete the file to use
+the per-user folders instead. `--workspace-directory` still takes precedence for the workspace.
 
 ## CLI and MCP
 

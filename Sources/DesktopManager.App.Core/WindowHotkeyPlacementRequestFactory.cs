@@ -32,27 +32,9 @@ public static class WindowHotkeyPlacementRequestFactory {
     }
 
     private static global::DesktopManager.WindowMonitorTargetKind ParseMonitorTarget(string monitor) {
-        if (string.Equals(monitor, MonitorTargets.TopLeft, StringComparison.OrdinalIgnoreCase)) {
-            return global::DesktopManager.WindowMonitorTargetKind.TopLeft;
-        }
-
-        if (string.Equals(monitor, MonitorTargets.TopRight, StringComparison.OrdinalIgnoreCase)) {
-            return global::DesktopManager.WindowMonitorTargetKind.TopRight;
-        }
-
-        if (string.Equals(monitor, MonitorTargets.BottomLeft, StringComparison.OrdinalIgnoreCase)) {
-            return global::DesktopManager.WindowMonitorTargetKind.BottomLeft;
-        }
-
-        if (string.Equals(monitor, MonitorTargets.BottomRight, StringComparison.OrdinalIgnoreCase)) {
-            return global::DesktopManager.WindowMonitorTargetKind.BottomRight;
-        }
-
-        if (string.Equals(monitor, MonitorTargets.Current, StringComparison.OrdinalIgnoreCase)) {
-            return global::DesktopManager.WindowMonitorTargetKind.Current;
-        }
-
-        throw new InvalidOperationException($"Unsupported monitor target '{monitor}'.");
+        return MonitorTargets.TryParse(monitor, out global::DesktopManager.WindowMonitorTargetKind target)
+            ? target
+            : throw new InvalidOperationException($"Unsupported monitor target '{monitor}'.");
     }
 
     // Monitor topology still uses built-in COM. Native AOT hosts reach the catch below and keep the stored monitor index.
@@ -67,33 +49,16 @@ public static class WindowHotkeyPlacementRequestFactory {
             global::DesktopManager.MonitorTopologySnapshot topology = new global::DesktopManager.Monitors().GetMonitorTopology(refresh: true);
             global::DesktopManager.MonitorTopologyItem? item = topology.Items.FirstOrDefault(item =>
                 string.Equals(item.Identity.StableKey, action.MonitorStableKey, StringComparison.OrdinalIgnoreCase));
-            return item?.Monitor.Index ?? action.MonitorIndex;
+            // Windows may have given the saved number to another display, so a missing display falls back to the named target.
+            return item?.Monitor.Index;
         } catch {
             return action.MonitorIndex;
         }
     }
 
     private static global::DesktopManager.WindowPlacementKind ParsePlacement(WindowHotkeyActionDefinition action) {
-        if (string.Equals(action.Placement, WindowPlacements.Restore, StringComparison.OrdinalIgnoreCase)) {
-            return global::DesktopManager.WindowPlacementKind.Restore;
-        }
-
-        if (string.Equals(action.Placement, WindowPlacements.LeftHalf, StringComparison.OrdinalIgnoreCase)) {
-            return global::DesktopManager.WindowPlacementKind.LeftHalf;
-        }
-
-        if (string.Equals(action.Placement, WindowPlacements.RightHalf, StringComparison.OrdinalIgnoreCase)) {
-            return global::DesktopManager.WindowPlacementKind.RightHalf;
-        }
-
-        if (string.Equals(action.Placement, WindowPlacements.Maximize, StringComparison.OrdinalIgnoreCase)) {
-            return global::DesktopManager.WindowPlacementKind.Maximize;
-        }
-
-        if (string.Equals(action.Placement, WindowPlacements.ExactRectangle, StringComparison.OrdinalIgnoreCase)) {
-            return global::DesktopManager.WindowPlacementKind.ExactRectangle;
-        }
-
-        throw new InvalidOperationException($"Unsupported window placement '{action.Placement}'.");
+        return WindowPlacements.TryParse(action.Placement, out global::DesktopManager.WindowPlacementKind placement)
+            ? placement
+            : throw new InvalidOperationException($"Unsupported window placement '{action.Placement}'.");
     }
 }

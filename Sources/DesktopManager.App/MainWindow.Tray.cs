@@ -64,7 +64,7 @@ public sealed partial class MainWindow {
         _commandsDialog?.Hide();
         AutomationPage.Disarm();
         ShowWindow(_windowHandle, SW_HIDE);
-        AddLog("Window hidden to tray.");
+        AddLog("DesktopManager is still running in the tray.");
     }
 
     private void ShowMainWindow() {
@@ -92,8 +92,48 @@ public sealed partial class MainWindow {
             ShowAutomationForExit();
             return;
         }
+        if (AskAboutEditsBeforeExit()) { return; }
         _exitRequested = true;
         Close();
+    }
+
+    private bool _askingAboutEdits;
+
+    private bool AskAboutEditsBeforeExit() {
+        if (!HotkeysView.HasUnsavedChanges && !RulesView.HasUnsavedChanges) {
+            return false;
+        }
+        if (!_askingAboutEdits) {
+            _ = AskAboutEditsAndExit();
+        }
+        return true;
+    }
+
+    private async Task AskAboutEditsAndExit() {
+        _askingAboutEdits = true;
+        try {
+            _flyout?.AppWindow.Hide();
+            ShowMainWindow();
+            if (HotkeysView.HasUnsavedChanges) {
+                ShowPage("Hotkeys");
+                if (!await Resolve(HotkeysView.EditedName, HotkeysView.SaveSelected, HotkeysView.DiscardChanges)) { return; }
+            }
+            if (RulesView.HasUnsavedChanges) {
+                ShowPage("Window Rules");
+                if (!await Resolve(RulesView.EditedName, RulesView.SaveSelected, RulesView.DiscardChanges)) { return; }
+            }
+        } finally {
+            _askingAboutEdits = false;
+        }
+        ExitFromTray();
+    }
+
+    private async Task<bool> Resolve(string name, Func<bool> save, Action discard) {
+        bool? answer = await AskToSave(name);
+        if (answer == false) {
+            discard();
+        }
+        return answer != null && (answer == false || save());
     }
 
     private IntPtr TrayWindowProc(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam) {
@@ -130,7 +170,7 @@ public sealed partial class MainWindow {
         NOTIFYICONDATA data = CreateNotifyIconData();
         _trayIconAdded = Shell_NotifyIcon(NIM_ADD, ref data);
         if (!_trayIconAdded) {
-            AddLog("Tray icon unavailable; close-to-tray disabled until the icon can be added.", true);
+            AddLog("Windows did not add the tray icon, so closing the window exits the app.", true);
         } else {
             UpdateTrayTooltip();
         }
@@ -141,9 +181,9 @@ public sealed partial class MainWindow {
         IntPtr menu = CreatePopupMenu();
         try {
             AppendMenu(menu, MF_STRING, OpenMenuCommand, "Open");
-            AppendMenu(menu, MF_STRING, ToggleHotkeysMenuCommand, _profile.Enabled ? "Disable Hotkeys" : "Enable Hotkeys");
-            AppendMenu(menu, MF_STRING, ApplyRulesMenuCommand, "Apply Rules");
-            AppendMenu(menu, MF_STRING, ReloadProfileMenuCommand, "Reload Profile");
+            AppendMenu(menu, MF_STRING, ToggleHotkeysMenuCommand, _profile.Enabled ? "Pause hotkeys" : "Resume hotkeys");
+            AppendMenu(menu, MF_STRING, ApplyRulesMenuCommand, "Apply window rules");
+            AppendMenu(menu, MF_STRING, ReloadProfileMenuCommand, "Reload settings");
             AppendMenu(menu, MF_STRING, ExitMenuCommand, "Exit");
             SetForegroundWindow(_windowHandle);
             int command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, point.X, point.Y, 0, _windowHandle, IntPtr.Zero);
@@ -154,7 +194,7 @@ public sealed partial class MainWindow {
             } else if (command == ApplyRulesMenuCommand) {
                 ApplyLayoutRules(addDetailsToLog: true);
             } else if (command == ReloadProfileMenuCommand) {
-                ReloadProfileFromTray();
+                ReloadProfile();
             } else if (command == ExitMenuCommand) {
                 ExitFromTray();
             }

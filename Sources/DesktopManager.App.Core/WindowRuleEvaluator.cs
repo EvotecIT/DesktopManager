@@ -9,10 +9,12 @@ public static class WindowRuleEvaluator {
     /// </summary>
     /// <param name="layouts">Layout profiles to inspect.</param>
     /// <param name="window">Observed window metadata.</param>
+    /// <param name="openedOnly">Whether to use only rules that run when a window opens.</param>
     /// <returns>A rule evaluation result.</returns>
     public static WindowRuleEvaluation Evaluate(
         IEnumerable<WindowLayoutProfileDefinition>? layouts,
-        WindowRuleObservation window) {
+        WindowRuleObservation window,
+        bool openedOnly = false) {
         if (window == null) {
             throw new ArgumentNullException(nameof(window));
         }
@@ -22,7 +24,7 @@ public static class WindowRuleEvaluator {
         }
 
         foreach (WindowLayoutProfileDefinition layout in layouts.Where(layout => layout.Enabled)) {
-            foreach (WindowRuleDefinition rule in layout.Rules.Where(rule => rule.Enabled)) {
+            foreach (WindowRuleDefinition rule in layout.Rules.Where(rule => rule.Enabled && (!openedOnly || rule.RunWhenOpened))) {
                 if (!Matches(rule.Match, window)) {
                     continue;
                 }

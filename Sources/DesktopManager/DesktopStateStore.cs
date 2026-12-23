@@ -187,11 +187,12 @@ public static class DesktopStateStore {
         return Path.Combine(directory, validated + ".png");
     }
 
+    /// <summary>Per-user state folder. A portable app points this at its own folder before it reads any state.</summary>
+    internal static string RootDirectory { get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DesktopManager");
+
     private static string GetCategoryDirectory(string category) {
-        string root = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "DesktopManager");
-        return Path.Combine(root, ValidateName(category));
+        return Path.Combine(RootDirectory, ValidateName(category));
     }
 
     internal static string ValidateName(string name) {

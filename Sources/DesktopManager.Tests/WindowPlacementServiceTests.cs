@@ -141,6 +141,20 @@ public class WindowPlacementServiceTests {
     }
 
     [TestMethod]
+    public void ResolveAdjacentMonitor_ReadsRowsAndWraps() {
+        Monitor topLeft = CreateMonitor(7, -1920, 0, 0, 1080);
+        Monitor topRight = CreateMonitor(4, 0, 0, 1920, 1080);
+        Monitor bottom = CreateMonitor(2, -1920, 1080, 0, 2160);
+        Monitor[] displays = { bottom, topRight, topLeft };
+
+        Assert.AreSame(topRight, WindowPlacementService.ResolveAdjacentMonitor(displays, topLeft, WindowMonitorTargetKind.Next));
+        Assert.AreSame(bottom, WindowPlacementService.ResolveAdjacentMonitor(displays, topRight, WindowMonitorTargetKind.Next));
+        Assert.AreSame(topLeft, WindowPlacementService.ResolveAdjacentMonitor(displays, bottom, WindowMonitorTargetKind.Next));
+        Assert.AreSame(bottom, WindowPlacementService.ResolveAdjacentMonitor(displays, topLeft, WindowMonitorTargetKind.Previous));
+        Assert.AreSame(topLeft, WindowPlacementService.ResolveAdjacentMonitor(new[] { topLeft }, topLeft, WindowMonitorTargetKind.Next));
+    }
+
+    [TestMethod]
     public void CurrentMonitor_CenterInStaggeredGap_UsesLargestIntersectionInsteadOfStaleIndex() {
         Monitor first = CreateMonitor(0, 0, 0, 1920, 1080);
         Monitor second = CreateMonitor(1, 1920, 900, 3840, 1980);

@@ -62,7 +62,7 @@ public sealed partial class MainWindow {
             void Fact(string name, string value) {
                 int row = details.RowDefinitions.Count;
                 details.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var label = new TextBlock { Text = name, Foreground = DisplayMap.Brush(0x536279) };
+                var label = new TextBlock { Text = name, Opacity = 0.75 };
                 var fact = new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap };
                 Grid.SetRow(label, row);
                 Grid.SetRow(fact, row);

@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The published folder and zip are portable. The installer excludes this file, so installed copies use per-user settings. -->
+    <None Update="DesktopManager.portable" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Compile the UI-independent workspace contracts without projecting WPF into WinUI. -->
     <Compile Include="..\DesktopManager.Cli\CommandLineException.cs" Link="Automation\CommandLineException.cs" />
     <Compile Include="..\DesktopManager.Cli\ControlWorkflow.cs" Link="Automation\ControlWorkflow.cs" />

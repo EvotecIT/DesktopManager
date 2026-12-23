@@ -21,6 +21,12 @@ public sealed class HotkeyProfile {
     /// <summary>Whether saved layout rules should be applied automatically when the app starts.</summary>
     public bool ApplyRulesOnStartup { get; set; }
 
+    /// <summary>Whether rules marked to run when a window opens are active.</summary>
+    public bool WindowOpenRulesEnabled { get; set; } = true;
+
+    /// <summary>App colors: follow Windows, light or dark.</summary>
+    public string Theme { get; set; } = AppThemes.System;
+
     /// <summary>Hotkey registration backend.</summary>
     public string HotkeyBackend { get; set; } = HotkeyBackendKinds.LowLevelKeyboardHook;
 
@@ -35,6 +41,20 @@ public sealed class HotkeyProfile {
 
     /// <summary>Saved DisplayFusion-style layout profiles and window placement rules.</summary>
     public List<WindowLayoutProfileDefinition> Layouts { get; set; } = new();
+}
+
+/// <summary>
+/// Supported app color choices.
+/// </summary>
+public static class AppThemes {
+    /// <summary>Follow the Windows app mode.</summary>
+    public const string System = "System";
+
+    /// <summary>Always use light colors.</summary>
+    public const string Light = "Light";
+
+    /// <summary>Always use dark colors.</summary>
+    public const string Dark = "Dark";
 }
 
 /// <summary>

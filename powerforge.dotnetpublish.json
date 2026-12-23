@@ -149,7 +149,8 @@
       "HarvestDirectoryRefId": "INSTALLFOLDER",
       "HarvestComponentGroupId": "ProductFiles",
       "HarvestExcludePatterns": [
-        "Microsoft.UI.Xaml.Phone.dll"
+        "Microsoft.UI.Xaml.Phone.dll",
+        "DesktopManager.portable"
       ],
       "MsBuildProperties": {
         "SuppressIces": "ICE03"

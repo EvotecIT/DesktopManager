@@ -7,6 +7,85 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ShellBrush" Color="#F8F9FC"/>
+                    <SolidColorBrush x:Key="TitleBarBrush" Color="#F1F3F7"/>
+                    <SolidColorBrush x:Key="PageBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF"/>
+                    <SolidColorBrush x:Key="SubtleBrush" Color="#F7F9FC"/>
+                    <SolidColorBrush x:Key="LineBrush" Color="#DEE2E8"/>
+                    <SolidColorBrush x:Key="SuccessPanelBrush" Color="#E2F3E9"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ShellBrush" Color="#1B1F24"/>
+                    <SolidColorBrush x:Key="TitleBarBrush" Color="#171A1F"/>
+                    <SolidColorBrush x:Key="PageBrush" Color="#1E2227"/>
+                    <SolidColorBrush x:Key="PanelBrush" Color="#262B32"/>
+                    <SolidColorBrush x:Key="SubtleBrush" Color="#21262C"/>
+                    <SolidColorBrush x:Key="LineBrush" Color="#39404A"/>
+                    <SolidColorBrush x:Key="SuccessPanelBrush" Color="#1D3A2A"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="ShellBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="TitleBarBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="PageBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="PanelBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="SubtleBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="LineBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="SuccessPanelBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <!-- One brand accent for both themes. Controls pick the shade that suits light or dark. -->
+            <Color x:Key="SystemAccentColor">#1266B7</Color>
+            <Color x:Key="SystemAccentColorDark1">#1266B7</Color>
+            <Color x:Key="SystemAccentColorDark2">#105EA6</Color>
+            <Color x:Key="SystemAccentColorDark3">#0B4783</Color>
+            <Color x:Key="SystemAccentColorLight1">#3C8FDD</Color>
+            <Color x:Key="SystemAccentColorLight2">#62B6FF</Color>
+            <Color x:Key="SystemAccentColorLight3">#8CC8FA</Color>
+            <Style x:Key="PanelCard" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource PanelBrush}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource LineBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="8"/>
+                <Setter Property="Padding" Value="16"/>
+            </Style>
+            <Style x:Key="TabButton" TargetType="RadioButton">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Grid x:Name="Root" Background="Transparent" Padding="12,13,12,10" CornerRadius="4">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Root.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/></VisualState.Setters></VisualState>
+                                        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Root.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}"/></VisualState.Setters></VisualState>
+                                    </VisualStateGroup>
+                                    <VisualStateGroup x:Name="CheckStates">
+                                        <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Line.Opacity" Value="1"/><Setter Target="Label.Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/></VisualState.Setters></VisualState>
+                                        <VisualState x:Name="Unchecked"/>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                <Border x:Name="Line" Height="3" CornerRadius="1.5" Margin="0,0,0,-10" VerticalAlignment="Bottom" Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="FieldLabel" TargetType="TextBlock">
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="FontSize" Value="13"/>
+            </Style>
+            <Style x:Key="Hint" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+            </Style>
+            <Style x:Key="ConfirmAction" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

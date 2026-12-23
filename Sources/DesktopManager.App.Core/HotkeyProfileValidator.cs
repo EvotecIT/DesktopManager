@@ -31,7 +31,7 @@ public static class HotkeyProfileValidator {
         HashSet<string> enabledHotkeys = new(StringComparer.OrdinalIgnoreCase);
         for (int index = 0; index < profile.Functions.Count; index++) {
             HotkeyFunctionDefinition? function = profile.Functions[index];
-            string prefix = $"Function {index + 1}";
+            string prefix = string.IsNullOrWhiteSpace(function?.Name) ? $"Hotkey {index + 1}" : $"Hotkey '{function.Name}'";
             if (function == null) {
                 result.Errors.Add($"{prefix} is empty.");
                 continue;
@@ -104,7 +104,9 @@ public static class HotkeyProfileValidator {
 
             HashSet<string> ruleIds = new(StringComparer.OrdinalIgnoreCase);
             for (int ruleIndex = 0; ruleIndex < layout.Rules.Count; ruleIndex++) {
-                ValidateRule(layout.Rules[ruleIndex], $"{layoutPrefix} rule {ruleIndex + 1}", ruleIds, result);
+                string? ruleName = layout.Rules[ruleIndex]?.Name;
+                string rulePrefix = string.IsNullOrWhiteSpace(ruleName) ? $"{layoutPrefix} rule {ruleIndex + 1}" : $"Rule '{ruleName}'";
+                ValidateRule(layout.Rules[ruleIndex], rulePrefix, ruleIds, result);
             }
         }
     }
@@ -145,11 +147,11 @@ public static class HotkeyProfileValidator {
             result.Errors.Add($"{prefix} has invalid window target '{action.Target}'.");
         }
 
-        if (!IsKnownMonitorTarget(action.Monitor)) {
+        if (!MonitorTargets.TryParse(action.Monitor, out _)) {
             result.Errors.Add($"{prefix} has invalid monitor target '{action.Monitor}'.");
         }
 
-        if (!IsKnownPlacement(action.Placement)) {
+        if (!WindowPlacements.TryParse(action.Placement, out _)) {
             result.Errors.Add($"{prefix} has invalid placement '{action.Placement}'.");
         } else if (string.Equals(action.Placement, WindowPlacements.ExactRectangle, StringComparison.OrdinalIgnoreCase) &&
             !HasCompleteExactRectangle(action)) {
@@ -169,22 +171,6 @@ public static class HotkeyProfileValidator {
 
     private static bool IsKnownWindowTarget(string target) {
         return string.Equals(target, WindowTargets.ActiveWindow, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsKnownMonitorTarget(string monitor) {
-        return string.Equals(monitor, MonitorTargets.Current, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(monitor, MonitorTargets.TopLeft, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(monitor, MonitorTargets.TopRight, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(monitor, MonitorTargets.BottomLeft, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(monitor, MonitorTargets.BottomRight, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsKnownPlacement(string placement) {
-        return string.Equals(placement, WindowPlacements.Restore, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(placement, WindowPlacements.LeftHalf, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(placement, WindowPlacements.RightHalf, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(placement, WindowPlacements.Maximize, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(placement, WindowPlacements.ExactRectangle, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool HasCompleteExactRectangle(WindowHotkeyActionDefinition action) {

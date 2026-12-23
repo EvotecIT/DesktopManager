@@ -11,7 +11,7 @@ public sealed partial class WorkspaceRecoveryPanel {
     private DisplayRecoverySession _session = new(Root);
     private DispatcherQueueTimer? _settleTimer;
     private CancellationTokenSource? _restore;
-    private bool _settling;
+    private volatile bool _settling;
     private string? _sample;
     private int _attempts;
     private uint? _inputAtHint;

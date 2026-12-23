@@ -391,7 +391,7 @@ For using in PowerShell you can install it from PowerShell Gallery
 Install-Module DesktopManager -Force -Verbose
 ```
 
-For the daily Windows tray app, use the DesktopManager MSI release artifact when available. The installer creates a Start Menu shortcut, and the app's Startup toggle registers the current user for minimized tray startup.
+For the daily Windows tray app, use the DesktopManager MSI release artifact when available. The installer creates a Start Menu shortcut, and **Settings > Start when I sign in to Windows** starts it in the tray. The portable zip keeps its settings in a `Data` folder next to the app.
 
 From source, the app and MSI are built through PowerForge:
 

@@ -17,6 +17,8 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
 
     public event EventHandler<string>? StatusChanged;
 
+    public event Action<HotkeyRun>? Executed;
+
     public int RegisteredCount => _registrations.Count;
     // Once an unregister failed, clearing the list cannot establish that the binding is gone.
     internal bool UnregisterFailed { get; private set; }
@@ -26,7 +28,6 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
         Stop();
 
         if (!profile.Enabled) {
-            OnStatusChanged("Profile is disabled.");
             return;
         }
 
@@ -62,8 +63,6 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
                 OnStatusChanged($"{function.Name}: {ex.Message}");
             }
         }
-
-        OnStatusChanged($"Registered {_registrations.Count} hotkey(s).");
     }
 
     public void Stop() {
@@ -95,10 +94,6 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
         _executionDrained.Wait();
         _executionGate.Dispose();
         _executionDrained.Dispose();
-    }
-
-    public void Execute(HotkeyFunctionDefinition function) {
-        QueueExecution(function, IntPtr.Zero, "manual");
     }
 
     public void Execute(HotkeyFunctionDefinition function, IntPtr targetWindowHandle) {
@@ -215,7 +210,7 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
                             result.Attempts,
                             result.DiagnosticPath
                         });
-                    OnStatusChanged(result.ToStatusMessage());
+                    Executed?.Invoke(new HotkeyRun(function, DateTimeOffset.Now, result.WindowTitle, null));
                 } finally {
                     _executionGate.Release();
                 }
@@ -228,7 +223,7 @@ internal sealed class HotkeyProfileRuntime : IDisposable {
                         Source = source,
                         CapturedHandle = FormatHandle(capturedWindowHandle)
                     });
-                OnStatusChanged($"{function.Name}: {ex.Message}");
+                Executed?.Invoke(new HotkeyRun(function, DateTimeOffset.Now, null, ex.Message));
             } finally {
                 lock (_lifetimeSync) {
                     _queuedExecutions--;

@@ -108,7 +108,7 @@
                     <TextBlock Text="Automatic recovery" FontSize="16" FontWeight="SemiBold" />
                     <CheckBox x:Name="RestoreOnStartupCheck" Content="Restore when DesktopManager starts" />
                     <CheckBox x:Name="AutoCaptureCheck" Content="Capture every five minutes after successful recovery or a manual capture" />
-                    <TextBlock Text="Use the existing Startup switch to launch DesktopManager at Windows sign-in. Startup recovery waits for missing windows for up to 22 seconds. Periodic capture pauses after incomplete recovery and never replaces a snapshot with fewer windows." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Turn on Start with Windows in Settings to launch DesktopManager when you sign in. Startup recovery waits for missing windows for up to 22 seconds. Periodic capture pauses after incomplete recovery and never replaces a snapshot with fewer windows." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <Button x:Name="SaveSettingsButton" HorizontalAlignment="Left" Content="Save recovery settings" Click="SaveSettingsButton_Click" />
                 </StackPanel>
             </Border>

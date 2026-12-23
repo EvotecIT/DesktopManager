@@ -6,30 +6,27 @@ using System.Collections.ObjectModel;
 namespace DesktopManager.App;
 
 /// <summary>
-/// Main DesktopManager hotkey configuration window.
+/// Main DesktopManager window.
 /// </summary>
 public sealed partial class MainWindow : Window {
     private readonly string _profilePath;
     private readonly HotkeyProfileRuntime _runtime = new();
     private readonly ObservableCollection<RuntimeLogEntry> _logEntries = new();
     private readonly ObservableCollection<MonitorAdvancedColorOption> _advancedColorOptions = new();
-    private readonly ObservableCollection<WindowRuleOption> _ruleOptions = new();
-    private readonly List<MonitorOption> _monitorOptions = new();
     private readonly WindowLayoutRuleExecutor _layoutRuleExecutor = new();
-    private readonly string[] _placementOptions = {
-        WindowPlacements.Restore,
-        WindowPlacements.LeftHalf,
-        WindowPlacements.RightHalf,
-        WindowPlacements.Maximize
-    };
+    private readonly Dictionary<string, HotkeyRun> _lastHotkeyRuns = new();
     private readonly global::DesktopManager.Monitors _monitors = new();
     private HotkeyProfile _profile = HotkeyProfileDefaults.CreateDefaultProfile();
     private string? _profileLoadError;
     private bool _loadingProfile = true;
     private bool _startupRulesApplied;
+    private bool _hotkeysStarted;
+
+    internal HotkeyProfile Profile => _profile;
+    internal IReadOnlyList<DisplayTile> Displays => _displays;
 
     /// <summary>
-    /// Initializes the main hotkey window and loads the first profile.
+    /// Initializes the main window and loads the saved profile.
     /// </summary>
     public MainWindow() {
         InitializeComponent();
@@ -39,307 +36,177 @@ public sealed partial class MainWindow : Window {
             Path.Combine(App.WorkspaceDirectory, "hotkeys.json");
         ActionLogList.ItemsSource = _logEntries;
         AdvancedColorList.ItemsSource = _advancedColorOptions;
-        RulesList.ItemsSource = _ruleOptions;
-        SelectedPlacementComboBox.ItemsSource = _placementOptions;
+        ThemeChoice.ItemsSource = new[] { "Same as Windows", "Light", "Dark" };
+        HotkeysView.Initialize(this);
+        RulesView.Initialize(this);
         _runtime.StatusChanged += Runtime_StatusChanged;
+        _runtime.Executed += Runtime_Executed;
         Closed += MainWindow_Closed;
-        InitializeTray();
-        RefreshMonitorOptions();
-        RefreshAdvancedColorStatus();
+        string accountProfile = HotkeyProfileStore.GetDefaultProfilePath();
+        bool leavesAccountSettings = App.IsPortable && !File.Exists(_profilePath) && File.Exists(accountProfile);
         LoadProfileRecoverably();
+        InitializeTray();
         LoadProfileIntoView();
         StartRuntime();
         _targetTimer = DispatcherQueue.CreateTimer();
         InitializeShell();
+        if (App.PortableError != null) {
+            AddLog(App.PortableError, true);
+            ShowProblem("Portable settings are unavailable", App.PortableError);
+        }
+        if (leavesAccountSettings) {
+            ShowProblem("This portable copy starts with new settings",
+                $"Your earlier hotkeys and rules are still in {accountProfile}. To use them, exit, delete {PortableData.MarkerFileName} next to the app and start it again.");
+        }
         WorkspacePanel.PreferenceSaveFailed += error => {
             LastSettingsError.Text = $"Last automatic restore settings error   {error.Message}";
             LastSettingsError.Visibility = Visibility.Visible;
         };
         WorkspacePanel.OwnerHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        WorkspacePanel.StyleEditor = dialog => {
-            StyleConfirmation(dialog);
-            dialog.Resources["CheckBoxCheckBackgroundFillChecked"] = Shell.Resources["AccentFillColorDefaultBrush"];
-            dialog.Resources["CheckBoxCheckGlyphForegroundChecked"] = Shell.Resources["TextOnAccentFillColorPrimaryBrush"];
-        };
+        WorkspacePanel.StyleEditor = StyleConfirmation;
         WorkspacePanel.StartRuntime();
+        UpdateOpenRules();
     }
 
-    private void ReloadButton_Click(object sender, RoutedEventArgs e) {
+    private void ReloadButton_Click(object sender, RoutedEventArgs e) => ReloadProfile();
+
+    private void ReloadProfile() {
         LoadProfileRecoverably();
         LoadProfileIntoView();
         StartRuntime();
-    }
-
-    private void NewActionButton_Click(object sender, RoutedEventArgs e) {
-        if (TryBlockRecoveryProfileEdit()) {
-            return;
+        UpdateOpenRules();
+        if (_profileLoadError == null) {
+            AddLog("Settings reloaded.");
         }
-
-        _profile.Functions ??= new List<HotkeyFunctionDefinition>();
-        HotkeyFunctionDefinition function = HotkeyProfileEditor.CreateCustomWindowAction(_profile.Functions);
-        _profile.Functions.Add(function);
-        SaveProfile();
-        LoadProfileIntoView();
-        FunctionsList.SelectedItem = function;
-        AddLog("Added new disabled window action.");
     }
 
     private void EnabledSwitch_Toggled(object sender, RoutedEventArgs e) {
-        if (_loadingProfile) {
-            return;
+        if (!_loadingProfile) {
+            TrySetHotkeysEnabled(EnabledSwitch.IsOn);
         }
-
-        TrySetHotkeysEnabled(EnabledSwitch.IsOn);
     }
 
     private void StartWithWindowsSwitch_Toggled(object sender, RoutedEventArgs e) {
         if (_loadingProfile) {
             return;
         }
-
-        if (TryBlockRecoveryProfileEdit()) {
+        bool on = StartWithWindowsSwitch.IsOn;
+        try {
+            if (_profileLoadError == null) {
+                StartupRegistrationService.SetEnabled(on);
+            }
+        } catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) {
+            AddLog($"Windows did not save the startup setting. {ex.Message}", true);
+            LoadProfileIntoView();
             return;
         }
-
-        _profile.StartWithWindows = StartWithWindowsSwitch.IsOn;
-        StartupRegistrationService.SetEnabled(_profile.StartWithWindows);
-        SaveProfile();
-        AddLog(_profile.StartWithWindows ? "Startup registration enabled." : "Startup registration disabled.");
+        TryEditProfile(profile => profile.StartWithWindows = on,
+            on ? "DesktopManager starts when you sign in." : "DesktopManager no longer starts when you sign in.");
     }
 
     private void MinimizeToTraySwitch_Toggled(object sender, RoutedEventArgs e) {
-        if (_loadingProfile) {
-            return;
+        if (!_loadingProfile) {
+            bool on = MinimizeToTraySwitch.IsOn;
+            TryEditProfile(profile => profile.MinimizeToTray = on,
+                on ? "Closing the window keeps DesktopManager in the tray." : "Closing the window exits DesktopManager.");
         }
-
-        if (TryBlockRecoveryProfileEdit()) {
-            return;
-        }
-
-        _profile.MinimizeToTray = MinimizeToTraySwitch.IsOn;
-        SaveProfile();
-        AddLog(_profile.MinimizeToTray ? "Close-to-tray enabled." : "Close-to-tray disabled.");
     }
 
     private void ApplyRulesOnStartupSwitch_Toggled(object sender, RoutedEventArgs e) {
-        if (_loadingProfile) {
-            return;
+        if (!_loadingProfile) {
+            bool on = ApplyRulesOnStartupSwitch.IsOn;
+            TryEditProfile(profile => profile.ApplyRulesOnStartup = on,
+                on ? "Window rules run when DesktopManager starts." : "Window rules do not run when DesktopManager starts.");
         }
-
-        if (TryBlockRecoveryProfileEdit()) {
-            return;
-        }
-
-        _profile.ApplyRulesOnStartup = ApplyRulesOnStartupSwitch.IsOn;
-        SaveProfile();
-        RefreshRuleSummaries();
-        AddLog(_profile.ApplyRulesOnStartup ? "Layout rules will apply at startup." : "Layout rules are manual.");
     }
 
-    private void FunctionsList_SelectionChanged(object sender, SelectionChangedEventArgs e) {
-        ShowSelectedFunction(FunctionsList.SelectedItem as HotkeyFunctionDefinition);
+    private void ThemeChoice_SelectionChanged(object sender, SelectionChangedEventArgs e) {
+        if (!_loadingProfile && ThemeChoice.SelectedIndex >= 0) {
+            string theme = ThemeChoice.SelectedIndex switch { 1 => AppThemes.Light, 2 => AppThemes.Dark, _ => AppThemes.System };
+            TryEditProfile(profile => profile.Theme = theme, "Changed the app colors.");
+        }
     }
 
-    private void TestActionButton_Click(object sender, RoutedEventArgs e) {
-        if (FunctionsList.SelectedItem is not HotkeyFunctionDefinition function) {
-            AddLog("No function selected.");
-            return;
+    private void ApplyRulesButton_Click(object sender, RoutedEventArgs e) => ApplyRulesNow();
+
+    private void RefreshHdrButton_Click(object sender, RoutedEventArgs e) => RefreshAdvancedColorStatus();
+
+    private void EnableHdrButton_Click(object sender, RoutedEventArgs e) => SetSelectedHdr(enabled: true);
+
+    private void DisableHdrButton_Click(object sender, RoutedEventArgs e) => SetSelectedHdr(enabled: false);
+
+    /// <summary>
+    /// Saves an edited copy first and only then uses it, so a failed save leaves the running profile unchanged.
+    /// </summary>
+    internal bool TryEditProfile(Action<HotkeyProfile> edit, string message) {
+        if (_profileLoadError != null) {
+            AddLog("Fix the settings file and reload it before making changes.", true);
+            LoadProfileIntoView();
+            return false;
         }
-
-        _runtime.Execute(function, _windowHandle);
-    }
-
-    private void DiagnoseHotkeyButton_Click(object sender, RoutedEventArgs e) {
-        if (FunctionsList.SelectedItem is not HotkeyFunctionDefinition function) {
-            AddLog("No function selected.");
-            return;
+        HotkeyProfile updated = HotkeyProfileStore.Clone(_profile);
+        try {
+            edit(updated);
+            // One bad entry turns every hotkey and rule off, so never save a change that causes that.
+            var check = HotkeyProfileValidator.Validate(updated);
+            if (!check.IsValid && HotkeyProfileValidator.Validate(_profile).IsValid) {
+                throw new InvalidOperationException(string.Join(" ", check.Errors));
+            }
+            HotkeyProfileStore.Save(_profilePath, updated);
+        } catch (Exception ex) {
+            AddLog($"Could not save the change. {ex.Message}", true);
+            LoadProfileIntoView();
+            ShowProblem("The change was not saved", ex.Message);
+            return false;
         }
-
-        ShowHotkeyDiagnostic(function, addLog: true);
-    }
-
-    private void ApplyRulesButton_Click(object sender, RoutedEventArgs e) {
-        ApplyLayoutRules(addDetailsToLog: true);
-    }
-
-    private void SaveActionButton_Click(object sender, RoutedEventArgs e) {
-        if (TryBlockRecoveryProfileEdit()) {
-            return;
-        }
-
-        if (FunctionsList.SelectedItem is not HotkeyFunctionDefinition function) {
-            AddLog("No function selected.");
-            return;
-        }
-
-        SaveSelectedFunctionEdits(function);
-        SaveProfile();
-        LoadProfileIntoView();
-        FunctionsList.SelectedItem = function;
-        StartRuntime();
-        AddLog($"Saved {function.Name}.");
-    }
-
-    private void DeleteActionButton_Click(object sender, RoutedEventArgs e) {
-        if (TryBlockRecoveryProfileEdit()) {
-            return;
-        }
-
-        if (FunctionsList.SelectedItem is not HotkeyFunctionDefinition function) {
-            AddLog("No function selected.");
-            return;
-        }
-
-        _profile.Functions.Remove(function);
-        SaveProfile();
+        _profile = updated;
         LoadProfileIntoView();
         StartRuntime();
-        AddLog($"Deleted {function.Name}.");
-    }
-
-    private void AddRuleButton_Click(object sender, RoutedEventArgs e) {
-        if (TryBlockRecoveryProfileEdit()) {
-            return;
-        }
-
-        if (FunctionsList.SelectedItem is not HotkeyFunctionDefinition function || function.WindowAction == null) {
-            AddLog("No window action selected.");
-            return;
-        }
-
-        SaveSelectedFunctionEdits(function);
-        WindowLayoutProfileDefinition layout = GetOrCreateDefaultLayout();
-        WindowRuleDefinition rule = HotkeyProfileEditor.CreateRuleFromFunction(
-            function,
-            RuleTitlePatternBox.Text,
-            RuleProcessPatternBox.Text,
-            layout.Rules);
-
-        layout.Rules.Add(rule);
-        SaveProfile();
-        LoadProfileIntoView();
-        FunctionsList.SelectedItem = function;
-        StartRuntime();
-        AddLog($"Added rule '{rule.Name}' to {layout.Name}.");
-    }
-
-    private void ToggleRuleButton_Click(object sender, RoutedEventArgs e) {
-        if (TryBlockRecoveryProfileEdit()) {
-            return;
-        }
-
-        if (!TryGetSelectedRule(out WindowRuleDefinition? rule, out var layout) || rule == null || layout == null) {
-            AddLog("No layout rule selected.");
-            return;
-        }
-
-        rule.Enabled = !rule.Enabled;
-        if (!TrySaveRuleChange(() => rule.Enabled = !rule.Enabled)) {
-            return;
-        }
-        RefreshRuleOptions(layout.Id, rule.Id);
-        AddLog(rule.Enabled ? $"Enabled rule '{rule.Name}'." : $"Disabled rule '{rule.Name}'.");
-    }
-
-    private void DeleteRuleButton_Click(object sender, RoutedEventArgs e) {
-        if (TryBlockRecoveryProfileEdit()) {
-            return;
-        }
-
-        if (!TryGetSelectedRule(out WindowRuleDefinition? rule, out WindowLayoutProfileDefinition? layout) ||
-            rule == null ||
-            layout?.Rules == null) {
-            AddLog("No layout rule selected.");
-            return;
-        }
-
-        int index = layout.Rules.IndexOf(rule);
-        layout.Rules.RemoveAt(index);
-        if (!TrySaveRuleChange(() => layout.Rules.Insert(index, rule))) {
-            return;
-        }
-        LoadProfileIntoView();
-        AddLog($"Deleted rule '{rule.Name}'.");
-    }
-
-    private void SaveSelectedFunctionEdits(HotkeyFunctionDefinition function) {
-        if (function.WindowAction == null) {
-            throw new InvalidOperationException("Selected function does not have a window action.");
-        }
-
-        function.Name = SelectedNameText.Text.Trim();
-        if (MonitorIndexComboBox.SelectedItem is MonitorOption selectedMonitor) {
-            function.WindowAction.MonitorIndex = selectedMonitor.Index;
-            function.WindowAction.MonitorStableKey = selectedMonitor.StableKey;
-        }
-
-        function.Enabled = SelectedActionEnabledSwitch.IsOn;
-        function.Hotkey = SelectedHotkeyBox.Text.Trim();
-        if (SelectedPlacementComboBox.SelectedItem is string selectedPlacement) {
-            function.WindowAction.Placement = selectedPlacement;
-        }
-
-        function.WindowAction.VerifyAfterAction = SelectedVerifySwitch.IsOn;
-    }
-
-    private void RefreshHdrButton_Click(object sender, RoutedEventArgs e) {
-        RefreshAdvancedColorStatus();
-    }
-
-    private void EnableHdrButton_Click(object sender, RoutedEventArgs e) {
-        SetSelectedHdr(enabled: true);
-    }
-
-    private void DisableHdrButton_Click(object sender, RoutedEventArgs e) {
-        SetSelectedHdr(enabled: false);
+        UpdateOpenRules();
+        AddLog(message);
+        return true;
     }
 
     private void LoadProfileIntoView() {
-        List<HotkeyFunctionDefinition> functions = _profile.Functions ?? new List<HotkeyFunctionDefinition>();
         _loadingProfile = true;
         try {
             EnabledSwitch.IsOn = _profile.Enabled;
             StartWithWindowsSwitch.IsOn = _profile.StartWithWindows && StartupRegistrationService.IsEnabled();
             MinimizeToTraySwitch.IsOn = _profile.MinimizeToTray;
             ApplyRulesOnStartupSwitch.IsOn = _profile.ApplyRulesOnStartup;
-            ProfilePathText.Text = $"{_profile.ProfileName} profile - {_profilePath}";
-            FunctionCountText.Text = FormatProfileCountText(functions.Count);
-            FunctionsList.ItemsSource = functions;
-            FunctionsList.SelectedIndex = functions.Count > 0 ? 0 : -1;
-            RefreshRuleOptions();
+            ThemeChoice.SelectedIndex = _profile.Theme switch { AppThemes.Light => 1, AppThemes.Dark => 2, _ => 0 };
+            ProfilePathText.Text = _profilePath;
         } finally {
             _loadingProfile = false;
         }
-
+        ApplyTheme();
+        HotkeysView.Refresh();
+        RulesView.Refresh();
+        RefreshRuleSummary();
         RefreshProfileWarnings();
     }
 
     private void RefreshProfileWarnings() {
-        var validation = HotkeyProfileValidator.Validate(_profile);
-        List<string> validationMessages = validation.Errors.ToList();
-        if (!string.IsNullOrWhiteSpace(_profileLoadError)) {
-            validationMessages.Insert(0, _profileLoadError);
+        List<string> messages = HotkeyProfileValidator.Validate(_profile).Errors.ToList();
+        if (_profileLoadError != null) {
+            messages.Insert(0, _profileLoadError);
         }
-
-        ValidationInfo.Title = "Profile warning";
-        ValidationInfo.IsOpen = validationMessages.Count > 0;
-        ValidationInfo.Message = string.Join(" ", validationMessages);
+        ValidationInfo.IsOpen = false;
+        if (messages.Count > 0) {
+            ShowProblem("Hotkeys and rules are off until this is fixed", string.Join(" ", messages));
+        }
     }
 
-    private bool _hotkeysStarted;
+    private void ShowProblem(string title, string message) {
+        ValidationInfo.Title = title;
+        ValidationInfo.Message = message;
+        ValidationInfo.IsOpen = true;
+    }
 
     private void StartRuntime() {
         _hotkeysStarted = false;
-        HotkeyProfileValidationResult validation = HotkeyProfileValidator.Validate(_profile);
-        if (!string.IsNullOrWhiteSpace(_profileLoadError)) {
-            RuntimeStatusText.Text = "Runtime not started: profile could not be loaded.";
-            _runtime.Stop();
-            UpdateTrayTooltip();
-            return;
-        }
-
-        if (!validation.IsValid) {
-            RuntimeStatusText.Text = "Runtime not started: profile has validation errors.";
+        if (_profileLoadError != null || !HotkeyProfileValidator.Validate(_profile).IsValid) {
+            RuntimeStatusText.Text = "Off until the settings are fixed.";
             _runtime.Stop();
             UpdateTrayTooltip();
             return;
@@ -347,17 +214,17 @@ public sealed partial class MainWindow : Window {
 
         try {
             _runtime.Start(_profile);
-            _hotkeysStarted = _profile.Enabled && _runtime.RegisteredCount == _profile.Functions.Count(function => function.Enabled);
-            RuntimeStatusText.Text = $"Runtime active: {_runtime.RegisteredCount} hotkey(s) registered.";
-            UpdateTrayTooltip();
+            int expected = _profile.Functions.Count(function => function.Enabled);
+            _hotkeysStarted = _profile.Enabled && _runtime.RegisteredCount == expected;
+            RuntimeStatusText.Text = _profile.Enabled ? $"{_runtime.RegisteredCount} of {expected} shortcuts are ready." : "Paused.";
             if (_profile.ApplyRulesOnStartup && !_startupRulesApplied) {
                 _startupRulesApplied = true;
                 ApplyLayoutRules(addDetailsToLog: false);
             }
         } catch (Exception ex) {
-            RuntimeStatusText.Text = $"Runtime failed: {ex.Message}";
-            UpdateTrayTooltip();
+            RuntimeStatusText.Text = $"Hotkeys could not start. {ex.Message}";
         }
+        UpdateTrayTooltip();
     }
 
     private void LoadProfileRecoverably() {
@@ -368,176 +235,75 @@ public sealed partial class MainWindow : Window {
             _profile = HotkeyProfileDefaults.CreateDefaultProfile();
             _profile.Enabled = false;
             _profile.ProfileName = "Recovery";
-            _profileLoadError = $"Could not load hotkey profile. Fix or replace '{_profilePath}', then reload. {ex.Message}";
-            AddLog(_profileLoadError);
+            _profileLoadError = $"The settings file could not be read. Fix or replace {_profilePath}, then select Reload settings. {ex.Message}";
+            AddLog(_profileLoadError, true);
         }
-    }
-
-    private bool TryBlockRecoveryProfileEdit() {
-        if (string.IsNullOrWhiteSpace(_profileLoadError)) {
-            return false;
-        }
-
-        AddLog("Profile changes are disabled until the profile file reloads successfully.");
-        LoadProfileIntoView();
-        StartRuntime();
-        return true;
-    }
-
-    private void ShowSelectedFunction(HotkeyFunctionDefinition? function) {
-        if (function == null) {
-            SelectedNameText.Text = "No function selected";
-            SelectedNameText.IsEnabled = false;
-            SelectedActionEnabledSwitch.IsOn = false;
-            SelectedActionEnabledSwitch.IsEnabled = false;
-            SelectedHotkeyBox.Text = string.Empty;
-            SelectedHotkeyBox.IsEnabled = false;
-            SelectedTargetText.Text = string.Empty;
-            SelectedMonitorText.Text = string.Empty;
-            SelectedPlacementComboBox.SelectedIndex = -1;
-            SelectedPlacementComboBox.IsEnabled = false;
-            DiagnosticSummaryText.Text = "No diagnostic selected";
-            DiagnosticDetailsText.Text = string.Empty;
-            SelectedVerifySwitch.IsOn = false;
-            MonitorIndexComboBox.SelectedIndex = 0;
-            TestActionButton.IsEnabled = false;
-            DiagnoseHotkeyButton.IsEnabled = false;
-            SaveActionButton.IsEnabled = false;
-            DeleteActionButton.IsEnabled = false;
-            AddRuleButton.IsEnabled = false;
-            RuleTitlePatternBox.Text = string.Empty;
-            RuleProcessPatternBox.Text = string.Empty;
-            return;
-        }
-
-        SelectedNameText.Text = function.Name;
-        SelectedNameText.IsEnabled = true;
-        SelectedHotkeyBox.Text = function.Hotkey;
-        if (function.WindowAction == null) {
-            SelectedTargetText.Text = "Invalid window action";
-            SelectedMonitorText.Text = string.Empty;
-            SelectedActionEnabledSwitch.IsOn = function.Enabled;
-            SelectedActionEnabledSwitch.IsEnabled = true;
-            SelectedHotkeyBox.Text = function.Hotkey;
-            SelectedHotkeyBox.IsEnabled = true;
-            SelectedPlacementComboBox.SelectedIndex = -1;
-            SelectedPlacementComboBox.IsEnabled = false;
-            DiagnosticSummaryText.Text = "Action is not diagnosable";
-            DiagnosticDetailsText.Text = string.Empty;
-            SelectedVerifySwitch.IsOn = false;
-            MonitorIndexComboBox.SelectedIndex = 0;
-            TestActionButton.IsEnabled = false;
-            DiagnoseHotkeyButton.IsEnabled = false;
-            SaveActionButton.IsEnabled = false;
-            DeleteActionButton.IsEnabled = true;
-            AddRuleButton.IsEnabled = false;
-            RuleTitlePatternBox.Text = string.Empty;
-            RuleProcessPatternBox.Text = string.Empty;
-            return;
-        }
-
-        TestActionButton.IsEnabled = true;
-        DiagnoseHotkeyButton.IsEnabled = true;
-        SaveActionButton.IsEnabled = true;
-        DeleteActionButton.IsEnabled = true;
-        AddRuleButton.IsEnabled = true;
-        RuleTitlePatternBox.Text = "*";
-        RuleProcessPatternBox.Text = "*";
-        SelectedActionEnabledSwitch.IsEnabled = true;
-        SelectedActionEnabledSwitch.IsOn = function.Enabled;
-        SelectedHotkeyBox.IsEnabled = true;
-        SelectedHotkeyBox.Text = function.Hotkey;
-        SelectedTargetText.Text = function.WindowAction.Target;
-        SelectedMonitorText.Text = FormatMonitorText(function.WindowAction);
-        SelectedPlacementComboBox.IsEnabled = true;
-        IReadOnlyList<string> placementOptions = GetPlacementOptions(function.WindowAction);
-        SelectedPlacementComboBox.ItemsSource = placementOptions;
-        SelectedPlacementComboBox.SelectedItem = placementOptions.Contains(function.WindowAction.Placement)
-            ? function.WindowAction.Placement
-            : WindowPlacements.Maximize;
-        SelectedVerifySwitch.IsOn = function.WindowAction.VerifyAfterAction;
-        SelectMonitorOption(function.WindowAction);
-        ShowHotkeyDiagnostic(function, addLog: false);
     }
 
     private void Runtime_StatusChanged(object? sender, string message) {
         DispatcherQueue.TryEnqueue(() => {
-            RuntimeStatusText.Text = message;
             UpdateTrayTooltip();
-            AddLog(message);
+            AddLog(message, true);
         });
     }
 
+    private void Runtime_Executed(HotkeyRun run) {
+        DispatcherQueue.TryEnqueue(() => {
+            if (!_exitRequested) {
+                _lastHotkeyRuns[run.Function.Id] = run;
+                AddLog(run.Message, run.Error != null);
+                HotkeysView.ShowLastRun();
+            }
+        });
+    }
+
+    internal string DescribeLastRun(HotkeyFunctionDefinition function) => _lastHotkeyRuns.TryGetValue(function.Id, out var run)
+        ? $"{run.Time:t} · {(run.Error == null ? $"Placed “{run.WindowTitle}”." : run.Error)}" : "Not used since DesktopManager started.";
+
+    internal void TryHotkey(HotkeyFunctionDefinition function) {
+        CaptureTarget();
+        if (LiveTarget() is not { } window) {
+            AddLog("Use the window you want to move, then come back and select Try it.", true);
+            return;
+        }
+        _runtime.Execute(function, window.Handle);
+    }
+
+    internal void Report(string message, bool warning) {
+        AddLog(message, warning);
+        if (warning) {
+            ShowProblem("Check this first", message);
+        }
+    }
+
     private void MainWindow_Closed(object sender, WindowEventArgs args) {
+        StopOpenRules();
+        HotkeysView.CancelRecording();
         DisposeShell();
         WorkspacePanel.Dispose();
         _runtime.Dispose();
         DisposeTray();
     }
 
-    private void SaveProfile() {
-        HotkeyProfileStore.Save(_profilePath, _profile);
-    }
-
     private void ApplyLayoutRules(bool addDetailsToLog) {
         try {
             WindowLayoutRuleExecutionResult result = _layoutRuleExecutor.ApplyRules(_profile.Layouts);
-            RefreshRuleSummaries();
-            AddLog(result.ToStatusMessage(), result.Failed > 0);
+            RulesView.Refresh();
             if (addDetailsToLog) {
                 foreach (string message in result.Messages.Take(10)) {
                     AddLog(message);
                 }
             }
+            AddLog(result.ToStatusMessage(), result.Failed > 0);
         } catch (Exception ex) {
-            AddLog($"Layout rule application failed: {ex.Message}", true);
+            AddLog($"Window rules could not run. {ex.Message}", true);
         }
     }
 
-    private bool ToggleHotkeysFromTray() {
-        if (!TrySetHotkeysEnabled(!_profile.Enabled)) {
-            return false;
-        }
-        AddLog(_profile.Enabled ? "Hotkeys enabled from tray." : "Hotkeys disabled from tray.");
-        return true;
-    }
+    private bool ToggleHotkeysFromTray() => TrySetHotkeysEnabled(!_profile.Enabled);
 
-    private bool TrySetHotkeysEnabled(bool enabled) {
-        if (TryBlockRecoveryProfileEdit()) {
-            return false;
-        }
-
-        bool previous = _profile.Enabled;
-        _profile.Enabled = enabled;
-        try {
-            SaveProfile();
-        } catch (Exception ex) {
-            _profile.Enabled = previous;
-            AddLog($"Could not save the hotkey setting. {ex.Message}", true);
-            ValidationInfo.Title = "Hotkey setting was not saved";
-            ValidationInfo.Message = ex.Message;
-            ValidationInfo.IsOpen = true;
-            return false;
-        } finally {
-            _loadingProfile = true;
-            try {
-                EnabledSwitch.IsOn = _profile.Enabled;
-            } finally {
-                _loadingProfile = false;
-            }
-        }
-
-        RefreshProfileWarnings();
-        StartRuntime();
-        return true;
-    }
-
-    private void ReloadProfileFromTray() {
-        LoadProfileRecoverably();
-        LoadProfileIntoView();
-        StartRuntime();
-        AddLog("Profile reloaded from tray.");
-    }
+    private bool TrySetHotkeysEnabled(bool enabled) =>
+        TryEditProfile(profile => profile.Enabled = enabled, enabled ? "Hotkeys are on." : "Hotkeys are paused.");
 
     private void UpdateTrayTooltip() {
         RefreshStatus();
@@ -549,91 +315,30 @@ public sealed partial class MainWindow : Window {
             _profile.ProfileName));
     }
 
-    private string FormatProfileCountText(int functionCount) {
-        int layoutCount = _profile.Layouts?.Count ?? 0;
-        int ruleCount = _profile.Layouts?.Sum(layout => layout.Rules?.Count ?? 0) ?? 0;
-        return $"{functionCount} function(s), {layoutCount} layout(s), {ruleCount} rule(s) loaded";
-    }
-
     private void AddLog(string message) => AddLog(message, false);
 
     private void AddLog(string message, bool isWarning) {
-        DashboardStatus.Text = message;
+        ActivityText.Text = message;
+        ToolTipService.SetToolTip(ActivityText, message);
         _logEntries.Insert(0, new RuntimeLogEntry(DateTimeOffset.Now, message, isWarning));
         while (_logEntries.Count > 100) {
             _logEntries.RemoveAt(_logEntries.Count - 1);
         }
     }
 
-    private void RefreshMonitorOptions() {
-        _monitorOptions.Clear();
-        _monitorOptions.Add(new MonitorOption(null, "Automatic"));
-
-        foreach (global::DesktopManager.MonitorTopologyItem item in _monitors.GetMonitorTopology(refresh: true).Items) {
-            _monitorOptions.Add(new MonitorOption(
-                item.Monitor.Index,
-                item.DisplayName,
-                item.Identity.StableKey,
-                item.TopologyName));
-        }
-
-        MonitorIndexComboBox.ItemsSource = _monitorOptions;
-        MonitorIndexComboBox.SelectedIndex = 0;
+    private void RefreshRuleSummary() {
+        int active = RuleOptions.Count(rule => rule.LayoutEnabled && rule.IsEnabled);
+        RuleSummary.Text = active == 0 ? "No active window rules" : active == 1 ? "1 active window rule" : $"{active} active window rules";
     }
 
-    private void RefreshRuleSummaries() {
-        var selected = RulesList.SelectedItem as WindowRuleOption;
-        RefreshRuleOptions(selected?.LayoutId, selected?.RuleId);
-    }
-
-    private void RefreshRuleOptions(string? layoutId = null, string? selectedRuleId = null) {
-        _ruleOptions.Clear();
-        if (_profile.Layouts != null) {
-            foreach (WindowLayoutProfileDefinition layout in _profile.Layouts) {
-                if (layout.Rules == null) {
-                    continue;
-                }
-
-                foreach (WindowRuleDefinition rule in layout.Rules) {
-                    _ruleOptions.Add(new WindowRuleOption(layout, rule, _displays, _profile.ApplyRulesOnStartup,
-                        _layoutRuleExecutor.LastRun(layout.Id, rule.Id)));
-                }
-            }
+    private void OpenLogFolder(object sender, RoutedEventArgs e) {
+        try {
+            string folder = HotkeyDiagnosticsWriter.GetDiagnosticDirectory();
+            Directory.CreateDirectory(folder);
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+        } catch (Exception ex) {
+            AddLog($"Could not open the log folder. {ex.Message}", true);
         }
-
-        RulesList.SelectedItem = selectedRuleId == null
-            ? null
-            : _ruleOptions.FirstOrDefault(rule => string.Equals(rule.LayoutId, layoutId, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(rule.RuleId, selectedRuleId, StringComparison.OrdinalIgnoreCase));
-        bool hasRules = _ruleOptions.Count > 0;
-        NoRules.Visibility = hasRules ? Visibility.Collapsed : Visibility.Visible;
-        EditRuleButton.IsEnabled = hasRules;
-        SizeRuleTable();
-        DeleteRuleButton.IsEnabled = hasRules;
-    }
-
-    private bool TryGetSelectedRule(out WindowRuleDefinition? rule, out WindowLayoutProfileDefinition? layout) {
-        rule = null;
-        layout = null;
-        if (RulesList.SelectedItem is not WindowRuleOption selectedRule || _profile.Layouts == null) {
-            return false;
-        }
-
-        foreach (WindowLayoutProfileDefinition candidateLayout in _profile.Layouts) {
-            if (!string.Equals(candidateLayout.Id, selectedRule.LayoutId, StringComparison.OrdinalIgnoreCase) ||
-                candidateLayout.Rules == null) {
-                continue;
-            }
-
-            WindowRuleDefinition? candidateRule = candidateLayout.Rules.FirstOrDefault(item => string.Equals(item.Id, selectedRule.RuleId, StringComparison.OrdinalIgnoreCase));
-            if (candidateRule != null) {
-                rule = candidateRule;
-                layout = candidateLayout;
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private void RefreshAdvancedColorStatus() {
@@ -641,9 +346,11 @@ public sealed partial class MainWindow : Window {
 
         foreach (global::DesktopManager.Monitor monitor in _monitors.GetMonitors(connectedOnly: true, refresh: true).OrderBy(monitor => monitor.Index)) {
             try {
-                _advancedColorOptions.Add(new MonitorAdvancedColorOption(_monitors.GetMonitorAdvancedColor(monitor.DeviceId)));
+                var tile = _displays.FirstOrDefault(display => display.Item.Monitor.DeviceId == monitor.DeviceId);
+                _advancedColorOptions.Add(new MonitorAdvancedColorOption(_monitors.GetMonitorAdvancedColor(monitor.DeviceId),
+                    tile == null ? monitor.DeviceName : $"Display {tile.Number} · {tile.Label}"));
             } catch (Exception ex) {
-                AddLog($"HDR query failed for monitor {monitor.Index}: {ex.Message}", true);
+                AddLog($"Could not read HDR for display {monitor.Index}. {ex.Message}", true);
             }
         }
 
@@ -654,116 +361,21 @@ public sealed partial class MainWindow : Window {
 
     private void SetSelectedHdr(bool enabled) {
         if (AdvancedColorList.SelectedItem is not MonitorAdvancedColorOption option) {
-            AddLog("No HDR monitor selected.");
+            AddLog("Select a display first.");
             return;
         }
 
         if (!option.CanToggleHdr) {
-            AddLog($"Monitor {option.Index} does not report HDR support.", true);
+            AddLog($"{option.DisplayName} does not support HDR.", true);
             return;
         }
 
         try {
             _monitors.SetMonitorHdr(option.DeviceId, enabled);
-            AddLog(enabled ? $"Enabled HDR on monitor {option.Index}." : $"Disabled HDR on monitor {option.Index}.");
+            AddLog(enabled ? $"Turned on HDR for {option.DisplayName}." : $"Turned off HDR for {option.DisplayName}.");
             RefreshAdvancedColorStatus();
         } catch (Exception ex) {
-            AddLog($"HDR update failed for monitor {option.Index}: {ex.Message}", true);
+            AddLog($"Could not change HDR for {option.DisplayName}. {ex.Message}", true);
         }
-    }
-
-    private void SelectMonitorOption(WindowHotkeyActionDefinition action) {
-        MonitorOption? option = !string.IsNullOrWhiteSpace(action.MonitorStableKey)
-            ? _monitorOptions.FirstOrDefault(item => string.Equals(item.StableKey, action.MonitorStableKey, StringComparison.OrdinalIgnoreCase))
-            : null;
-        option ??= _monitorOptions.FirstOrDefault(item => item.Index == action.MonitorIndex);
-        if (option == null && action.MonitorIndex.HasValue) {
-            option = new MonitorOption(action.MonitorIndex.Value, $"{action.MonitorIndex.Value}: unavailable saved monitor", action.MonitorStableKey);
-            _monitorOptions.Add(option);
-            MonitorIndexComboBox.ItemsSource = null;
-            MonitorIndexComboBox.ItemsSource = _monitorOptions;
-        }
-
-        MonitorIndexComboBox.SelectedItem = option ?? _monitorOptions[0];
-    }
-
-    private void ShowHotkeyDiagnostic(HotkeyFunctionDefinition function, bool addLog) {
-        try {
-            HotkeyDiagnosticSummary diagnostic = HotkeyDiagnosticsReader.ReadLatest(function);
-            DiagnosticSummaryText.Text = diagnostic.Summary;
-            DiagnosticDetailsText.Text = FormatDiagnosticDetails(diagnostic);
-            if (addLog) {
-                AddLog(diagnostic.Summary);
-            }
-        } catch (Exception ex) {
-            DiagnosticSummaryText.Text = $"Diagnostic read failed: {ex.Message}";
-            DiagnosticDetailsText.Text = string.Empty;
-            AddLog(DiagnosticSummaryText.Text);
-        }
-    }
-
-    private static string FormatDiagnosticDetails(HotkeyDiagnosticSummary diagnostic) {
-        List<string> parts = new();
-        if (diagnostic.Timestamp.HasValue) {
-            parts.Add(diagnostic.Timestamp.Value.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss"));
-        }
-
-        if (!string.IsNullOrWhiteSpace(diagnostic.EventName)) {
-            parts.Add(diagnostic.EventName);
-        }
-
-        if (!string.IsNullOrWhiteSpace(diagnostic.Details)) {
-            parts.Add(diagnostic.Details);
-        }
-
-        if (!string.IsNullOrWhiteSpace(diagnostic.Path)) {
-            parts.Add(diagnostic.Path);
-        }
-
-        return string.Join(" | ", parts);
-    }
-
-    private WindowLayoutProfileDefinition GetOrCreateDefaultLayout() {
-        _profile.Layouts ??= new List<WindowLayoutProfileDefinition>();
-        WindowLayoutProfileDefinition? layout = _profile.Layouts.FirstOrDefault(item => string.Equals(item.Id, "default", StringComparison.OrdinalIgnoreCase));
-        if (layout != null) {
-            return layout;
-        }
-
-        layout = new WindowLayoutProfileDefinition {
-            Id = "default",
-            Name = "Default layout"
-        };
-        foreach (global::DesktopManager.MonitorTopologyItem item in _monitors.GetMonitorTopology(refresh: true).Items) {
-            layout.MonitorStableKeys.Add(item.Identity.StableKey);
-        }
-
-        _profile.Layouts.Add(layout);
-        return layout;
-    }
-
-    private static string FormatMonitorText(WindowHotkeyActionDefinition action) {
-        string monitor = action.MonitorIndex.HasValue
-            ? $"{action.Monitor} (index {action.MonitorIndex.Value})"
-            : action.Monitor;
-
-        return string.IsNullOrWhiteSpace(action.MonitorStableKey)
-            ? monitor
-            : $"{monitor} [{action.MonitorStableKey}]";
-    }
-
-    private IReadOnlyList<string> GetPlacementOptions(WindowHotkeyActionDefinition action) {
-        if (HasCompleteExactRectangle(action)) {
-            return _placementOptions.Concat(new[] { WindowPlacements.ExactRectangle }).ToArray();
-        }
-
-        return _placementOptions;
-    }
-
-    private static bool HasCompleteExactRectangle(WindowHotkeyActionDefinition action) {
-        return action.ExactLeft.HasValue &&
-            action.ExactTop.HasValue &&
-            action.ExactWidth.HasValue &&
-            action.ExactHeight.HasValue;
     }
 }

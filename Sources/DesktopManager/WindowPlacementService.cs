@@ -57,14 +57,16 @@ public sealed class WindowPlacementService {
         AddSnapshot(snapshots, "resolved", window);
 
         WindowPlacementResult? lastResult = null;
+        Monitor? targetMonitor = null;
         bool verified = true;
         int maxAttempts = Math.Max(1, request.MaxAttempts);
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             window = RefreshWindow(resolvedHandle, request);
             AddSnapshot(snapshots, $"attempt-{attempt}-before", window);
-            Monitor? targetMonitor = RequiresTargetMonitor(request.Placement)
-                ? ResolveTargetMonitor(request, window)
-                : null;
+            // A retry must not step to another monitor after the first attempt already moved the window.
+            if (RequiresTargetMonitor(request.Placement) && (targetMonitor == null || !IsRelativeTarget(request))) {
+                targetMonitor = ResolveTargetMonitor(request, window);
+            }
 
             if (request.VerifyTarget != null) {
                 window = RefreshWindow(resolvedHandle, request);
@@ -117,6 +119,11 @@ public sealed class WindowPlacementService {
     internal static bool RequiresTargetMonitor(WindowPlacementKind placement) {
         return placement != WindowPlacementKind.ExactRectangle &&
             placement != WindowPlacementKind.Restore;
+    }
+
+    private static bool IsRelativeTarget(WindowPlacementRequest request) {
+        return !request.MonitorIndex.HasValue &&
+            request.MonitorTarget is WindowMonitorTargetKind.Next or WindowMonitorTargetKind.Previous;
     }
 
     private WindowInfo ResolveTargetWindow(IntPtr targetWindowHandle) {
@@ -191,6 +198,10 @@ public sealed class WindowPlacementService {
             throw new InvalidOperationException("No connected monitors were found.");
         }
 
+        if (IsRelativeTarget(request)) {
+            return ResolveAdjacentMonitor(connectedMonitors, ResolveCurrentMonitor(window), request.MonitorTarget);
+        }
+
         return request.MonitorTarget switch {
             WindowMonitorTargetKind.TopLeft or
                 WindowMonitorTargetKind.TopRight or
@@ -213,6 +224,17 @@ public sealed class WindowPlacementService {
             _ => throw new ArgumentOutOfRangeException(nameof(target), target, "Unsupported corner monitor target.")
         };
         return MonitorTopologySnapshot.SelectCornerMonitor(GroupMonitorRows(monitors), top, left);
+    }
+
+    internal static Monitor ResolveAdjacentMonitor(IReadOnlyList<Monitor> monitors, Monitor current, WindowMonitorTargetKind target) {
+        List<Monitor> ordered = GroupMonitorRows(monitors).SelectMany(row => row).ToList();
+        int position = ordered.FindIndex(monitor => monitor.Index == current.Index);
+        if (position < 0) {
+            throw new InvalidOperationException("The window's monitor is not part of the connected layout.");
+        }
+
+        int step = target == WindowMonitorTargetKind.Previous ? ordered.Count - 1 : 1;
+        return ordered[(position + step) % ordered.Count];
     }
 
     internal static IReadOnlyList<IReadOnlyList<Monitor>> GroupMonitorRows(IReadOnlyList<Monitor> monitors) {
@@ -265,24 +287,40 @@ public sealed class WindowPlacementService {
         }
 
         Monitor targetMonitor = monitor ?? ResolveCurrentMonitor(window);
-        RECT target = GetHalfRectangle(placement, GetPlacementBounds(targetMonitor));
-
         _windowManager.RestoreWindow(window);
         WaitForRestoredWindow(window.Handle, request);
         AddSnapshot(snapshots, $"attempt-{attempt}-after-restore", RefreshWindow(window.Handle, request));
 
         WindowInfo restored = RefreshWindow(window.Handle, request);
-        // The visible frame fills the half; the invisible resize border would otherwise leave a gap at the edges.
+        RECT area = GetPlacementBounds(targetMonitor);
+        RECT target;
+        if (placement == WindowPlacementKind.Center) {
+            RECT frame = WindowManager.GetVisibleBounds(restored.Handle);
+            target = WindowManager.CenterInArea(area, frame.Right - frame.Left, frame.Bottom - frame.Top);
+        } else {
+            target = GetSnapTarget(placement, area);
+        }
+        // The visible frame fills the target; the invisible resize border would otherwise leave a gap at the edges.
         _windowManager.PlaceVisibleFrame(restored, target, WindowManager.GetBounds(targetMonitor), $"Place the window in the {placement}");
         AddSnapshot(snapshots, $"attempt-{attempt}-after-move", RefreshWindow(window.Handle, request));
     }
 
-    private static RECT GetHalfRectangle(WindowPlacementKind placement, RECT area) {
-        return placement switch {
-            WindowPlacementKind.LeftHalf => WindowManager.GetSnapRectangle(area, SnapPosition.Left),
-            WindowPlacementKind.RightHalf => WindowManager.GetSnapRectangle(area, SnapPosition.Right),
+    private static RECT GetSnapTarget(WindowPlacementKind placement, RECT area) {
+        return WindowManager.GetSnapRectangle(area, placement switch {
+            WindowPlacementKind.LeftHalf => SnapPosition.Left,
+            WindowPlacementKind.RightHalf => SnapPosition.Right,
+            WindowPlacementKind.TopHalf => SnapPosition.Top,
+            WindowPlacementKind.BottomHalf => SnapPosition.Bottom,
+            WindowPlacementKind.TopLeft => SnapPosition.TopLeft,
+            WindowPlacementKind.TopRight => SnapPosition.TopRight,
+            WindowPlacementKind.BottomLeft => SnapPosition.BottomLeft,
+            WindowPlacementKind.BottomRight => SnapPosition.BottomRight,
             _ => throw new InvalidOperationException($"Unsupported window placement '{placement}'.")
-        };
+        });
+    }
+
+    private static RECT GetOuterBounds(WindowInfo window) {
+        return new RECT { Left = window.Left, Top = window.Top, Right = window.Left + window.Width, Bottom = window.Top + window.Height };
     }
 
     private bool VerifyPlacement(IntPtr handle, WindowPlacementRequest request, Monitor? monitor) {
@@ -310,10 +348,13 @@ public sealed class WindowPlacementService {
             return true;
         }
 
-        // Half placement targets the visible frame; exact rectangles above still target the outer window.
-        RECT expected = GetHalfRectangle(request.Placement, GetPlacementBounds(monitor));
-        RECT outer = new RECT { Left = window.Left, Top = window.Top, Right = window.Left + window.Width, Bottom = window.Top + window.Height };
+        // Snapped placement targets the visible frame; exact rectangles above still target the outer window.
+        RECT outer = GetOuterBounds(window);
         RECT actual = visibleFrame ?? outer;
+        RECT area = GetPlacementBounds(monitor);
+        RECT expected = request.Placement == WindowPlacementKind.Center
+            ? WindowManager.CenterInArea(area, actual.Right - actual.Left, actual.Bottom - actual.Top)
+            : GetSnapTarget(request.Placement, area);
         if (!perMonitorAware && visibleFrame.HasValue) {
             RECT placed = WindowManager.GetFramePlacement(expected, outer, actual, WindowManager.GetBounds(monitor), perMonitorAware);
             expected = new RECT {
